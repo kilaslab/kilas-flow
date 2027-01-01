@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -335,7 +337,7 @@ func TestHTTPPagesStopAtTheMost(t *testing.T) {
 		"all of them":        {0.0, nodes.HTTPMaxPages, "1000 pages came"},
 		"above the limit":    {5000.0, nodes.HTTPMaxPages, "1000 pages came"},
 		"read of the answer": {expr("{{ $response.body[0].id + 1 }}"), nodes.HTTPMaxPages, "1000 pages came"},
-		"no number":          {expr("{{ $json.most }}"), 1, `"Maximum pages" must be a number`},
+		"no number":          {expr("{{ $json.most }}"), 0, `"Maximum pages" must be a number`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -594,5 +596,241 @@ func TestHTTPToolGetsEveryPage(t *testing.T) {
 	}
 	if got := server.addresses(); len(got) != 3 || got[2] != "/rows?page=3&q=%7B%7B+%24execution.id+%7D%7D" {
 		t.Errorf("requests = %v", got)
+	}
+}
+
+// An answer with an error or a redirect is no last page, whether or not it has a body.
+func TestHTTPPagesDoNotEndQuietlyOnAnErrorOrARedirect(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		status  int
+		body    string
+		bad     int // the number of the request that gets it
+		more    map[string]any
+		want    string
+		fails   string
+		binary  bool
+		answers int
+	}{
+		"an error without a body":       {status: 503, bad: 2, more: map[string]any{"neverError": true}, want: `[{"id":1},{}]`},
+		"an error with an empty body":   {status: 429, body: "{}", bad: 2, more: map[string]any{"neverError": true}, want: `[{"id":1},{}]`},
+		"an error with an empty list":   {status: 500, body: "[]", bad: 2, more: map[string]any{"neverError": true}, want: `[{"id":1},{}]`},
+		"an error in a file":            {status: 500, bad: 2, more: map[string]any{"neverError": true, "responseFormat": "file"}, binary: true, answers: 2},
+		"an error that fails":           {status: 503, bad: 2, fails: "status 503"},
+		"a code that ends the pages":    {status: 404, bad: 2, more: map[string]any{"pagesDoneWhen": "statusCodes", "pagesDoneStatusCodes": "404"}, want: `[{"id":1}]`},
+		"an empty page":                 {status: 204, bad: 2, want: `[{"id":1}]`},
+		"a redirect":                    {status: 302, bad: 2, fails: `page 2 was answered with status 302, and not with a list: turn on "Follow redirects"`},
+		"a redirect of the first":       {status: 302, bad: 1, fails: "page 1 was answered with status 302"},
+		"a redirect for a file":         {status: 302, bad: 2, more: map[string]any{"responseFormat": "file"}, binary: true, fails: "page 2 was answered with status 302"},
+		"a redirect with a body":        {status: 302, body: `{"moved":true}`, bad: 2, fails: "page 2 was answered with status 302"},
+		"a redirect that never fails":   {status: 302, bad: 2, more: map[string]any{"neverError": true}, want: `[{"id":1},{}]`},
+		"a redirect that leads to none": {status: 304, bad: 2, more: map[string]any{"followRedirects": true}, fails: "page 2 was answered with status 304, which leads to no page"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := servePages(t, func(w http.ResponseWriter, _ *http.Request, number int) {
+				if number >= test.bad {
+					w.WriteHeader(test.status)
+					_, _ = io.WriteString(w, test.body)
+					return
+				}
+				_, _ = fmt.Fprintf(w, `[{"id":%d}]`, number)
+			})
+			request := engine.Request{}
+			if test.binary {
+				request.Binaries = binaryStore(t)
+			}
+			items, err := runPages(t, byPage(server.URL, test.more), request)
+			if test.fails != "" {
+				if err == nil || !strings.Contains(err.Error(), test.fails) {
+					t.Errorf("items = %s, error %v, want %q", itemsAsJSON(items), err, test.fails)
+				}
+			} else if err != nil || test.want != "" && itemsAsJSON(items) != test.want || test.answers > 0 && len(items) != test.answers {
+				t.Errorf("items = %s, error %v, want %s", itemsAsJSON(items), err, test.want)
+			}
+			if got := len(server.addresses()); got != test.bad {
+				t.Errorf("%d requests, want %d", got, test.bad)
+			}
+		})
+	}
+
+	// With the whole answer asked for, it shows what it was, also as the only one.
+	for status, more := range map[int]map[string]any{503: {"neverError": true, "fullResponse": true}, 302: {"fullResponse": true}} {
+		server := servePages(t, func(w http.ResponseWriter, _ *http.Request, _ int) { w.WriteHeader(status) })
+		items, err := runPages(t, byPage(server.URL, more), engine.Request{})
+		if err != nil || len(items) != 1 || items[0].JSON["statusCode"] != float64(status) {
+			t.Errorf("items = %s, error %v, want the answer %d", itemsAsJSON(items), err, status)
+		}
+	}
+}
+
+// nextAt is a step that gets the next page from $response.body.next.
+func nextAt(address string, more map[string]any) map[string]any {
+	parameters := map[string]any{"method": "GET", "url": address, "pagination": nodes.HTTPPagesByNextURL, "nextPageUrl": expr("{{ $response.body.next }}")}
+	for key, value := range more {
+		parameters[key] = value
+	}
+	return parameters
+}
+
+// What was typed for the service of the first page does not go to another one that an
+// answer names.
+func TestHTTPPagesKeepWhatWasTypedAtItsHost(t *testing.T) {
+	t.Parallel()
+	typed := map[string]string{"Authorization": "a", "Cookie": "c=1", "Proxy-Authorization": "p", "WWW-Authenticate": "w"}
+	headers := map[string]any{"X-Plain": "x"}
+	for name, value := range typed {
+		headers[name] = value
+	}
+	query := map[string]any{"sendQuery": true, "queryParameters": map[string]any{"key": "k", "limit": "2"}}
+	body := map[string]any{"method": "POST", "sendBody": true, "bodyFields": map[string]any{"key": "k"}}
+	for name, test := range map[string]struct {
+		host, path string
+		more       map[string]any
+		kept       bool
+		fails      string
+	}{
+		"headers, same host":             {"127.0.0.1", "/2", map[string]any{"sendHeaders": true, "headers": headers}, true, ""},
+		"headers":                        {"localhost", "/2", map[string]any{"sendHeaders": true, "headers": headers}, false, ""},
+		"query, same host":               {"127.0.0.1", "/2", query, true, ""},
+		"query":                          {"localhost", "/2?limit=5", query, false, "the next page is at localhost, and the query parameters of this step may go only to 127.0.0.1, where the first one was. If they are meant for it, add them to the address in the expression: key"},
+		"query that the address repeats": {"localhost", "/2?limit=5&key=z", query, false, ""},
+		"body, same host":                {"127.0.0.1", "/2", body, true, ""},
+		"body":                           {"localhost", "/2", body, false, "the next page is at localhost, and the body of this step may go only to 127.0.0.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got http.Header
+			other := servePages(t, func(w http.ResponseWriter, r *http.Request, _ int) {
+				got = r.Header.Clone()
+				_, _ = io.WriteString(w, `{"id":2}`)
+			})
+			next := strings.Replace(other.URL, "127.0.0.1", test.host, 1) + test.path
+			// Another port, which a redirect does not mind either.
+			server := servePages(t, func(w http.ResponseWriter, _ *http.Request, _ int) { _, _ = fmt.Fprintf(w, `{"id":1,"next":%q}`, next) })
+			items, err := runPages(t, nextAt(server.URL, test.more), engine.Request{})
+			if test.fails != "" {
+				if err == nil || !strings.Contains(err.Error(), test.fails) || len(other.addresses()) != 0 {
+					t.Errorf("error = %v after %v, want %q and no request", err, other.addresses(), test.fails)
+				}
+				return
+			}
+			if err != nil || len(items) != 2 {
+				t.Fatalf("items = %s, error %v", itemsAsJSON(items), err)
+			}
+			if test.more["sendHeaders"] == nil {
+				return
+			}
+			if got.Get("X-Plain") != "x" {
+				t.Errorf("X-Plain = %q, want it with every page", got.Get("X-Plain"))
+			}
+			for name, value := range typed {
+				if want := map[bool]string{true: value}[test.kept]; got.Get(name) != want {
+					t.Errorf("%s = %q, want %q", name, got.Get(name), want)
+				}
+			}
+		})
+	}
+}
+
+// The same host at http is not where what was typed for https goes.
+func TestHTTPPagesDoNotStepDownWithWhatWasTyped(t *testing.T) {
+	t.Parallel()
+	secure, _ := url.Parse("https://api.example/rows")
+	for address, want := range map[string]bool{
+		"http://api.example/rows": false, "https://api.example:8443/rows": true, "https://API.example./rows": true, "https://cdn.api.example/rows": false,
+	} {
+		next, _ := url.Parse(address)
+		if got := safehttp.SameService(secure, next); got != want {
+			t.Errorf("SameService(%s) = %v, want %v", address, got, want)
+		}
+	}
+}
+
+// The user name and password in the step's own address go with each page at the same
+// scheme, host and port.
+func TestHTTPPagesKeepTheUserOfTheAddress(t *testing.T) {
+	t.Parallel()
+	other := servePages(t, func(w http.ResponseWriter, _ *http.Request, _ int) { _, _ = io.WriteString(w, `{"id":3}`) })
+	server := servePages(t, func(w http.ResponseWriter, _ *http.Request, number int) {
+		_, _ = fmt.Fprintf(w, `{"id":%d,"next":%q}`, number, []string{"/2", other.URL}[number-1])
+	})
+	items, err := runPages(t, nextAt(strings.Replace(server.URL, "://", "://me:secret@", 1), nil), engine.Request{})
+	if err != nil || len(items) != 3 {
+		t.Fatalf("items = %s, error %v", itemsAsJSON(items), err)
+	}
+	if first := server.sent[0].authorization; first == "" || server.sent[1].authorization != first || other.sent[0].authorization != "" {
+		t.Errorf("authorization = %q, %q and %q at the other port, want it with the first two", first, server.sent[1].authorization, other.sent[0].authorization)
+	}
+}
+
+// Some services write a raw semicolon into a cursor. It reaches them as they wrote it.
+func TestHTTPRequestKeepsASemicolonInTheQuery(t *testing.T) {
+	t.Parallel()
+	server := servePages(t, func(w http.ResponseWriter, _ *http.Request, number int) {
+		if number == 1 {
+			_, _ = io.WriteString(w, `{"id":1,"next":"/rows?cursor=x;y&limit=9;9"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":2}`)
+	})
+	query := map[string]any{"sendQuery": true, "queryParameters": map[string]any{"limit": "5", "q": "a b"}}
+	if items, err := runPages(t, nextAt(server.URL+"/rows?at=1;2&limit=3;4&z=1", query), engine.Request{}); err != nil || len(items) != 2 {
+		t.Fatalf("items = %s, error %v", itemsAsJSON(items), err)
+	}
+	want := []string{"/rows?limit=5&q=a+b&z=1&at=1;2", "/rows?q=a+b&cursor=x;y&limit=9;9"}
+	if got := server.addresses(); !reflect.DeepEqual(got, want) {
+		t.Errorf("requests = %v, want %v", got, want)
+	}
+
+	// Also beside a key that a credential puts into the query.
+	ir := httpNode(map[string]any{"method": "GET", "url": server.URL + "/rows?at=1;2"})
+	ir.Credentials = map[string]string{"httpQueryAuth": "c"}
+	if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(t.Context(), ir, nil, engine.Request{Credentials: &stubCredentials{credential: engine.Credential{
+		ID: "c", Name: "Key", Type: "httpQueryAuth", Fields: map[string]string{"name": "key", "value": "k"},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := server.addresses()[2]; got != "/rows?key=k&at=1;2" {
+		t.Errorf("request = %s, want the semicolon and the key", got)
+	}
+}
+
+func TestHTTPPagesReadTheEndAndTheMostAsMeant(t *testing.T) {
+	t.Parallel()
+	ends := func(next string) func(w http.ResponseWriter, _ *http.Request, _ int) {
+		return func(w http.ResponseWriter, _ *http.Request, _ int) { _, _ = fmt.Fprintf(w, `{"id":1%s}`, next) }
+	}
+	for name, next := range map[string]string{"false": `,"next":false`, "0": `,"next":0`, "null": `,"next":null`, "no text": `,"next":""`, "none": ""} {
+		server := servePages(t, ends(next))
+		if items, err := runPages(t, nextAt(server.URL, nil), engine.Request{}); err != nil || len(items) != 1 {
+			t.Errorf("next is %s: items = %s, error %v, want one page", name, itemsAsJSON(items), err)
+		}
+	}
+	for next, fails := range map[string]string{`,"next":7`: `is "7", and not text`, `,"next":true`: `is "true", and not text`} {
+		if _, err := runPages(t, nextAt(servePages(t, ends(next)).URL, nil), engine.Request{}); err == nil || !strings.Contains(err.Error(), fails) {
+			t.Errorf("%s: error = %v, want %q", next, err, fails)
+		}
+	}
+
+	rows := func(w http.ResponseWriter, _ *http.Request, number int) { _, _ = fmt.Fprintf(w, `[{"id":%d}]`, number) }
+	for name, test := range map[string]struct {
+		more  map[string]any
+		want  int // requests
+		fails string
+	}{
+		"half a page":                   {map[string]any{"maxPages": 0.5}, 1, ""},
+		"two and a half":                {map[string]any{"maxPages": "2.5"}, 3, ""},
+		"a word":                        {map[string]any{"maxPages": "ten"}, 0, `"Maximum pages" must be a number`},
+		"a pause that is a word":        {map[string]any{"pageIntervalMs": "soon"}, 0, `"Pause between pages (ms)" must be a number`},
+		"a number of the first answer":  {map[string]any{"maxPages": expr("{{ $response.body[0].id + 1 }}"), "pagesDoneWhen": "expression", "pagesDoneExpression": expr("{{ $pageCount === 2 }}")}, 2, ""},
+		"an end that is no number":      {map[string]any{"maxPages": 3.0, "pagesDoneWhen": "expression", "pagesDoneExpression": expr("{{ parseInt('none') }}")}, 3, ""},
+		"an end that is another number": {map[string]any{"maxPages": 3.0, "pagesDoneWhen": "expression", "pagesDoneExpression": expr("{{ $response.body.length }}")}, 1, ""},
+	} {
+		server := servePages(t, rows)
+		_, err := runPages(t, byPage(server.URL, test.more), engine.Request{})
+		if got := len(server.addresses()); got != test.want || (err == nil) != (test.fails == "") || err != nil && !strings.Contains(err.Error(), test.fails) {
+			t.Errorf("%s: %d requests, error %v, want %d and %q", name, got, err, test.want, test.fails)
+		}
 	}
 }

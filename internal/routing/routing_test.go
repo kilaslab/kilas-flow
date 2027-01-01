@@ -313,8 +313,8 @@ func TestOffsetPaginationWalksPagesPerInputItem(t *testing.T) {
 	output, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{
 		"resource": "chat", "operation": "list",
 	}, nil), workflow.NodeInput{"main": {
-		{JSON: map[string]any{"n": float64(1)}},
-		{JSON: map[string]any{"n": float64(2)}},
+		{JSON: map[string]any{"n": float64(1)}, Paired: &workflow.PairedItem{SourceNodeID: "up", ItemIndex: 7}},
+		{JSON: map[string]any{"n": float64(2)}, Paired: &workflow.PairedItem{Lost: true, From: []workflow.ItemRef{{NodeID: "up", Index: 8}}}},
 	}}, engine.Request{})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
@@ -329,6 +329,11 @@ func TestOffsetPaginationWalksPagesPerInputItem(t *testing.T) {
 	}
 	if len(output[0]) != 6 {
 		t.Fatalf("output = %d items, want three per input item", len(output[0]))
+	}
+	for index, item := range output[0] {
+		if paired := item.Paired; paired == nil || index < 3 && paired.ItemIndex != 7 || index >= 3 && (len(paired.From) != 1 || paired.From[0].Index != 8) {
+			t.Errorf("item %d is paired with %+v, want the item it was asked for", index, paired)
+		}
 	}
 }
 

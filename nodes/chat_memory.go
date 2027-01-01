@@ -984,7 +984,14 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))}, nil
+	produced := managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))
+	// The conversation is the first item's, and so is every message of it.
+	ends := make([]int, len(items))
+	for index := range ends {
+		ends[index] = len(produced)
+	}
+	workflow.PairMade(ir.ID, items, produced, ends)
+	return workflow.NodeOutput{produced}, nil
 }
 
 // managerGroups reads options.groupMessages, on by default as in n8n.

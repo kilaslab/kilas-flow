@@ -122,3 +122,39 @@ func TestProcessesThatLeaseAtOnceShareNoTrigger(t *testing.T) {
 		}
 	})
 }
+
+// Expired claims are deleted by the clock of whichever server does it, which can be
+// ahead. A lease is so short that it goes by the database's clock alone.
+func TestALeaseOutlivesAServerWhoseClockIsAhead(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		if db.DB.Name() != "postgres" {
+			t.Skip("a SQLite file has no leases")
+		}
+		ctx, store := t.Context(), repository.NewWorkflowStore(db.DB)
+		prefix := fmt.Sprintf("ahead-%d-", time.Now().UnixNano())
+		live := repository.WebhookBinding{TenantID: "drv-leases", Route: prefix + "live"}
+		over := repository.WebhookBinding{TenantID: "drv-leases", Route: prefix + "over"}
+		t.Cleanup(func() { _ = store.ReleaseTriggers(context.Background(), "first", []string{live.Route, over.Route}) })
+		for trigger, length := range map[*repository.WebhookBinding]time.Duration{&live: 20 * time.Second, &over: time.Millisecond} {
+			if _, err := store.LeaseTriggers(ctx, "first", []repository.WebhookBinding{*trigger}, length); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := store.ClaimDelivery(ctx, "drv-leases", live.Route, "claim", "exec", 20*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+
+		if _, err := store.PruneExpiredDeliveries(ctx, time.Now().Add(25*time.Second), 0); err != nil {
+			t.Fatal(err)
+		}
+		held, err := store.LeaseTriggers(ctx, "second", []repository.WebhookBinding{live}, time.Second)
+		if err != nil || held[live.Route] {
+			t.Errorf("held = %v, error %v: the live lease was deleted", held, err)
+		}
+		var rows int64
+		if err := db.Table("webhook_deliveries").Where("route IN ?", []string{live.Route, over.Route}).Count(&rows).Error; err != nil || rows != 1 {
+			t.Errorf("%d rows left, error %v, want the live lease alone", rows, err)
+		}
+	})
+}

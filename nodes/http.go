@@ -491,7 +491,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 	}
 
 	parameters, pageSettings := apartFromPages(ir.Parameters)
-	results := make([]workflow.Item, 0, len(items))
+	results, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
 		if toolCall != nil {
@@ -522,6 +522,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 				return nil, err
 			}
 			results = append(results, produced...)
+			ends = append(ends, len(results))
 			continue
 		}
 		answer, err := executor.sendOne(ctx, ir, resolved, request, item, nil)
@@ -529,7 +530,9 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 			return nil, err
 		}
 		results = append(results, answer.items...)
+		ends = append(ends, len(results))
 	}
+	workflow.PairMade(ir.ID, items, results, ends)
 	return workflow.NodeOutput{results}, nil
 }
 
@@ -580,30 +583,46 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	address := target.String()
+	page.keepUser(target)
 	if boolValue(parameters["sendQuery"]) {
-		query := target.Query()
-		named := maps.Clone(query)
-		if textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
-			if err := applyJSONQuery(query, parameters["jsonQuery"], textValue(parameters["queryParameterArrays"], HTTPQueryArraysIndices)); err != nil {
-				return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
+		var added []string
+		safehttp.ChangeQuery(target, func(query url.Values) {
+			named := maps.Clone(query)
+			if textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
+				err = applyJSONQuery(query, parameters["jsonQuery"], textValue(parameters["queryParameterArrays"], HTTPQueryArraysIndices))
+			} else {
+				for key, value := range mapValue(parameters["queryParameters"]) {
+					query.Set(key, textValue(value, ""))
+				}
 			}
-		} else {
-			for key, value := range mapValue(parameters["queryParameters"]) {
-				query.Set(key, textValue(value, ""))
+			if page != nil && page.next != nil {
+				// What the service put into the address of its next page wins.
+				maps.Copy(query, named)
 			}
+			for key := range query {
+				if _, given := named[key]; !given {
+					added = append(added, key)
+				}
+			}
+		})
+		if err != nil {
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		if page != nil && page.next != nil {
-			// What the service put into the address of its next page wins.
-			maps.Copy(query, named)
+		if len(added) > 0 && page.leaves(target) {
+			slices.Sort(added)
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, page.notSentTo(target, "the query parameters of this step",
+				"If they are meant for it, add them to the address in the expression: "+strings.Join(added, ", ")))
 		}
-		target.RawQuery = query.Encode()
 	}
 	if page != nil && len(page.query) > 0 {
-		query := target.Query()
-		for name, value := range page.query {
-			query.Set(name, value)
-		}
-		target.RawQuery = query.Encode()
+		safehttp.ChangeQuery(target, func(query url.Values) {
+			for name, value := range page.query {
+				query.Set(name, value)
+			}
+		})
+	}
+	if boolValue(parameters["sendBody"]) && page.leaves(target) {
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, page.notSentTo(target, "the body of this step", "Get those pages with a step of their own"))
 	}
 
 	var (
@@ -676,6 +695,11 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 			}
 		}
 	}
+	if page.leaves(target) {
+		for _, name := range httpKeptHeaders {
+			httpRequest.Header.Del(name)
+		}
+	}
 	if page != nil {
 		for name, value := range page.headers {
 			httpRequest.Header.Set(name, value)
@@ -705,6 +729,9 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 			answer.done = true
 			return answer, nil
 		}
+		if answer.redirects() && !boolValue(parameters["neverError"]) && !boolValue(parameters["fullResponse"]) {
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, page.notFollowed(response.StatusCode, boolValue(parameters["followRedirects"])))
+		}
 	}
 
 	format := textValue(parameters["responseFormat"], "autodetect")
@@ -720,7 +747,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		if err != nil {
 			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 		}
-		if answer.empty = file.empty; answer.empty && page.endsEmpty {
+		if answer.empty = file.empty; answer.endsPages(page) {
 			return answer, nil
 		}
 		answer.items, err = executor.storeFile(ctx, ir, request, parameters, target, response, item)

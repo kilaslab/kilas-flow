@@ -379,7 +379,10 @@ func TestPineconeGetManyQueriesPerItemWithFilterNamespaceAndTopK(t *testing.T) {
 		"query":          map[string]any{"mode": "expression", "value": "{{ $json.question }}"},
 		"metadataFilter": `{"source": {"$eq": "faq.md"}}`,
 	}), workflow.NodeInput{
-		"main":      {{JSON: map[string]any{"question": "how long do refunds take"}}, {JSON: map[string]any{"question": "shipping?"}}},
+		"main": {
+			{JSON: map[string]any{"question": "how long do refunds take"}, Paired: &workflow.PairedItem{SourceNodeID: "start"}},
+			{JSON: map[string]any{"question": "shipping?"}, Paired: &workflow.PairedItem{SourceNodeID: "start", ItemIndex: 1}},
+		},
 		"embedding": {fake.embeddingsItem()},
 	}, fake.request())
 	if err != nil {
@@ -408,6 +411,11 @@ func TestPineconeGetManyQueriesPerItemWithFilterNamespaceAndTopK(t *testing.T) {
 	}
 	if len(output[0]) != 4 {
 		t.Fatalf("output = %d items, want one per match per query", len(output[0]))
+	}
+	for position, item := range output[0] {
+		if item.Paired == nil || item.Paired.ItemIndex != position/2 {
+			t.Errorf("match %d is paired with %+v, want the question that found it", position, item.Paired)
+		}
 	}
 	document, _ := output[0][0].JSON["document"].(map[string]any)
 	metadata, _ := document["metadata"].(map[string]any)

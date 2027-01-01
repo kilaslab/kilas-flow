@@ -333,17 +333,24 @@ func (executor *DatabaseExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		if err != nil {
 			return nil, err
 		}
+		ends := make([]int, len(items))
+		for index := range ends {
+			ends[index] = index + 1
+		}
+		workflow.PairMade(ir.ID, items, out, ends)
 		return workflow.NodeOutput{out}, nil
 	}
 
-	out := make([]workflow.Item, 0, len(items))
+	out, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	for _, parameters := range perItem {
 		produced, err := executor.runOne(ctx, ir, connection, parameters)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, produced...)
+		ends = append(ends, len(out))
 	}
+	workflow.PairMade(ir.ID, items, out, ends)
 	return workflow.NodeOutput{out}, nil
 }
 
