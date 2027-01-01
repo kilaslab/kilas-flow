@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"reflect"
@@ -99,10 +100,20 @@ func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map
 // each; a store that documents go into, or that is handed to the node that
 // searches it, is one store, read for the first item. Without an expression the
 // node runs once for all its items, as its parameters are the same for every one.
+// The embeddings and the reranker connected to it are read with it.
+//
+// A store that is a sub-node is handed on as it is written instead, for the node
+// that uses it to read for each of its own items (subNodeReader).
 //
 // run is given values, and must not look for expressions in them again: a value
 // may be data that looks like one.
-func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request engine.Request, run func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error)) (workflow.NodeOutput, error) {
+func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, run func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error)) (workflow.NodeOutput, error) {
+	if kind, sub := storeDescriptorKind(ir.Parameters); sub {
+		if holdsExpression(ir.Parameters) || portsReadItem(input) {
+			return writtenSubNode(ctx, ir, kind, input)
+		}
+		return run(ir, input)
+	}
 	if vectorStoreModeOf(ir.Parameters) == VectorModeGetMany && textValue(ir.Parameters[VectorResultsKey], "") == VectorResultsDocuments {
 		search := run
 		run = func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
@@ -113,15 +124,19 @@ func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request e
 			return workflow.NodeOutput{matchDocuments(ir, found[0])}, nil
 		}
 	}
-	if !holdsExpressionMarker(ir.Parameters) {
+	if !holdsExpressionMarker(ir.Parameters) && !portsReadItem(input) {
 		return run(ir, input)
 	}
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
+	scopeOf := func(index int) expression.Context { return expressionContext(items[index], input, request, index) }
+	connected := func(index int, input workflow.NodeInput) (workflow.NodeInput, error) {
+		return subNodeReader{request: request}.readPorts(ctx, input, scopeOf(index))
+	}
 	read := func(index int) (workflow.IRNode, error) {
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(items[index], input, request, index))
+		parameters, err := expression.Resolve(ir.Parameters, scopeOf(index))
 		if err != nil {
 			return ir, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -139,6 +154,9 @@ func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request e
 				return nil, err
 			}
 		}
+		if input, err = connected(0, input); err != nil {
+			return nil, err
+		}
 		return run(resolved, input)
 	}
 	output := make([]workflow.Item, 0, len(items))
@@ -152,6 +170,9 @@ func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request e
 			alone = workflow.NodeInput{}
 		}
 		alone["main"] = []workflow.Item{item}
+		if alone, err = connected(index, alone); err != nil {
+			return nil, err
+		}
 		found, err := run(resolved, alone)
 		if err != nil {
 			return nil, err

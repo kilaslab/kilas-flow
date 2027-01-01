@@ -645,6 +645,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		return nil, fmt.Errorf("node %q: operationMode %q is not supported", ir.Name, mode)
 	}
 
+	// splitterPort is the Text Splitter to read for each item, when one of its
+	// settings is an expression.
+	var splitterPort []workflow.Item
 	var splitter *splitterConfig
 	if mode != SummaryInputDocuments && textValue(ir.Parameters["chunkingMode"], SummaryChunkingSimple) == SummaryChunkingAdvanced {
 		// A Text Splitter on the port decides the chunks. With none
@@ -654,6 +657,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			return nil, fmt.Errorf("node %q: %w", ir.Name, descriptorErr)
 		}
 		if found && textValue(descriptor["kind"], "") == splitterDescriptorKind {
+			if readsItem(descriptor) {
+				splitterPort = input["splitter"]
+			}
 			config := splitterConfigOf(input["splitter"])
 			splitter = &config
 		}
@@ -712,6 +718,13 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			resolved["textToSummarize"] = text
 			// The file is not needed any more, and a model takes its time.
 			files.Keep(ctx, summaryTextTakes(int64(len(text)))-asked)
+		}
+		if splitterPort != nil {
+			config, err := splitterFor(ctx, splitterPort, request, scope)
+			if err != nil {
+				return nil, err
+			}
+			splitter = &config
 		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)

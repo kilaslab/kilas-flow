@@ -667,22 +667,20 @@ func TestRerankerExpressionParametersResolveThroughTheEngine(t *testing.T) {
 	}
 }
 
-// An expression topN that resolves to something other than a whole number
-// in range still fails, naming the node.
+// What an expression in topN came to (the store reads it, for its item) still
+// fails when it is no whole number in range, naming the node.
 func TestRerankerExpressionTopNOutOfRangeFails(t *testing.T) {
 	t.Parallel()
-	for _, value := range []string{"{{ 0 }}", "{{ 2.5 }}", `{{ "many" }}`} {
-		ir := vectorRequest(nodes.RerankerCohereNodeType, map[string]any{
-			"topN": map[string]any{"mode": "expression", "value": value},
-		}, map[string]string{nodes.CohereCredentialType: "cred-co"})
+	for _, value := range []any{int64(0), 2.5, "many"} {
+		ir := vectorRequest(nodes.RerankerCohereNodeType, map[string]any{"topN": value}, map[string]string{nodes.CohereCredentialType: "cred-co"})
 		ir.Name = "Reranker Cohere"
 		if _, err := nodes.ExecuteRerankerCohereForTest(context.Background(), ir, nil, engine.Request{}); err == nil ||
 			!strings.Contains(err.Error(), "topN") || !strings.Contains(err.Error(), `"Reranker Cohere"`) {
-			t.Errorf("Execute(topN %s) = %v, want the node and topN named", value, err)
+			t.Errorf("Execute(topN %v) = %v, want the node and topN named", value, err)
 		}
 	}
 	// A number given as text by an expression is the number.
-	descriptor := rerankerDescriptor(t, map[string]any{"topN": map[string]any{"mode": "expression", "value": `{{ "4" }}`}})
+	descriptor := rerankerDescriptor(t, map[string]any{"topN": "4"})
 	if descriptor["topN"] != float64(4) {
 		t.Errorf("topN = %#v, want 4", descriptor["topN"])
 	}

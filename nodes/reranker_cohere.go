@@ -138,11 +138,9 @@ func rerankerTopN(raw any) (int, error) {
 // executeRerankerCohere emits the reranker's descriptor. Nothing is called
 // here: the store reranks through the descriptor when it has candidates.
 //
-// modelName and topN may be expressions, as validation and the importer let
-// them be. Like the other sub-nodes that configure a parent, the node runs
-// once, so they are resolved against its first input item, or an empty one
-// when it has none, before they are read.
-func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+// modelName and topN are values here. With an expression in one, the store that
+// reranks reads them for each of its items (orWritten).
+func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -150,14 +148,7 @@ func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, input workfl
 	if credentialID == "" {
 		return nil, fmt.Errorf("node %q: a %s credential is required", ir.Name, CohereCredentialType)
 	}
-	item := workflow.Item{JSON: map[string]any{}}
-	if items := input["main"]; len(items) > 0 {
-		item = items[0]
-	}
-	parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, 0))
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
+	parameters := ir.Parameters
 	model := DefaultCohereRerankModel
 	if raw, present := parameters["modelName"]; present && raw != nil {
 		text, isText := raw.(string)
@@ -168,6 +159,7 @@ func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, input workfl
 	}
 	topN := DefaultRerankerTopN
 	if raw, present := parameters["topN"]; present && raw != nil {
+		var err error
 		if topN, err = rerankerTopN(resolvedNumber(raw)); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

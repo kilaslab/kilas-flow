@@ -151,12 +151,7 @@ func (executor *AgentExecutor) agentAsTool(ctx context.Context, ir workflow.IRNo
 	}
 	tool := &agentTool{
 		name: name, description: textValue(descriptor["description"], ""),
-		executor: executor, node: inner, parts: parts, request: request,
-	}
-	for _, attached := range parts.tools {
-		if pausing, can := attached.(ai.PausingTool); can && pausing.Pauses() {
-			tool.pauses = true
-		}
+		executor: executor, node: inner, parts: parts, request: request, pauses: parts.tools.pauses(),
 	}
 	return tool, nil
 }
@@ -233,16 +228,14 @@ func (tool *agentTool) run(ctx context.Context, arguments json.RawMessage, resum
 	if err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	agentRequest, err := tool.executor.agentRequest(tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex)
+	calls, sink := ai.AgentInTool(ctx)
+	agentRequest, err := tool.executor.agentRequest(ctx, tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex, calls)
 	if err != nil {
 		return "", err
 	}
 	// Its answer is one text for the calling agent; nobody watches it written.
 	agentRequest.Stream = false
 	agentRequest.Resume = resume
-	calls, sink := ai.AgentInTool(ctx)
-	tool.parts.nameSources(calls)
-	agentRequest.Calls = calls
 
 	result, err := tool.executor.runtime.Run(ctx, agentRequest, sink)
 	spent := result.Usage

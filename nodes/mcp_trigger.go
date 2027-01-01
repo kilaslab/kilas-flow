@@ -152,23 +152,21 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: the MCP request could not be read: %w", ir.Name, err)
 	}
 
-	descriptors := descriptorsFrom(input["tools"])
-	if err := CheckDuplicateToolNames(descriptors); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	connected, err := executor.agent.connectTools(ctx, ir, input["tools"], request, executor.agent.toolFrom)
+	if err != nil {
+		return nil, err
 	}
-	tools := make([]ai.Tool, 0, len(descriptors))
+	defer connected.close(ctx)
+	// The tools run on no item: a caller gives its values as arguments.
+	tools, sources, err := connected.forItem(ctx, workflow.Item{}, input, 0)
+	if err != nil {
+		return nil, err
+	}
 	// The call log is the owner's record of what a caller asked and what the
 	// tool really did, failure text and all; the caller is told less (see
 	// mcpToolCall). It goes through the request's scrub like an agent's.
 	calls := ai.NewCallRecorder(request.Scrub)
-	for _, descriptor := range descriptors {
-		tool, err := executor.agent.toolFrom(ctx, ir, descriptor, request)
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, tool)
-		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
-	}
+	nameSources(calls, sources)
 
 	var answer webhook.MCPAnswer
 	switch asked.Method {

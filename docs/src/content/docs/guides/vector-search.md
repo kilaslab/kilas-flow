@@ -76,6 +76,11 @@ text is then in `{{ $json.document.pageContent }}`. Pinecone always answers this
 **Metadata filter** narrows a search to documents with the values you give, such as
 `{"source": "handbook"}`.
 
+The store's fields, and those of the embeddings model, the splitter and the reranker
+connected to it, take expressions. In the modes *Retrieve as tool* and *Retrieve* they are
+read for each item of the agent or chain that searches, so `docs-{{ $json.tenant }}` in
+**Collection** keeps customers apart. An insert puts all documents into one store.
+
 For better matches, turn on **Rerank results** and connect **Reranker Cohere**. The
 store finds **Top K** candidates, and the reranker keeps its **Top N** best. For
 example, find 20 and keep 3 of them.

@@ -152,6 +152,10 @@ func textSplitterNode() node.Definition {
 }
 
 func validateTextSplitter(n workflow.Node) error {
+	// What an expression gives is checked when it is read.
+	if expression.IsExpression(n.Parameters["chunkSize"]) || expression.IsExpression(n.Parameters["chunkOverlap"]) {
+		return nil
+	}
 	size := int(numberValue(n.Parameters["chunkSize"]))
 	if _, present := n.Parameters["chunkSize"]; present && n.Parameters["chunkSize"] != nil && size <= 0 {
 		return fmt.Errorf("chunkSize must be a positive number")
@@ -179,7 +183,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		textField = "text"
 	}
 	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
-	splitter := splitterConfigOf(input["splitter"])
+	splitter, splitterReadsItem := splitterConfigOf(input["splitter"]), portsReadItem(input)
 	documents := make([]workflow.Item, 0, len(items))
 	// Only these two are evaluated: an imported node also keeps n8n options
 	// that nothing here reads, and one of those must not fail the run.
@@ -236,6 +240,11 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		copyDocumentIdentity(metadata, item.JSON)
 		if !readsFiles {
 			texts = []string{text}
+		}
+		if splitterReadsItem {
+			if splitter, err = splitterFor(ctx, input["splitter"], request, expressionContext(item, input, request, index)); err != nil {
+				return nil, err
+			}
 		}
 		for _, text := range texts {
 			for _, chunk := range splitter.split(text) {

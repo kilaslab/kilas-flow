@@ -229,8 +229,8 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 `{{ … }}` works as in n8n, and the import translates the `=` that marks an expression.
 Four kinds stop working:
 
-- An expression in a field that takes only a fixed value here, such as a loop's batch
-  size or an embeddings model's name. The report names it. Set a fixed value.
+- An expression in a field that takes only a fixed value here, such as the name of
+  the field a Sort sorts by. The report names it. Set a fixed value.
 - An expression with a loop or an assignment is refused, and so is a regular expression that
   looks ahead or behind or matches a group again. Move it to a Code node.
 - A function that is not in the [list](/reference/expression-grammar/#functions), such as

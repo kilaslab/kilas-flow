@@ -249,6 +249,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Aggregate, Remove Duplicates, Compare Datasets, Split Out and Sort. They were ignored: a Limit with
   `{{ $json.max }}` in *Max items* kept one item, and more can reach the next steps now. Most of these
   steps use the first item's value.
+- [ ] **The MCP servers, vector stores and rerankers of an agent or a chain read their expressions for each
+  item.** They read them before the workflow had any data, so `docs-{{ $json.tenant }}` in *Collection*
+  searched `docs-`. The agent fails now when such an expression comes to nothing. One that needs no item,
+  such as `{{ $vars.mcpUrl }}`, gives what it gave.
 
 **Running the server**
 

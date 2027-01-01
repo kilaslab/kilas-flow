@@ -1144,7 +1144,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	}
 	// The retriever is resolved before the first item, so a misconfigured
 	// store fails the run before any model call is spent.
-	search, retrieverName, err := executor.qaRetriever(ir, input, request)
+	retriever, search, retrieverName, err := executor.qaRetriever(ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -1178,6 +1178,16 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		// reference is the reference text as the user turn carries it;
 		// filled is the same documents as a {context} slot receives them.
 		var reference, filled string
+		if readsItem(retriever) {
+			reader := subNodeReader{executor: executor.retrieval, request: request}
+			read, err := reader.readOne(ctx, retriever, evaluation)
+			if err != nil {
+				return nil, err
+			}
+			if search, retrieverName, err = executor.retrieval.retrieverFrom(ir, read, request); err != nil {
+				return nil, err
+			}
+		}
 		if search != nil {
 			passages, err := retrievedPassages(ctx, search, question, fmt.Sprintf("node %q: retriever %q", ir.Name, retrieverName))
 			if err != nil {
@@ -1297,20 +1307,25 @@ func (template qaSystemTemplate) turns(evaluation expression.Context, filled, qu
 	return system, reference, nil
 }
 
-// qaRetriever reads the retriever port: nil when nothing is attached, else
-// the store search the chain runs per question and the retriever's name.
-func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (ai.Tool, string, error) {
+// qaRetriever reads the retriever port: nil when nothing is attached, else the
+// retriever, the store search the chain runs per question and the retriever's
+// name. There is no search yet for a store that has to be read for each item.
+func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (map[string]any, ai.Tool, string, error) {
 	descriptor, found, err := soleDescriptor(input["retriever"], "retriever")
 	if err != nil {
-		return nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if !found {
-		return nil, "", nil
+		return nil, nil, "", nil
 	}
 	if executor.retrieval == nil {
-		return nil, "", fmt.Errorf("node %q: a retriever is attached, but this server runs the chain without vector store retrieval", ir.Name)
+		return nil, nil, "", fmt.Errorf("node %q: a retriever is attached, but this server runs the chain without vector store retrieval", ir.Name)
 	}
-	return executor.retrieval.retrieverFrom(ir, descriptor, request)
+	if readsItem(descriptor) {
+		return descriptor, nil, "", nil
+	}
+	search, name, err := executor.retrieval.retrieverFrom(ir, descriptor, request)
+	return descriptor, search, name, err
 }
 
 // ---------------------------------------------------------------- Sentiment
