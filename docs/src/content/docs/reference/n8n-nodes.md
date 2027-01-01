@@ -279,8 +279,8 @@ run lets every item through once.
 
 ### Rename Keys
 
-Renaming by regular expression is `blocking`, and yet the workflow activates. Until you
-handle those fields some other way, they keep their names.
+Renames by regular expression become **Patterns**. A pattern that looks ahead or back, such
+as `a(?=b)`, is `blocking`: the step stops until you write it another way.
 
 ### Compare Datasets
 

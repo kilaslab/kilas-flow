@@ -88,7 +88,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | <a id="kilasflowjwt"></a>[JWT](/reference/nodes/jwt/) | Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with. |
 | <a id="kilasflowmarkdown"></a>[Markdown](/reference/nodes/markdown/) | Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field. |
 | <a id="kilasflowremoveduplicates"></a>[Remove Duplicates](/reference/nodes/remove-duplicates/) | Drops items that repeat within this run, or that earlier runs of the workflow already let through. |
-| <a id="kilasflowrenamekeys"></a>[Rename Keys](/reference/nodes/rename-keys/) | Renames fields on each item. |
+| <a id="kilasflowrenamekeys"></a>[Rename Keys](/reference/nodes/rename-keys/) | Renames fields on each item, by name or by a pattern. |
 | <a id="kilasflowsort"></a>[Sort](/reference/nodes/sort/) | Reorders items by one or more fields, with a JavaScript comparator, or at random. |
 | <a id="kilasflowsplitout"></a>[Split Out](/reference/nodes/split-out/) | Turns a list field into one item per element. |
 | <a id="kilasflowsummarize"></a>[Summarize](/reference/nodes/summarize/) | Groups items and reduces each group to one row, like a pivot table. |
