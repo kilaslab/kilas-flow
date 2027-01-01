@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ApiError } from '#lib/api/http.js';
 import { checkHost, proofAsked } from '#lib/endpoints/host.js';
 
 // New file rather than a case in keys.test.ts: the domain form shares no
@@ -18,8 +19,9 @@ describe('the API domain', () => {
 
 	it('reads the record the server asks for, and nothing else', () => {
 		const proof = { type: 'TXT', name: '_kilasflow.api.acme.com', value: 'kilasflow=k7m2' };
-		expect(proofAsked([{ value: { ...proof, found: false } }])).toEqual(proof);
-		for (const errors of [undefined, [], [{}], [{ value: 'localhost' }], [{ value: { type: 'TXT' } }]]) expect(proofAsked(errors)).toBeNull();
+		const refused = (value: unknown) => new ApiError(422, 'no', { title: 'no', status: 422, errors: [{ message: 'no', value }] });
+		expect(proofAsked(refused({ ...proof, found: false }))).toEqual(proof);
+		for (const error of [refused(undefined), refused('localhost'), refused({ type: 'TXT' }), new ApiError(500, 'no'), new Error('no')]) expect(proofAsked(error)).toBeNull();
 	});
 
 	it('refuses the domain this page was opened at', () => {
