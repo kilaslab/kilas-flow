@@ -216,6 +216,24 @@ func (compiler *ToolchainCompiler) Available() bool {
 	return err == nil
 }
 
+// toolchainEnviron is what the go command needs of the server's environment, and none of
+// its settings and secrets.
+func toolchainEnviron() []string {
+	kept := []string{}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		switch name {
+		case "PATH", "HOME", "TMPDIR", "XDG_CACHE_HOME", "USERPROFILE", "LOCALAPPDATA", "SystemRoot", "TEMP", "TMP":
+			kept = append(kept, entry)
+		default:
+			if strings.HasPrefix(name, "GO") {
+				kept = append(kept, entry)
+			}
+		}
+	}
+	return kept
+}
+
 // buildEnv is the environment one build runs with.
 //
 // It is the process environment plus the four decisions that make a Code node
@@ -231,7 +249,7 @@ func (compiler *ToolchainCompiler) Available() bool {
 // could not be located: GOCACHE is not an absolute path") — and the default
 // code.cache_dir is relative, exactly like the default database path beside it.
 func (compiler *ToolchainCompiler) buildEnv() []string {
-	env := append(os.Environ(),
+	env := append(toolchainEnviron(),
 		"GOOS=wasip1", "GOARCH=wasm",
 		"CGO_ENABLED=0",
 		// No module downloads: user code compiles against the standard library
@@ -282,10 +300,19 @@ func (compiler *ToolchainCompiler) Compile(ctx context.Context, source string) (
 	output := filepath.Join(directory, "module.wasm")
 	command := exec.CommandContext(buildCtx, compiler.binaryName(), "build", "-trimpath", "-o", output, ".")
 	command.Dir = directory
-	command.Env = compiler.buildEnv()
+	// What a build that is ended leaves behind goes with its directory.
+	command.Env = append(compiler.buildEnv(), "GOTMPDIR="+directory)
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
-	if err := command.Run(); err != nil {
+	command.WaitDelay = time.Second
+	err = startBuild(command)
+	if err == nil {
+		err = command.Wait()
+	}
+	if err != nil && strings.Contains(stderr.String(), "out of memory") {
+		return nil, &CompileError{Detail: "compiling it takes more memory than a build may have"}
+	}
+	if err != nil {
 		return nil, &CompileError{Detail: atUserLines(sanitizeBuildOutput(stderr.String(), directory), source)}
 	}
 

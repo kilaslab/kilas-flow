@@ -139,3 +139,48 @@ func TestADowngradeIsRefusedWhileACredentialIsAttached(t *testing.T) {
 		t.Errorf("a rule-less, bounded scope: CheckRedirect() = %v, want no domain check applied", err)
 	}
 }
+
+// Go tells the host a redirect leads to the whole address it came from, query
+// included. A key in the query, where several services want it, went with it.
+func TestARedirectToAnotherHostIsNotToldTheQueryItCameFrom(t *testing.T) {
+	t.Parallel()
+
+	referers := map[string]string{}
+	landing := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		referers[r.URL.Path] = r.Header.Get("Referer")
+	}))
+	defer landing.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/away", "/own":
+			http.Redirect(w, r, onLocalhost(landing.URL)+r.URL.Path, http.StatusFound)
+		default:
+			http.Redirect(w, r, landing.URL+r.URL.Path, http.StatusFound)
+		}
+	}))
+	defer origin.Close()
+
+	for _, path := range []string{"/away", "/own", "/same-host"} {
+		request, err := http.NewRequest(http.MethodGet, origin.URL+path+"?api_key=QUERY-SECRET", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if path == "/own" {
+			request.Header.Set("Referer", "https://author.example/page?x=1")
+		}
+		response, err := safehttp.NewClient(loopbackPolicy()).Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+	}
+	if got := referers["/away"]; got != origin.URL+"/" {
+		t.Errorf("another host was told Referer %q, want the host it came from alone", got)
+	}
+	if got := referers["/own"]; got != "https://author.example/page?x=1" {
+		t.Errorf("the author's own Referer became %q", got)
+	}
+	if got := referers["/same-host"]; got != origin.URL+"/same-host?api_key=QUERY-SECRET" {
+		t.Errorf("the same host was told Referer %q, want the whole address", got)
+	}
+}

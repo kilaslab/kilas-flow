@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -61,12 +62,14 @@ type sandboxedWriter struct {
 }
 
 func (w *sandboxedWriter) WriteHeader(status int) {
+	// A workflow picks its status too, and one below 200 is no answer. 101 would
+	// have a proxy take the rest of the connection for another protocol and pass
+	// on, unseen, whatever the caller sends the server next.
+	if status < http.StatusOK {
+		status = http.StatusOK
+	}
 	if !w.written {
 		harden(w.Header(), w.trusted)
-	}
-	// An informational status is followed by the real one, which sends the
-	// header map again; only a final status closes it.
-	if status >= http.StatusOK {
 		w.written = true
 	}
 	w.ResponseWriter.WriteHeader(status)
@@ -112,8 +115,17 @@ func trustPolicy(w http.ResponseWriter, policy string) bool {
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *sandboxedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// notForWorkflows are the headers that reach past the one answer they come with.
+//
+// A browser keeps the first four for the whole origin, the dashboard included:
+// with NEL and Report-To it goes on to report the address of every later request
+// to whoever the workflow named, approval and form links with their tokens among
+// them. The last two belong to the connection, which the server and a proxy in
+// front of it have to read alike.
+var notForWorkflows = []string{"Nel", "Report-To", "Strict-Transport-Security", "Alt-Svc", "Transfer-Encoding", "Upgrade"}
+
 // harden sets the response's security headers, replacing any a workflow set, and
-// takes out what would touch KilasFlow's own cookies.
+// takes out what would touch KilasFlow's own cookies or reach past the answer.
 //
 // The hosted-page policy is kept when it is the only policy present, because
 // writePage sets it for KilasFlow's own pages. A workflow that sets that exact
@@ -130,6 +142,11 @@ func harden(header http.Header, trusted string) {
 	// sent with a vague or empty type is not second-guessed into a document
 	// or a script.
 	header.Set("X-Content-Type-Options", "nosniff")
+	for _, name := range notForWorkflows {
+		header.Del(name)
+	}
+	// net/http sends a name with this prefix after the body, past all of the above.
+	maps.DeleteFunc(header, func(name string, _ []string) bool { return strings.HasPrefix(name, http.TrailerPrefix) })
 	keepOwnCookies(header)
 }
 
