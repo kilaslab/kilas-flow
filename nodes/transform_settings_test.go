@@ -271,3 +271,66 @@ func TestSummarizeSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeSettings(t *testing.T) {
+	t.Parallel()
+	left := `[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"l3"},{"n":"none"}]`
+	right := `[{"id":"2","n":"r2"},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":null}]`
+	merge := func(mode, more string) string { return `{"mode":"` + mode + `","fieldsToMatch":"id"` + more + `}` }
+	const byFields, byPosition = nodes.MergeByFields, nodes.MergeByPosition
+	runShapeCases(t, "kilasflow.merge", "core.merge", []string{left, right}, map[string]shapeCase{
+		"as it always was": {merge(byFields, `,"joinMode":"keepEverything"`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
+		"enrich input 2, as it was": {merge(byFields, `,"joinMode":"enrichInput2"`),
+			`[{"id":"2","n":"r2"},{"id":3,"n":"l3","o":{"c":1}},{"id":3,"n":"l3"},{"id":9,"n":null}]`},
+		"matches first": {merge(byFields, `,"joinMode":"keepEverything","matchesFirst":true`),
+			`[{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
+		"enrich input 2, matches first": {merge(byFields, `,"joinMode":"enrichInput2","matchesFirst":true,"multipleMatches":"first"`),
+			`[{"id":3,"n":"l3","o":{"c":1}},{"id":"2","n":"r2"},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
+		"loosely": {merge(byFields, `,"fuzzyCompare":true,"multipleMatches":"first"`), `[{"id":"2","n":"r2","e":""},{"id":3,"n":"","o":{"c":1}}]`},
+		"the last match, filled": {merge(byFields, `,"joinMode":"enrichInput1","multipleMatches":"last","fuzzyCompare":true,"clash":"first"`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"l3"},{"n":"none"}]`},
+		"fill empty fields": {merge(byFields, `,"skipEmpty":true`), `[{"id":3,"n":"l3","o":{"c":1}},{"id":3,"n":"R3"}]`},
+		"the last input in enrich input 2": {merge(byFields, `,"joinMode":"enrichInput2","clash":"last"`),
+			`[{"id":"2","n":"r2"},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
+		"both, by number": {merge(byFields, `,"joinMode":"enrichInput2","clash":"suffix"`),
+			`[{"id_2":"2","n_2":"r2"},{"id_1":3,"n_1":"l3","id_2":3,"n_2":"","o_2":{"c":1}},{"id_1":3,"n_1":"l3","id_2":3,"n_2":"R3"},{"id_2":9,"n_2":null}]`},
+		"where they are from": {merge(byFields, `,"joinMode":"keepNonMatches","markSource":true`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1},"_source":"input1"},{"id":2,"n":"l2","e":"","_source":"input1"},{"n":"none","_source":"input1"},{"id":"2","n":"r2","_source":"input2"},{"id":9,"n":null,"_source":"input2"}]`},
+		"other names":             {`{"mode":"combineByFields","fieldsToMatch":"n","secondFieldsToMatch":"id"}`, `[]`},
+		"one name too few":        {`{"mode":"combineByFields","fieldsToMatch":"n,id","secondFieldsToMatch":"id"}`, `error:one name for each`},
+		"by position":             {merge(byPosition, ``), `[{"id":"2","n":"r2","o":{"a":1,"b":1}},{"id":3,"n":"","e":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
+		"by position, filled":     {merge(byPosition, `,"clash":"last","skipEmpty":true`), `[{"id":"2","n":"r2","o":{"a":1,"b":1}},{"id":3,"n":"l2","e":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":"none"}]`},
+		"an unknown choice":       {merge(byFields, `,"clash":"none"`), `error:"none" is not supported`},
+		"by number, three inputs": {merge(byFields, `,"clash":"suffix","numberInputs":3`), `error:takes two inputs`},
+		"an unknown match rule":   {merge(byFields, `,"multipleMatches":"some"`), `error:"some" is not supported`},
+	})
+	objects := []string{`[{"k":1,"o":{"a":1,"b":{"x":1}}}]`, `[{"k":1,"o":{"a":2,"b":{"y":2},"c":null}}]`}
+	runShapeCases(t, "kilasflow.merge", "core.merge", objects, map[string]shapeCase{
+		"nested":                  {`{"mode":"combineAll","mergeNested":true}`, `[{"k":1,"o":{"a":2,"b":{"x":1,"y":2},"c":null}}]`},
+		"nested, the first stays": {`{"mode":"combineAll","mergeNested":true,"clash":"first"}`, `[{"k":1,"o":{"a":1,"b":{"x":1,"y":2},"c":null}}]`},
+		"not nested":              {`{"mode":"combineAll"}`, `[{"k":1,"o":{"a":2,"b":{"y":2},"c":null}}]`},
+		"by number":               {`{"mode":"combineAll","clash":"suffix"}`, `[{"k_1":1,"o_1":{"a":1,"b":{"x":1}},"k_2":1,"o_2":{"a":2,"b":{"y":2},"c":null}}]`},
+	})
+}
+
+// A join of objects makes new ones: the items it is made of go on to other steps.
+func TestMergeLeavesItsInputsAsTheyWere(t *testing.T) {
+	t.Parallel()
+	one := workflow.Item{JSON: map[string]any{"id": 1.0, "o": map[string]any{"in": map[string]any{"a": 1.0}}}}
+	two := workflow.Item{JSON: map[string]any{"id": 1.0, "o": map[string]any{"in": map[string]any{"b": 1.0}}}}
+	before, _ := json.Marshal([]any{one.JSON, two.JSON})
+	for _, parameters := range []map[string]any{
+		{"mode": "combineByFields", "fieldsToMatch": "id", "mergeNested": true},
+		{"mode": "combineByFields", "fieldsToMatch": "id", "clash": "suffix"},
+		{"mode": "combineByFields", "fieldsToMatch": "o", "joinMode": "keepNonMatches", "markSource": true},
+	} {
+		if _, err := flowExecutor(t, "core.merge").Execute(context.Background(), flowNode(t, "kilasflow.merge", parameters),
+			workflow.NodeInput{"input1": {one}, "input2": {two}}, engine.Request{}); err != nil {
+			t.Fatal(err)
+		}
+		if after, _ := json.Marshal([]any{one.JSON, two.JSON}); string(after) != string(before) {
+			t.Errorf("%v: the inputs are %s now, want %s", parameters, after, before)
+		}
+	}
+}

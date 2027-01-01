@@ -538,27 +538,33 @@ func TestMergeVersionOneModesThatChooseAnInput(t *testing.T) {
 	}
 }
 
-// The value of the last input stays when two inputs share a field name, as in
-// n8n by default. Only another choice is worth a word, and that word has to say
-// what the choice was about.
-func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
+// What becomes of a field that two inputs have is a setting of this server's
+// Merge as well, and only a choice it does not have is worth a word.
+func TestMergeClashOptionsComeAcross(t *testing.T) {
 	t.Parallel()
-	for options, want := range map[string]string{
-		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:   "",
-		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:       "",
-		`{"multipleMatches":"all"}`:                                    "",
-		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
-		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
-		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
-		`{"multipleMatches":"first"}`:                                  "first of several matches",
+	for options, want := range map[string]map[string]any{
+		`{}`: {},
+		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:                              {"clash": "last", "mergeNested": true},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput2","mergeMode":"shallowMerge"}}}`: {"clash": "last"},
+		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:                                  {"mergeNested": true},
+		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:                               {"clash": "suffix"},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`:                            {"clash": "first", "mergeNested": true},
+		`{"clashHandling":{"values":{"overrideEmpty":true,"mergeMode":"shallowMerge"}}}`:          {"skipEmpty": true},
+		`{"multipleMatches":"all","fuzzyCompare":false}`:                                          {},
+		`{"multipleMatches":"first","fuzzyCompare":true}`:                                         {"multipleMatches": "first", "fuzzyCompare": true},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput7","mergeMode":"shallowMerge"}}}`: nil,
 	} {
-		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
-		said := ""
-		for _, issue := range own.Unsupported {
-			said += issue.Reason
+		imported, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
+		delete(imported.Parameters, "mode")
+		delete(imported.Parameters, "fieldsToMatch")
+		if want == nil {
+			if len(own.Unsupported) != 1 || !strings.Contains(own.Unsupported[0].Reason, "preferInput7") {
+				t.Errorf("%s: issues = %+v, want the choice named", options, own.Unsupported)
+			}
+			continue
 		}
-		if (want == "") != (said == "") || !strings.Contains(said, want) {
-			t.Errorf("%s: said %q, want %q", options, said, want)
+		if !reflect.DeepEqual(imported.Parameters, want) || len(own.Unsupported) > 0 {
+			t.Errorf("%s: parameters = %v with %+v, want %v", options, imported.Parameters, own.Unsupported, want)
 		}
 	}
 }

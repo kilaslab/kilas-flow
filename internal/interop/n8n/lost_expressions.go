@@ -67,7 +67,7 @@ var evaluatedOnce = map[string][]string{
 	nodes.SummarizeNodeType:        {"separator", "fieldNames", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output"},
 	nodes.CompareDatasetsNodeType:  {"resolve"},
 	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
-	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch"},
+	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch", "multipleMatches", "fuzzyCompare", "clash", "mergeNested", "skipEmpty", "matchesFirst", "markSource"},
 }
 
 func nodeTypeSet(types ...string) map[string]bool {

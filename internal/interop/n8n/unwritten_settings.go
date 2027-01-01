@@ -196,6 +196,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return text(field) == nodes.SummarizeNamesPath
 	case SummarizeNodeType + " emptyGroups":
 		return text(field) == nodes.SummarizeEmptyApart
+	case "kilasflow.merge matchesFirst", "kilasflow.merge markSource":
+		// n8n's only way.
+		return true
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":

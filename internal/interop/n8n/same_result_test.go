@@ -225,14 +225,19 @@ func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
 		parameters string
 		want       string
 	}{
-		"matches of input 1":      {2, combine + `,"outputDataFrom":"input1"}`, `[{"a":"l2","id":2,"x":"L"}]`},
-		"matches of input 2":      {2, combine + `,"outputDataFrom":"input2"}`, `[{"b":"r2","id":2,"x":"R"}]`},
-		"matches of both":         {2, combine + `,"outputDataFrom":"both"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"}]`},
-		"only in input 1":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input1"}`, `[{"a":"l1","id":1,"x":"L"}]`},
-		"only in input 2":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input2"}`, `[{"b":"r3","id":3,"x":"R"}]`},
-		"enrich input 1":          {2, combine + `,"joinMode":"enrichInput1"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
-		"enrich input 2":          {2, combine + `,"joinMode":"enrichInput2"}`, `[{"a":"l2","b":"r2","id":2,"x":"L"},{"b":"r3","id":3,"x":"R"}]`},
-		"version 1 by key":        {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"matches of input 1": {2, combine + `,"outputDataFrom":"input1"}`, `[{"a":"l2","id":2,"x":"L"}]`},
+		"matches of input 2": {2, combine + `,"outputDataFrom":"input2"}`, `[{"b":"r2","id":2,"x":"R"}]`},
+		"matches of both":    {2, combine + `,"outputDataFrom":"both"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"only in input 1":    {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input1"}`, `[{"a":"l1","id":1,"x":"L"}]`},
+		"only in input 2":    {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input2"}`, `[{"b":"r3","id":3,"x":"R"}]`},
+		"enrich input 1":     {2, combine + `,"joinMode":"enrichInput1"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"},{"a":"l1","id":1,"x":"L"}]`},
+		"enrich input 2":     {2, combine + `,"joinMode":"enrichInput2"}`, `[{"a":"l2","b":"r2","id":2,"x":"L"},{"b":"r3","id":3,"x":"R"}]`},
+		"version 1 by key":   {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"version 1 by key, keep what is there": {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"undefined"}`,
+			`[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"L"}]`},
+		"version 1 keep by key": {1, `{"mode":"keepKeyMatches","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l2","id":2,"x":"L"}]`},
+		"other names": {3, `{"mode":"combine","advanced":true,"mergeByFields":{"values":[{"field1":"a","field2":"b"},{"field1":"id","field2":"id"}]},"joinMode":"enrichInput1","options":{}}`,
+			`[{"a":"l1","id":1,"x":"L"},{"a":"l2","id":2,"x":"L"}]`},
 		"version 1 remove by key": {1, `{"mode":"removeKeyMatches","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"}]`},
 		"version 1 multiplex": {1, `{"mode":"multiplex"}`,
 			`[{"a":"l1","b":"r2","id":2,"x":"R"},{"a":"l1","b":"r3","id":3,"x":"R"},{"a":"l2","b":"r2","id":2,"x":"R"},{"a":"l2","b":"r3","id":3,"x":"R"}]`},
@@ -243,6 +248,19 @@ func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
 			t.Parallel()
 			sameResult{"n8n-nodes-base.merge", test.version, test.parameters, []string{left, right}, []string{test.want}}.run(t)
 		})
+	}
+
+	// The first version takes the last match, and a text of a number for the number.
+	people := `[{"id":3,"n":"Citra"},{"id":1,"n":"ani"},{"id":2,"n":""}]`
+	words := `[{"id":1,"w":"satu","n":"lain"},{"id":"2","w":"dua","n":"Dua"},{"id":1,"w":"uno"}]`
+	for parameters, want := range map[string]string{
+		`{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"always"}`: `[{"id":3,"n":"Citra"},{"id":1,"n":"ani","w":"uno"},{"id":"2","n":"Dua","w":"dua"}]`,
+		`{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"blank"}`:  `[{"id":3,"n":"Citra"},{"id":1,"n":"ani","w":"uno"},{"id":2,"n":"Dua","w":"dua"}]`,
+		`{"mode":"removeKeyMatches","propertyName1":"id","propertyName2":"id"}`:                `[{"id":3,"n":"Citra"}]`,
+	} {
+		if own := (sameResult{"n8n-nodes-base.merge", 1, parameters, []string{people, words}, []string{want}}).run(t); len(own.Unsupported) > 0 {
+			t.Errorf("%s: issues = %+v, want none", parameters, own.Unsupported)
+		}
 	}
 
 	longer := `[{"b":1},{"b":2},{"b":3}]`
@@ -272,6 +290,11 @@ func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
 				"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "id"}, map[string]any{"field1": "k", "field2": "k"}}}}},
 		"by position": {map[string]any{"mode": "combineByPosition", "includeUnpaired": true},
 			map[string]any{"mode": "combine", "combineBy": "combineByPosition", "options": map[string]any{"includeUnpaired": true}}},
+		"by other rules": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "secondFieldsToMatch": "nr", "fuzzyCompare": true, "multipleMatches": "first",
+			"clash": "first", "skipEmpty": true},
+			map[string]any{"mode": "combine", "combineBy": "combineByFields", "advanced": true, "mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "nr"}}},
+				"options": map[string]any{"fuzzyCompare": true, "multipleMatches": "first",
+					"clashHandling": map[string]any{"values": map[string]any{"resolveClash": "preferInput1", "overrideEmpty": true, "mergeMode": "shallowMerge"}}}}},
 		"a branch": {map[string]any{"mode": "chooseBranch", "chooseBranch": 2.0},
 			map[string]any{"mode": "chooseBranch", "useDataOfInput": 2.0, "options": map[string]any{}}},
 	} {

@@ -946,6 +946,15 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			mode = "combine"
 		}
 	}
+	if mode == "combine" {
+		// This server's node has the way to combine as its mode, and its form
+		// shows the settings of one by that.
+		switch how := defaultString(stringParameter(converted, "combineBy"), nodes.MergeByFields); how {
+		case nodes.MergeByFields, nodes.MergeByPosition, nodes.MergeCombineAll:
+			mode = how
+			delete(converted, "combineBy")
+		}
+	}
 	converted["mode"] = mode
 
 	if count, ok := numberParameter(node.Parameters, "numberInputs"); ok {
@@ -972,83 +981,96 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["outputDataFrom"] = from
 	}
 
-	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs.
-	// KilasFlow matches on one name across every input, which is the same thing
-	// whenever the fields are named alike — and a pair naming two *different*
-	// fields is reported rather than silently matched on the first.
+	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs, or
+	// one list of the names that both inputs have.
+	first, second := make([]string, 0, 2), make([]string, 0, 2)
 	if fields, ok := node.Parameters["fieldsToMatchString"].(string); ok && strings.TrimSpace(fields) != "" {
 		converted["fieldsToMatch"] = fields
+		first = strings.Split(fields, ",")
 	} else if collection, ok := node.Parameters["mergeByFields"].(map[string]any); ok {
-		names := make([]string, 0, 2)
 		values, _ := collection["values"].([]any)
 		for _, entry := range values {
 			pair, _ := entry.(map[string]any)
-			first, _ := pair["field1"].(string)
-			second, _ := pair["field2"].(string)
-			if first == "" {
+			one, _ := pair["field1"].(string)
+			other, _ := pair["field2"].(string)
+			if one == "" {
 				continue
 			}
-			names = append(names, first)
-			if second != "" && second != first {
-				issues = append(issues, mergeFieldNames(first, second))
-			}
+			first, second = append(first, one), append(second, defaultString(other, one))
 		}
-		if len(names) > 0 {
-			converted["fieldsToMatch"] = strings.Join(names, ",")
-		}
+		mergeFieldsToKilas(converted, first, second)
 	}
 
-	// n8n keeps the Merge's output choice under `options`, under a name that
-	// moved between versions: v3 spells it `mergeMode`, v2 `joinMode`, and v2
-	// also carries the booleans `includeUnpaired`, `keepNonMatches` and
-	// `enrichInput2`. All of them mean one thing — which items survive the join
-	// — and the executor implements exactly that set as `joinMode`, so they are
-	// mapped onto it.
+	// n8n keeps some of the Merge's output choice under `options`, under a name
+	// that moved between versions: v3 spells it `mergeMode`, v2 `joinMode`, and v2
+	// also carries the booleans `keepNonMatches` and `enrichInput2`. All of them
+	// mean one thing — which items survive the join — and the executor implements
+	// exactly that set as `joinMode`, so they are mapped onto it.
 	//
 	// They used to be parked in an `options` bag nothing read. That was worse
 	// than dropping them: the keys were marked consumed, so the import report
 	// stayed clean, and the unpaired items simply disappeared from the output.
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		joinMode, unmapped := mergeJoinMode(options)
+	options, _ := node.Parameters["options"].(map[string]any)
+	joinMode, unmapped := mergeJoinMode(options)
+	switch mode {
+	case nodes.MergeByPosition:
+		// By position there is no match to keep or drop, only a longer
+		// input whose last items have no counterpart.
+		delete(converted, "joinMode")
+		if optionFlag(options, "includeUnpaired") {
+			converted["includeUnpaired"] = true
+			if clash, _ := optionAt(options, "clashHandling", "values", "resolveClash"); clash == "addSuffix" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "options.clashHandling",
+					Reason: "besides name_1 and name_2, n8n's node gives the fields of input 2 once more without a number here; read them by their number",
+				})
+			}
+		}
+	case nodes.MergeByFields:
 		if joinMode != "" {
 			converted["joinMode"] = joinMode
 		}
-		if converted["combineBy"] == "combineByPosition" || mode == "combineByPosition" {
-			// By position there is no match to keep or drop, only a longer
-			// input whose last items have no counterpart.
-			delete(converted, "joinMode")
-			if optionFlag(options, "includeUnpaired") {
-				converted["includeUnpaired"] = true
+		// n8n gives the pairs first, and says where an item without one is from.
+		switch converted["joinMode"] {
+		case "keepEverything", "enrichInput1", "enrichInput2":
+			converted["matchesFirst"] = true
+		case "keepNonMatches":
+			if from := stringParameter(converted, "outputDataFrom"); from == "" || from == "both" {
+				converted["markSource"] = true
 			}
 		}
-		if unmapped != "" {
+		if value := constantOrMarker(options["fuzzyCompare"]); value == true || expression.IsExpression(value) {
+			converted["fuzzyCompare"] = value
+		}
+		if options["multipleMatches"] == nodes.MergeMatchesFirst {
+			converted["multipleMatches"] = nodes.MergeMatchesFirst
+		}
+		if options["disableDotNotation"] == true {
+			issues = append(issues, dotNotationIssue(append(first, second...))...)
+		}
+	}
+	if unmapped != "" {
+		issues = append(issues, Unsupported{
+			Field: unmapped,
+			Reason: fmt.Sprintf("the Merge output type %q is not one this server implements "+
+				"(keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches); "+
+				"the node keeps matches only, so items that do not match are not carried",
+				textOf(options[strings.TrimPrefix(unmapped, "options.")])),
+		})
+	}
+	inputs := 2
+	if count, ok := numberParameter(node.Parameters, "numberInputs"); ok {
+		inputs = int(count)
+	}
+	issues = append(issues, mergeClashToKilas(options["clashHandling"], inputs, converted)...)
+	for key := range options {
+		switch key {
+		case "includeUnpaired", "keepNonMatches", "enrichInput2", "clashHandling", "mergeMode", "multipleMatches", "joinMode", "fuzzyCompare", "disableDotNotation":
+		default:
 			issues = append(issues, Unsupported{
-				Field: unmapped,
-				Reason: fmt.Sprintf("the Merge output type %q is not one this server implements "+
-					"(keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches); "+
-					"the node keeps matches only, so items that do not match are not carried",
-					textOf(options[strings.TrimPrefix(unmapped, "options.")])),
+				Field:  "options." + key,
+				Reason: fmt.Sprintf("the Merge option %q has no KilasFlow equivalent and was not carried", key),
 			})
-		}
-		if options["multipleMatches"] != nil && options["multipleMatches"] != "all" {
-			issues = append(issues, Unsupported{
-				Field: "options.multipleMatches",
-				Reason: "this Merge kept the first of several matches, and here every matching pair gives an item; " +
-					"put a Remove Duplicates node before or after it to keep one",
-			})
-		}
-		if issue, differs := mergeClashIssue(options["clashHandling"]); differs {
-			issues = append(issues, issue)
-		}
-		for key := range options {
-			switch key {
-			case "includeUnpaired", "keepNonMatches", "enrichInput2", "clashHandling", "mergeMode", "multipleMatches", "joinMode":
-			default:
-				issues = append(issues, Unsupported{
-					Field:  "options." + key,
-					Reason: fmt.Sprintf("the Merge option %q has no KilasFlow equivalent and was not carried", key),
-				})
-			}
 		}
 	}
 	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" {
@@ -1068,13 +1090,14 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	lossy := func(field, reason string) []Unsupported {
 		return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: reason}}
 	}
-	byField := func(joinMode string) (map[string]any, []Unsupported) {
+	// The first version compares loosely.
+	byField := func(joinMode string) map[string]any {
 		first, second := stringParameter(node.Parameters, "propertyName1"), stringParameter(node.Parameters, "propertyName2")
-		converted := map[string]any{"mode": "combine", "combineBy": "combineByFields", "joinMode": joinMode, "fieldsToMatch": first}
-		if second != "" && second != first {
-			return converted, []Unsupported{mergeFieldNames(first, second)}
+		converted := map[string]any{"mode": nodes.MergeByFields, "joinMode": joinMode, "fuzzyCompare": true}
+		if first != "" {
+			mergeFieldsToKilas(converted, []string{first}, []string{defaultString(second, first)})
 		}
-		return converted, nil
+		return converted
 	}
 	switch stringParameter(node.Parameters, "mode") {
 	case "passThrough":
@@ -1083,7 +1106,7 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	case "wait":
 		return map[string]any{"mode": "chooseBranch", "chooseBranch": 1.0}, []Unsupported{mergeOnlyWaits("mode")}, true
 	case "mergeByIndex":
-		converted := map[string]any{"mode": "combine", "combineBy": "combineByPosition"}
+		converted := map[string]any{"mode": nodes.MergeByPosition}
 		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
 		case "inner":
 			return converted, nil, true
@@ -1094,18 +1117,25 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		converted["includeUnpaired"] = true
 		return converted, lossy("join", "this Merge kept every item of input 1 and as many of input 2; here the last items of input 2 pass too when it is the longer one"), true
 	case "multiplex":
-		return map[string]any{"mode": "combine", "combineBy": "combineAll"}, nil, true
+		return map[string]any{"mode": nodes.MergeCombineAll}, nil, true
 	case "mergeByKey":
-		converted, issues := byField("enrichInput1")
-		reason := "when several items of input 2 match one of input 1, this Merge took the last of them; here each match gives an item of its own"
-		if overwrite := stringParameter(node.Parameters, "overwrite"); overwrite != "" && overwrite != "always" {
-			reason += ". It also kept the fields that input 1 already had, and here those of input 2 win"
+		// Each item of input 1 takes the last of its matches.
+		converted := byField("enrichInput1")
+		converted["multipleMatches"] = nodes.MergeMatchesLast
+		switch stringParameter(node.Parameters, "overwrite") {
+		case "undefined":
+			converted["clash"] = nodes.MergeClashFirst
+		case "blank":
+			converted["clash"], converted["skipEmpty"] = nodes.MergeClashFirst, true
 		}
-		return converted, append(issues, lossy("mode", reason)...), true
-	case "removeKeyMatches":
-		converted, issues := byField("keepNonMatches")
+		return converted, nil, true
+	case "keepKeyMatches", "removeKeyMatches":
+		converted := byField("keepMatches")
+		if stringParameter(node.Parameters, "mode") == "removeKeyMatches" {
+			converted["joinMode"] = "keepNonMatches"
+		}
 		converted["outputDataFrom"] = "input1"
-		return converted, issues, true
+		return converted, nil, true
 	}
 	return nil, nil, false
 }
@@ -1119,34 +1149,52 @@ func mergeOnlyWaits(field string) Unsupported {
 	}
 }
 
-// mergeClashIssue is about two inputs with a field of the same name. The last
-// input's value stays here, which is n8n's default too.
-func mergeClashIssue(option any) (Unsupported, bool) {
+// mergeClashToKilas reads what happens to two inputs with a field of the same
+// name. Left alone, n8n keeps the last input's value as this server does.
+func mergeClashToKilas(option any, inputs int, converted map[string]any) []Unsupported {
 	wrapper, _ := option.(map[string]any)
 	values, _ := wrapper["values"].(map[string]any)
-	reason := ""
-	switch choice := stringParameter(values, "resolveClash"); choice {
-	case "", "preferLast":
+	if len(values) == 0 {
+		return nil
+	}
+	choice := stringParameter(values, "resolveClash")
+	switch choice {
+	case "":
+	case "preferLast", fmt.Sprintf("preferInput%d", inputs):
+		converted["clash"] = nodes.MergeClashLast
+	case "preferInput1":
+		converted["clash"] = nodes.MergeClashFirst
 	case "addSuffix":
-		reason = "where two inputs have a field of the same name, this Merge kept both, as name_1 and name_2"
+		converted["clash"] = nodes.MergeClashSuffix
 	default:
-		reason = fmt.Sprintf("where two inputs have a field of the same name, this Merge settled it by %q", choice)
+		return []Unsupported{{
+			Field: "options.clashHandling",
+			Reason: fmt.Sprintf("where several inputs have a field of the same name, this Merge settled it by %q; here the value of the last input stays. "+
+				"Rename the field with an Edit Fields node before the Merge to keep both", choice),
+		}}
 	}
-	if values["overrideEmpty"] == true && reason == "" {
-		reason = "where two inputs have a field of the same name and the last one's was empty, this Merge kept the other"
+	if choice == "addSuffix" {
+		// Nothing clashes any more.
+		return nil
 	}
-	return Unsupported{
-		Field:  "options.clashHandling",
-		Reason: reason + "; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
-	}, reason != ""
+	if values["mergeMode"] != "shallowMerge" {
+		converted["mergeNested"] = true
+	}
+	if values["overrideEmpty"] == true {
+		converted["skipEmpty"] = true
+	}
+	return nil
 }
 
-// mergeFieldNames says that two fields with different names are matched by the
-// first one's.
-func mergeFieldNames(first, second string) Unsupported {
-	return Unsupported{
-		Field:  "mergeByFields",
-		Reason: fmt.Sprintf("this Merge matched %q against %q; KilasFlow matches one field name across every input, so %q was used", first, second, first),
+// mergeFieldsToKilas writes the fields that two inputs are matched by, and input
+// 2's names for them where they are others.
+func mergeFieldsToKilas(converted map[string]any, first, second []string) {
+	if len(first) == 0 {
+		return
+	}
+	converted["fieldsToMatch"] = strings.Join(first, ",")
+	if !slices.Equal(first, second) {
+		converted["secondFieldsToMatch"] = strings.Join(second, ",")
 	}
 }
 
@@ -1154,9 +1202,9 @@ func mergeFieldNames(first, second string) Unsupported {
 // names the key it could not map.
 //
 // Three spellings mean the same thing and moved between versions: v3's
-// `mergeMode`, v2's `joinMode`, and v2's booleans — `includeUnpaired` keeps
-// everything, `keepNonMatches` keeps only what did not match, `enrichInput2`
-// keeps input 2 whole. The executor implements exactly that set, so they are
+// `mergeMode`, v2's `joinMode`, and v2's booleans — `keepNonMatches` keeps only
+// what did not match, `enrichInput2` keeps input 2 whole. `includeUnpaired` is
+// none of them: n8n reads it when it combines by position, and nowhere else. The executor implements exactly that set, so they are
 // mapped onto its `joinMode` rather than parked in a bag nothing reads.
 //
 // A value this server does not implement is named rather than mapped onto the
@@ -1174,8 +1222,6 @@ func mergeJoinMode(options map[string]any) (mode string, unmapped string) {
 		return "", "options." + key
 	}
 	switch {
-	case optionFlag(options, "includeUnpaired"):
-		return "keepEverything", ""
 	case optionFlag(options, "keepNonMatches"):
 		return "keepNonMatches", ""
 	case optionFlag(options, "enrichInput2"):
@@ -1232,23 +1278,63 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		maps.Copy(options, stored)
 	}
-	if node.Parameters["includeUnpaired"] == true {
-		options["includeUnpaired"] = true
+	for _, key := range []string{"includeUnpaired", "fuzzyCompare"} {
+		if value := node.Parameters[key]; value == true || expression.IsExpression(value) {
+			options[key] = toN8NValue(value)
+		}
+	}
+	if clash := mergeClashToN8N(node.Parameters); len(clash) > 0 {
+		options["clashHandling"] = map[string]any{"values": clash}
+	}
+	var lossy []Lossy
+	switch matches := node.Parameters["multipleMatches"]; {
+	case matches == nodes.MergeMatchesLast:
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "multipleMatches",
+			Reason: "this Merge takes the last of several matches; n8n's gives an item for each, or the first. Sort input 2 the other way round there, and let it take the first",
+		})
+	case matches == nodes.MergeMatchesFirst || expression.IsExpression(matches):
+		options["multipleMatches"] = toN8NValue(matches)
 	}
 	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
 		values := make([]any, 0, 2)
-		for _, name := range strings.Split(fields, ",") {
-			if trimmed := strings.TrimSpace(name); trimmed != "" {
-				values = append(values, map[string]any{"field1": trimmed, "field2": trimmed})
+		second := namesBetweenCommas(stringParameter(node.Parameters, "secondFieldsToMatch"))
+		for index, name := range namesBetweenCommas(fields) {
+			other := name
+			if index < len(second) {
+				other = second[index]
 			}
+			values = append(values, map[string]any{"field1": name, "field2": other})
 		}
 		// n8n reads the pairs only from a node set to advanced, and one list of
 		// names from any other.
 		written["advanced"] = true
 		written["mergeByFields"] = map[string]any{"values": values}
 	}
-	return written, nil
+	return written, lossy
+}
+
+// mergeClashToN8N is what a Merge says of fields that both inputs have.
+func mergeClashToN8N(parameters map[string]any) map[string]any {
+	values := map[string]any{}
+	switch clash := parameters["clash"]; clash {
+	case nodes.MergeClashFirst:
+		values["resolveClash"] = "preferInput1"
+	case nodes.MergeClashLast:
+		values["resolveClash"] = "preferLast"
+	case nodes.MergeClashSuffix:
+		values["resolveClash"] = "addSuffix"
+	}
+	if parameters["skipEmpty"] == true {
+		values["overrideEmpty"] = true
+	}
+	if parameters["mergeNested"] == true {
+		values["mergeMode"] = "deepMerge"
+	} else if len(values) > 0 && values["resolveClash"] != "addSuffix" {
+		values["mergeMode"] = "shallowMerge"
+	}
+	return values
 }
 
 // --- Flow control -----------------------------------------------------------
@@ -4683,7 +4769,7 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		set("unit", func(value any) {
 			if text, isText := value.(string); isText {
 				units := []any{}
-				for _, unit := range splitDateUnits(text) {
+				for _, unit := range namesBetweenCommas(text) {
 					units = append(units, dateUnitSingular(unit))
 				}
 				parameters["units"] = units
@@ -4723,8 +4809,9 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return parameters, append(issues, dateZoneToN8N(node, operation, parameters)...)
 }
 
-// splitDateUnits reads this node's unit, one unit or a comma-separated list.
-func splitDateUnits(text string) []string {
+// namesBetweenCommas reads a comma-separated list of names, such as this
+// node's unit, which is one or several.
+func namesBetweenCommas(text string) []string {
 	units := []string{}
 	for _, unit := range strings.Split(text, ",") {
 		if unit = strings.TrimSpace(unit); unit != "" {
