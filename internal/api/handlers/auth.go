@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 const (
@@ -590,6 +591,9 @@ func (handler *Auth) CreateKey(ctx context.Context, input *createAPIKeyInput) (*
 	workflowID := strings.TrimSpace(input.Body.WorkflowID)
 	if workflowID != "" && len(normalized) == 0 {
 		return nil, huma.Error422UnprocessableEntity("a workflow binding needs scopes: a tenant-wide key is not narrowed")
+	}
+	if _, staging := workflow.ProductionID(workflowID); staging {
+		return nil, huma.Error422UnprocessableEntity("there is no such workflow")
 	}
 	if input.Body.ExpiresAt != nil && !input.Body.ExpiresAt.After(time.Now()) {
 		return nil, huma.Error422UnprocessableEntity("expiresAt is in the past, so the key would never work")

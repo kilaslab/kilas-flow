@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -287,7 +288,7 @@ type SlackExecutor struct {
 
 // NewSlackExecutor builds the Slack action node over the egress policy.
 func NewSlackExecutor(policy safehttp.Policy) *SlackExecutor {
-	return &SlackExecutor{api: newChatAPI("Slack", slackAPIRoot, policy), sleep: sleepWithContext, retries: 3}
+	return &SlackExecutor{api: newChatAPI("Slack", slackAPIRoot, policy), sleep: awaiting.Pause, retries: 3}
 }
 
 func (executor *SlackExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {

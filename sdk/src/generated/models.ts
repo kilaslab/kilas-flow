@@ -48,12 +48,24 @@ type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | nu
     : T[P];
 } : DistributeReadOnlyOverUnions<T> : T;
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIAgentCompletedEventEnvironment = typeof AIAgentCompletedEventEnvironment[keyof typeof AIAgentCompletedEventEnvironment];
+
+
+export const AIAgentCompletedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface AIAgentCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIAgentCompletedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -69,12 +81,24 @@ export interface AIAgentCompletedEvent {
   workflowId?: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIAgentFailedEventEnvironment = typeof AIAgentFailedEventEnvironment[keyof typeof AIAgentFailedEventEnvironment];
+
+
+export const AIAgentFailedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface AIAgentFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIAgentFailedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -224,12 +248,24 @@ export interface AICallLog {
   entries: AICall[] | null;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIModelCompletedEventEnvironment = typeof AIModelCompletedEventEnvironment[keyof typeof AIModelCompletedEventEnvironment];
+
+
+export const AIModelCompletedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface AIModelCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIModelCompletedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -244,6 +280,16 @@ export interface AIModelCompletedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIModelDeltaEventEnvironment = typeof AIModelDeltaEventEnvironment[keyof typeof AIModelDeltaEventEnvironment];
+
+
+export const AIModelDeltaEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIModelDeltaEvent {
   at: string;
@@ -251,6 +297,8 @@ export interface AIModelDeltaEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIModelDeltaEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -265,6 +313,16 @@ export interface AIModelDeltaEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIModelFailedEventEnvironment = typeof AIModelFailedEventEnvironment[keyof typeof AIModelFailedEventEnvironment];
+
+
+export const AIModelFailedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIModelFailedEvent {
   at: string;
@@ -272,6 +330,8 @@ export interface AIModelFailedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIModelFailedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -286,6 +346,16 @@ export interface AIModelFailedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIModelStartedEventEnvironment = typeof AIModelStartedEventEnvironment[keyof typeof AIModelStartedEventEnvironment];
+
+
+export const AIModelStartedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIModelStartedEvent {
   at: string;
@@ -293,6 +363,8 @@ export interface AIModelStartedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIModelStartedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -307,6 +379,16 @@ export interface AIModelStartedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIToolCompletedEventEnvironment = typeof AIToolCompletedEventEnvironment[keyof typeof AIToolCompletedEventEnvironment];
+
+
+export const AIToolCompletedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIToolCompletedEvent {
   at: string;
@@ -314,6 +396,8 @@ export interface AIToolCompletedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIToolCompletedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -328,6 +412,16 @@ export interface AIToolCompletedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIToolFailedEventEnvironment = typeof AIToolFailedEventEnvironment[keyof typeof AIToolFailedEventEnvironment];
+
+
+export const AIToolFailedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIToolFailedEvent {
   at: string;
@@ -335,6 +429,8 @@ export interface AIToolFailedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIToolFailedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -349,6 +445,16 @@ export interface AIToolFailedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIToolProgressEventEnvironment = typeof AIToolProgressEventEnvironment[keyof typeof AIToolProgressEventEnvironment];
+
+
+export const AIToolProgressEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIToolProgressEvent {
   at: string;
@@ -356,6 +462,8 @@ export interface AIToolProgressEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIToolProgressEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -370,6 +478,16 @@ export interface AIToolProgressEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIToolStartedEventEnvironment = typeof AIToolStartedEventEnvironment[keyof typeof AIToolStartedEventEnvironment];
+
+
+export const AIToolStartedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface AIToolStartedEvent {
   at: string;
@@ -377,6 +495,8 @@ export interface AIToolStartedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIToolStartedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -392,12 +512,24 @@ export interface AIToolStartedEvent {
   workflowId?: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type AIToolWaitingEventEnvironment = typeof AIToolWaitingEventEnvironment[keyof typeof AIToolWaitingEventEnvironment];
+
+
+export const AIToolWaitingEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface AIToolWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: AIToolWaitingEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -517,6 +649,25 @@ export interface Item {
   pairedItem?: PairedItem;
 }
 
+export type StagingScopeCollections = {[key: string]: string};
+
+export type StagingScopeCredentials = {[key: string]: string};
+
+export type StagingScopeDataTables = {[key: string]: string};
+
+export type StagingScopeWorkflows = {[key: string]: string};
+
+export interface StagingScope {
+  /** @nullable */
+  allow?: string[] | null;
+  collections?: StagingScopeCollections;
+  credentials?: StagingScopeCredentials;
+  dataTables?: StagingScopeDataTables;
+  revision: number;
+  versionId: string;
+  workflows?: StagingScopeWorkflows;
+}
+
 export type DocumentPinData = {[key: string]: Item[] | null};
 
 export type DocumentSettings = {[key: string]: unknown};
@@ -531,6 +682,7 @@ export interface Document {
   pinData?: DocumentPinData;
   schemaVersion: number;
   settings: DocumentSettings;
+  staging?: StagingScope;
   /** @nullable */
   tags?: string[] | null;
 }
@@ -767,12 +919,24 @@ export interface ClearedDatastoreOutputBody {
   deleted: number;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type CodeConsoleEventEnvironment = typeof CodeConsoleEventEnvironment[keyof typeof CodeConsoleEventEnvironment];
+
+
+export const CodeConsoleEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface CodeConsoleEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: CodeConsoleEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -1073,6 +1237,17 @@ export interface CreatedAPIKeyResource {
   workflowId?: string;
 }
 
+/**
+ * The side of the API the key opens. No key opens both.
+ */
+export type CreatedEndpointKeyResourceEnvironment = typeof CreatedEndpointKeyResourceEnvironment[keyof typeof CreatedEndpointKeyResourceEnvironment];
+
+
+export const CreatedEndpointKeyResourceEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
 export interface CreatedEndpointKeyResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1082,6 +1257,8 @@ export interface CreatedEndpointKeyResource {
      * @nullable
      */
   endpoints: string[] | null;
+  /** The side of the API the key opens. No key opens both. */
+  environment: CreatedEndpointKeyResourceEnvironment;
   id: string;
   /** A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. */
   name: string;
@@ -1704,9 +1881,20 @@ export interface EndpointHostBody {
   /**
      * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
      * @minLength 1
-     * @maxLength 253
+     * @maxLength 242
      */
   host: string;
+}
+
+export interface EndpointHostProofResource {
+  /** Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer */
+  found: boolean;
+  /** The record's full name, such as _kilasflow.api.acme.com */
+  name: string;
+  /** The record's type: TXT */
+  type: string;
+  /** The record's value */
+  value: string;
 }
 
 export interface EndpointHostResource {
@@ -1716,7 +1904,20 @@ export interface EndpointHostResource {
   baseUrl: string;
   /** The workspace's own host, such as api.acme.com; empty when it has none */
   host: string;
+  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off */
+  proof?: EndpointHostProofResource;
 }
+
+/**
+ * The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round.
+ */
+export type EndpointKeyBodyEnvironment = typeof EndpointKeyBodyEnvironment[keyof typeof EndpointKeyBodyEnvironment];
+
+
+export const EndpointKeyBodyEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
 
 export interface EndpointKeyBody {
   /** A URL to the JSON Schema for this object. */
@@ -1727,6 +1928,8 @@ export interface EndpointKeyBody {
      * @nullable
      */
   endpoints?: string[] | null;
+  /** The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round. */
+  environment?: EndpointKeyBodyEnvironment;
   /**
      * A label telling keys apart, at most 64 characters.
      * @minLength 1
@@ -1741,6 +1944,17 @@ export interface EndpointKeyBody {
   rateLimitPerMinute?: number;
 }
 
+/**
+ * The side of the API the key opens. No key opens both.
+ */
+export type EndpointKeyResourceEnvironment = typeof EndpointKeyResourceEnvironment[keyof typeof EndpointKeyResourceEnvironment];
+
+
+export const EndpointKeyResourceEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
 export interface EndpointKeyResource {
   createdAt: string;
   /**
@@ -1748,6 +1962,8 @@ export interface EndpointKeyResource {
      * @nullable
      */
   endpoints: string[] | null;
+  /** The side of the API the key opens. No key opens both. */
+  environment: EndpointKeyResourceEnvironment;
   id: string;
   /** A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. */
   name: string;
@@ -1976,12 +2192,24 @@ export interface EventSubscriptionsResource {
   types: string[];
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionCancelledEventEnvironment = typeof ExecutionCancelledEventEnvironment[keyof typeof ExecutionCancelledEventEnvironment];
+
+
+export const ExecutionCancelledEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface ExecutionCancelledEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionCancelledEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -1997,12 +2225,24 @@ export interface ExecutionCancelledEvent {
   workflowId?: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionCompletedEventEnvironment = typeof ExecutionCompletedEventEnvironment[keyof typeof ExecutionCompletedEventEnvironment];
+
+
+export const ExecutionCompletedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface ExecutionCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionCompletedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2027,12 +2267,24 @@ export interface ExecutionDocumentResource {
   draft: boolean;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionFailedEventEnvironment = typeof ExecutionFailedEventEnvironment[keyof typeof ExecutionFailedEventEnvironment];
+
+
+export const ExecutionFailedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface ExecutionFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionFailedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2062,6 +2314,16 @@ export const ExecutionSummaryActorKind = {
 } as const;
 
 /**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionSummaryEnvironment = typeof ExecutionSummaryEnvironment[keyof typeof ExecutionSummaryEnvironment];
+
+
+export const ExecutionSummaryEnvironment = {
+  staging: 'staging',
+} as const;
+
+/**
  * Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved.
  */
 export type ExecutionSummaryCustomData = {[key: string]: string};
@@ -2079,6 +2341,8 @@ export interface ExecutionSummary {
   customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionSummaryEnvironment;
   finishedAt?: string;
   id: string;
   /** The execution that called this one, for a sub-workflow run */
@@ -2196,6 +2460,16 @@ export const ExecutionResourceDestinationMode = {
   exclusive: 'exclusive',
 } as const;
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionResourceEnvironment = typeof ExecutionResourceEnvironment[keyof typeof ExecutionResourceEnvironment];
+
+
+export const ExecutionResourceEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface OmittedExecutionData {
   input?: number;
   output?: number;
@@ -2223,6 +2497,8 @@ export interface ExecutionResource {
   destinationNodeId?: string;
   /** True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. */
   draft?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionResourceEnvironment;
   error?: unknown;
   finishedAt?: string;
   id: string;
@@ -2257,12 +2533,24 @@ export interface ExecutionResource {
   workflowVersionId: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionStartedEventEnvironment = typeof ExecutionStartedEventEnvironment[keyof typeof ExecutionStartedEventEnvironment];
+
+
+export const ExecutionStartedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface ExecutionStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionStartedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2278,12 +2566,24 @@ export interface ExecutionStartedEvent {
   workflowId?: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type ExecutionWaitingEventEnvironment = typeof ExecutionWaitingEventEnvironment[keyof typeof ExecutionWaitingEventEnvironment];
+
+
+export const ExecutionWaitingEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface ExecutionWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionWaitingEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2352,6 +2652,14 @@ export interface HealthOutputBody {
   status: string;
   /** KilasFlow version */
   version: string;
+}
+
+export interface HeldEndpointHostResource {
+  createdAt: string;
+  host: string;
+  /** When the workspace's DNS record was found. Left out for a host that needed none, and for one that was set before a record was asked for, which is not served until it is set again */
+  provenAt?: string;
+  tenantId: string;
 }
 
 export interface ImportAllCredentialMatch {
@@ -2658,6 +2966,13 @@ export interface ListConnectedAppsOutputBody {
   items: ConnectedAppResource[] | null;
 }
 
+export interface ListEndpointHostsOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: HeldEndpointHostResource[] | null;
+}
+
 export interface UserResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2771,12 +3086,36 @@ export interface LoginInputBody {
   password: string;
 }
 
+export interface MoveVersionInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * Why, recorded in the publish history
+     * @maxLength 255
+     */
+  reason?: string;
+  /** The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes */
+  versionId?: string;
+}
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type NodeCompletedEventEnvironment = typeof NodeCompletedEventEnvironment[keyof typeof NodeCompletedEventEnvironment];
+
+
+export const NodeCompletedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface NodeCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: NodeCompletedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2791,6 +3130,16 @@ export interface NodeCompletedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type NodeFailedEventEnvironment = typeof NodeFailedEventEnvironment[keyof typeof NodeFailedEventEnvironment];
+
+
+export const NodeFailedEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface NodeFailedEvent {
   at: string;
@@ -2798,6 +3147,8 @@ export interface NodeFailedEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: NodeFailedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2812,6 +3163,16 @@ export interface NodeFailedEvent {
   type: string;
   workflowId?: string;
 }
+
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type NodeOutputEventEnvironment = typeof NodeOutputEventEnvironment[keyof typeof NodeOutputEventEnvironment];
+
+
+export const NodeOutputEventEnvironment = {
+  staging: 'staging',
+} as const;
 
 export interface NodeOutputEvent {
   at: string;
@@ -2819,6 +3180,8 @@ export interface NodeOutputEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: NodeOutputEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2834,12 +3197,24 @@ export interface NodeOutputEvent {
   workflowId?: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type NodeStartedEventEnvironment = typeof NodeStartedEventEnvironment[keyof typeof NodeStartedEventEnvironment];
+
+
+export const NodeStartedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface NodeStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: NodeStartedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2938,12 +3313,24 @@ export interface OauthStartResource {
   authorizeUrl: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type OtherEventEnvironment = typeof OtherEventEnvironment[keyof typeof OtherEventEnvironment];
+
+
+export const OtherEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface OtherEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: OtherEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -3367,6 +3754,139 @@ export interface SetupOutputBody {
   state: SetupOutputBodyState;
 }
 
+export type StageWorkflowInputBodyAllowItem = typeof StageWorkflowInputBodyAllowItem[keyof typeof StageWorkflowInputBodyAllowItem];
+
+
+export const StageWorkflowInputBodyAllowItem = {
+  workspace: 'workspace',
+  files: 'files',
+  commands: 'commands',
+} as const;
+
+/**
+ * The same for the collections of the built-in vector store, by name
+ */
+export type StageWorkflowInputBodyCollections = {[key: string]: string};
+
+/**
+ * What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away
+ */
+export type StageWorkflowInputBodyCredentials = {[key: string]: string};
+
+/**
+ * The same for data tables, by id
+ */
+export type StageWorkflowInputBodyDataTables = {[key: string]: string};
+
+/**
+ * The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data
+ */
+export type StageWorkflowInputBodyWorkflows = {[key: string]: string};
+
+export interface StageWorkflowInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * What staging may use although there is only one, shared with production: workspace (the KilasFlow node), files (Read/Write Files), commands (Execute Command and the coding agent). It replaces the list chosen last
+     * @maxItems 3
+     */
+  allow?: StageWorkflowInputBodyAllowItem[];
+  /** The same for the collections of the built-in vector store, by name */
+  collections?: StageWorkflowInputBodyCollections;
+  /** What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away */
+  credentials?: StageWorkflowInputBodyCredentials;
+  /** The same for data tables, by id */
+  dataTables?: StageWorkflowInputBodyDataTables;
+  /**
+     * Why, recorded in the publish history
+     * @maxLength 255
+     */
+  reason?: string;
+  /** The revision to put on staging. The latest one when omitted */
+  versionId?: string;
+  /** The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data */
+  workflows?: StageWorkflowInputBodyWorkflows;
+}
+
+/**
+ * What it is. shared is something there is one of: the workspace the KilasFlow node manages, the files on the server, or the machine commands run on
+ */
+export type StagingNeedResourceKind = typeof StagingNeedResourceKind[keyof typeof StagingNeedResourceKind];
+
+
+export const StagingNeedResourceKind = {
+  credential: 'credential',
+  dataTable: 'dataTable',
+  workflow: 'workflow',
+  collection: 'collection',
+  shared: 'shared',
+} as const;
+
+export interface StagingNodeResource {
+  id: string;
+  name: string;
+}
+
+export interface StagingNeedResource {
+  /** The type a credential's counterpart has to have */
+  credentialType?: string;
+  /** The id the workflow names, a collection's name, or for shared one of workspace, files and commands. Empty when an expression chooses it: then add a counterpart for each it can choose, or its run is refused */
+  id: string;
+  /** What it is. shared is something there is one of: the workspace the KilasFlow node manages, the files on the server, or the machine commands run on */
+  kind: StagingNeedResourceKind;
+  /** What it is called. Absent when it no longer exists */
+  name?: string;
+  /**
+     * The nodes that use it
+     * @nullable
+     */
+  nodes: StagingNodeResource[] | null;
+  /** What staging uses in its place. The same as id when it is shared with production on purpose. Absent while nobody has chosen */
+  using?: string;
+  usingName?: string;
+}
+
+export interface StagingVersionResource {
+  id: string;
+  revision: number;
+}
+
+export interface StagingResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether staging answers requests */
+  active: boolean;
+  /** Where staging answers. It is the workspace's own, unlike production's and hard to guess */
+  baseUrl?: string;
+  /**
+     * The endpoints that answer on staging
+     * @nullable
+     */
+  endpoints: EndpointResource[] | null;
+  /** The newest saved revision */
+  latest: StagingVersionResource;
+  /**
+     * What the latest revision uses and staging needs a counterpart for. Only what its API endpoints lead to counts: other triggers never run on staging
+     * @nullable
+     */
+  needs: StagingNeedResource[] | null;
+  /**
+     * What to look at after staging a revision. Empty otherwise
+     * @nullable
+     */
+  notices: ActivationNotice[] | null;
+  /** The revision a rollback goes back to. Absent when there is none */
+  previous?: StagingVersionResource;
+  /** The revision production runs. Absent when the workflow is not active */
+  production?: StagingVersionResource;
+  /** Whether the latest revision can go on staging: it needs an API Endpoint node that is switched on */
+  stageable: boolean;
+  /** The revision on staging, or the last one that was. Promoting publishes this one */
+  staged?: StagingVersionResource;
+  stagedAt?: string;
+  workflowId: string;
+}
+
 export interface StreamTicketResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -3710,12 +4230,24 @@ export interface VariableResource {
   value: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type WebhookResponseEventEnvironment = typeof WebhookResponseEventEnvironment[keyof typeof WebhookResponseEventEnvironment];
+
+
+export const WebhookResponseEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface WebhookResponseEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: WebhookResponseEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -3813,6 +4345,9 @@ export interface WorkflowDiagnosticsResource {
   workflowId: string;
 }
 
+/**
+ * staged and unstaged are changes to the workflow's staging side, which leave production as it is
+ */
 export type WorkflowPublishEventResourceAction = typeof WorkflowPublishEventResourceAction[keyof typeof WorkflowPublishEventResourceAction];
 
 
@@ -3820,6 +4355,8 @@ export const WorkflowPublishEventResourceAction = {
   published: 'published',
   unpublished: 'unpublished',
   restored: 'restored',
+  staged: 'staged',
+  unstaged: 'unstaged',
 } as const;
 
 /**
@@ -3836,6 +4373,7 @@ export const WorkflowPublishEventResourceActorKind = {
 } as const;
 
 export interface WorkflowPublishEventResource {
+  /** staged and unstaged are changes to the workflow's staging side, which leave production as it is */
   action: WorkflowPublishEventResourceAction;
   /** Who acted, where the actor is known */
   actor?: string;
@@ -3859,12 +4397,24 @@ export interface WorkflowPublishEventResource {
   workflowId: string;
 }
 
+/**
+ * staging for a run on the workflow's staging side. Absent for production
+ */
+export type WorkflowSavedEventEnvironment = typeof WorkflowSavedEventEnvironment[keyof typeof WorkflowSavedEventEnvironment];
+
+
+export const WorkflowSavedEventEnvironment = {
+  staging: 'staging',
+} as const;
+
 export interface WorkflowSavedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: WorkflowSavedEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -4203,9 +4753,45 @@ export type UploadDatastoreFileParams = {
 
 export type UploadDatastoreFile200 = {[key: string]: unknown};
 
+export type ListEndpointsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: ListEndpointsEnvironment;
+};
+
+export type ListEndpointsEnvironment = typeof ListEndpointsEnvironment[keyof typeof ListEndpointsEnvironment];
+
+
+export const ListEndpointsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
+export type GetEndpointHostParams = {
+  /**
+   * A host the workspace may set, to read its DNS record first. Left out, the one it has
+   * @maxLength 242
+   */
+  host?: string;
+};
+
+export type GetEndpointsOpenapiParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: GetEndpointsOpenapiEnvironment;
+};
+
+export type GetEndpointsOpenapiEnvironment = typeof GetEndpointsOpenapiEnvironment[keyof typeof GetEndpointsOpenapiEnvironment];
+
+
+export const GetEndpointsOpenapiEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
 export type GetEndpointsOpenapi200 = {[key: string]: unknown};
 
 export type ListEndpointRequestsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: ListEndpointRequestsEnvironment;
   /**
    * Only this request method
    * @maxLength 16
@@ -4231,6 +4817,14 @@ export type ListEndpointRequestsParams = {
   limit?: number;
 };
 
+export type ListEndpointRequestsEnvironment = typeof ListEndpointRequestsEnvironment[keyof typeof ListEndpointRequestsEnvironment];
+
+
+export const ListEndpointRequestsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
 export type ListEndpointRequestsOutcome = typeof ListEndpointRequestsOutcome[keyof typeof ListEndpointRequestsOutcome];
 
 
@@ -4241,9 +4835,19 @@ export const ListEndpointRequestsOutcome = {
 } as const;
 
 export type GetEndpointStatsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: GetEndpointStatsEnvironment;
   /** How far back to count */
   window?: GetEndpointStatsWindow;
 };
+
+export type GetEndpointStatsEnvironment = typeof GetEndpointStatsEnvironment[keyof typeof GetEndpointStatsEnvironment];
+
+
+export const GetEndpointStatsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
 
 export type GetEndpointStatsWindow = typeof GetEndpointStatsWindow[keyof typeof GetEndpointStatsWindow];
 
@@ -4257,6 +4861,8 @@ export const GetEndpointStatsWindow = {
 export type ListExecutionsParams = {
   /** Only list executions of this workflow */
   workflowId?: string;
+  /** Only list executions of this side of the workflows. Omit for both */
+  environment?: ListExecutionsEnvironment;
   /**
    * Only list executions in these statuses
    * @nullable
@@ -4283,6 +4889,14 @@ export type ListExecutionsParams = {
    */
   customData?: string[] | null;
 };
+
+export type ListExecutionsEnvironment = typeof ListExecutionsEnvironment[keyof typeof ListExecutionsEnvironment];
+
+
+export const ListExecutionsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
 
 export type GetExecutionParams = {
   /** false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only */
@@ -7426,6 +8040,108 @@ export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSess
 
 
 
+export type listEndpointHostsResponse200 = {
+  data: ListEndpointHostsOutputBody
+  status: 200
+}
+
+export type listEndpointHostsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointHostsResponseSuccess = (listEndpointHostsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointHostsResponseError = (listEndpointHostsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointHostsResponse = (listEndpointHostsResponseSuccess | listEndpointHostsResponseError)
+
+export const getListEndpointHostsUrl = () => {
+
+
+
+
+  return `/api/v1/endpoint-hosts`
+}
+
+/**
+ * Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary List every workspace's API host
+ */
+export const listEndpointHosts = async ( options?: RequestInit): Promise<listEndpointHostsResponse> => {
+
+  const res = await fetch(getListEndpointHostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEndpointHostsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEndpointHostsResponse
+}
+
+
+
+export type removeEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type removeEndpointHostResponseSuccess = (removeEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type removeEndpointHostResponseError = (removeEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type removeEndpointHostResponse = (removeEndpointHostResponseSuccess | removeEndpointHostResponseError)
+
+export const getRemoveEndpointHostUrl = (host: string,) => {
+
+
+
+
+  return `/api/v1/endpoint-hosts/${host}`
+}
+
+/**
+ * The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Take a host from the workspace that has it
+ */
+export const removeEndpointHost = async (host: string, options?: RequestInit): Promise<removeEndpointHostResponse> => {
+
+  const res = await fetch(getRemoveEndpointHostUrl(host),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removeEndpointHostResponse
+}
+
+
+
 export type listEndpointKeysResponse200 = {
   data: EndpointKeyResource[] | null
   status: 200
@@ -7596,21 +8312,28 @@ export type listEndpointsResponseError = (listEndpointsResponseDefault) & {
 
 export type listEndpointsResponse = (listEndpointsResponseSuccess | listEndpointsResponseError)
 
-export const getListEndpointsUrl = () => {
+export const getListEndpointsUrl = (params?: ListEndpointsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/endpoints`
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints?${stringifiedParams}` : `/api/v1/endpoints`
 }
 
 /**
- * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.
+ * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.
  * @summary List the workspace's API endpoints
  */
-export const listEndpoints = async ( options?: RequestInit): Promise<listEndpointsResponse> => {
+export const listEndpoints = async (params?: ListEndpointsParams, options?: RequestInit): Promise<listEndpointsResponse> => {
 
-  const res = await fetch(getListEndpointsUrl(),
+  const res = await fetch(getListEndpointsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -7656,7 +8379,7 @@ export const getDeleteEndpointHostUrl = () => {
 }
 
 /**
- * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
  * @summary Stop serving the workspace's API at its own host
  */
 export const deleteEndpointHost = async ( options?: RequestInit): Promise<deleteEndpointHostResponse> => {
@@ -7675,6 +8398,64 @@ export const deleteEndpointHost = async ( options?: RequestInit): Promise<delete
 
   const data: deleteEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as deleteEndpointHostResponse
+}
+
+
+
+export type getEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type getEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointHostResponseSuccess = (getEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type getEndpointHostResponseError = (getEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointHostResponse = (getEndpointHostResponseSuccess | getEndpointHostResponseError)
+
+export const getGetEndpointHostUrl = (params?: GetEndpointHostParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/host?${stringifiedParams}` : `/api/v1/endpoints/host`
+}
+
+/**
+ * Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
+ * @summary Read the workspace's API host and its DNS record
+ */
+export const getEndpointHost = async (params?: GetEndpointHostParams, options?: RequestInit): Promise<getEndpointHostResponse> => {
+
+  const res = await fetch(getGetEndpointHostUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getEndpointHostResponse
 }
 
 
@@ -7707,7 +8488,9 @@ export const getSetEndpointHostUrl = () => {
 }
 
 /**
- * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
+ *
+ * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
  * @summary Serve the workspace's API at a host of its own
  */
 export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {
@@ -7747,21 +8530,28 @@ export type getEndpointsOpenapiResponseError = (getEndpointsOpenapiResponseDefau
 
 export type getEndpointsOpenapiResponse = (getEndpointsOpenapiResponseSuccess | getEndpointsOpenapiResponseError)
 
-export const getGetEndpointsOpenapiUrl = () => {
+export const getGetEndpointsOpenapiUrl = (params?: GetEndpointsOpenapiParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/endpoints/openapi.json`
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/openapi.json?${stringifiedParams}` : `/api/v1/endpoints/openapi.json`
 }
 
 /**
  * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
  * @summary Get the workspace's API as an OpenAPI document
  */
-export const getEndpointsOpenapi = async ( options?: RequestInit): Promise<getEndpointsOpenapiResponse> => {
+export const getEndpointsOpenapi = async (params?: GetEndpointsOpenapiParams, options?: RequestInit): Promise<getEndpointsOpenapiResponse> => {
 
-  const res = await fetch(getGetEndpointsOpenapiUrl(),
+  const res = await fetch(getGetEndpointsOpenapiUrl(params),
   {
     ...options,
     method: 'GET'
@@ -11666,6 +12456,56 @@ export const listWorkflowPublishEvents = async (id: string, options?: RequestIni
 
 
 
+export type rollbackWorkflowResponse200 = {
+  data: ActivationResource
+  status: 200
+}
+
+export type rollbackWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type rollbackWorkflowResponseSuccess = (rollbackWorkflowResponse200) & {
+  headers: Headers;
+};
+export type rollbackWorkflowResponseError = (rollbackWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type rollbackWorkflowResponse = (rollbackWorkflowResponseSuccess | rollbackWorkflowResponseError)
+
+export const getRollbackWorkflowUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/rollback`
+}
+
+/**
+ * Publishes the revision production ran before the one it runs now. Going back again goes back one further. 409 when there is none, or when versionId is not it. The draft and staging are not touched.
+ * @summary Go back to the revision published before
+ */
+export const rollbackWorkflow = async (id: string,
+    moveVersionInputBody?: NonReadonly<MoveVersionInputBody>, options?: RequestInit): Promise<rollbackWorkflowResponse> => {
+
+  const res = await fetch(getRollbackWorkflowUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', moveVersionInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: rollbackWorkflowResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as rollbackWorkflowResponse
+}
+
+
+
 export type runWorkflowResponse202 = {
   data: ExecutionRequestResource
   status: 202
@@ -11762,6 +12602,208 @@ export const runWorkflowDraft = async (id: string,
 
   const data: runWorkflowDraftResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as runWorkflowDraftResponse
+}
+
+
+
+export type unstageWorkflowResponse200 = {
+  data: StagingResource
+  status: 200
+}
+
+export type unstageWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type unstageWorkflowResponseSuccess = (unstageWorkflowResponse200) & {
+  headers: Headers;
+};
+export type unstageWorkflowResponseError = (unstageWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type unstageWorkflowResponse = (unstageWorkflowResponseSuccess | unstageWorkflowResponseError)
+
+export const getUnstageWorkflowUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/staging`
+}
+
+/**
+ * Its staging address answers 404 from the next request on. The choices are kept for the next time, and production is not touched.
+ * @summary Take a workflow off staging
+ */
+export const unstageWorkflow = async (id: string, options?: RequestInit): Promise<unstageWorkflowResponse> => {
+
+  const res = await fetch(getUnstageWorkflowUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: unstageWorkflowResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as unstageWorkflowResponse
+}
+
+
+
+export type getWorkflowStagingResponse200 = {
+  data: StagingResource
+  status: 200
+}
+
+export type getWorkflowStagingResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getWorkflowStagingResponseSuccess = (getWorkflowStagingResponse200) & {
+  headers: Headers;
+};
+export type getWorkflowStagingResponseError = (getWorkflowStagingResponseDefault) & {
+  headers: Headers;
+};
+
+export type getWorkflowStagingResponse = (getWorkflowStagingResponseSuccess | getWorkflowStagingResponseError)
+
+export const getGetWorkflowStagingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/staging`
+}
+
+/**
+ * Returns what is on staging and where it answers, the revision in production, the one a rollback goes back to, and what staging needs a counterpart for before the latest revision can go on it.
+ * @summary Get a workflow's staging side
+ */
+export const getWorkflowStaging = async (id: string, options?: RequestInit): Promise<getWorkflowStagingResponse> => {
+
+  const res = await fetch(getGetWorkflowStagingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getWorkflowStagingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getWorkflowStagingResponse
+}
+
+
+
+export type stageWorkflowResponse200 = {
+  data: StagingResource
+  status: 200
+}
+
+export type stageWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type stageWorkflowResponseSuccess = (stageWorkflowResponse200) & {
+  headers: Headers;
+};
+export type stageWorkflowResponseError = (stageWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type stageWorkflowResponse = (stageWorkflowResponseSuccess | stageWorkflowResponseError)
+
+export const getStageWorkflowUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/staging`
+}
+
+/**
+ * Serves one revision of the workflow's API endpoints at the staging address, beside the published one. Staging has its own history of runs, static data and idempotency records, and reaches a credential, data table, workflow or vector collection only through the counterpart chosen for it: 422 names each that has none. Saving the workflow does not change staging; call this again to update it. Production is not touched, and no other trigger runs on staging.
+ * @summary Put a revision on staging
+ */
+export const stageWorkflow = async (id: string,
+    stageWorkflowInputBody: NonReadonly<StageWorkflowInputBody>, options?: RequestInit): Promise<stageWorkflowResponse> => {
+
+  const res = await fetch(getStageWorkflowUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', stageWorkflowInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stageWorkflowResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as stageWorkflowResponse
+}
+
+
+
+export type promoteWorkflowStagingResponse200 = {
+  data: ActivationResource
+  status: 200
+}
+
+export type promoteWorkflowStagingResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type promoteWorkflowStagingResponseSuccess = (promoteWorkflowStagingResponse200) & {
+  headers: Headers;
+};
+export type promoteWorkflowStagingResponseError = (promoteWorkflowStagingResponseDefault) & {
+  headers: Headers;
+};
+
+export type promoteWorkflowStagingResponse = (promoteWorkflowStagingResponseSuccess | promoteWorkflowStagingResponseError)
+
+export const getPromoteWorkflowStagingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/staging/promote`
+}
+
+/**
+ * Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names. A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * @summary Publish the revision on staging
+ */
+export const promoteWorkflowStaging = async (id: string,
+    moveVersionInputBody?: NonReadonly<MoveVersionInputBody>, options?: RequestInit): Promise<promoteWorkflowStagingResponse> => {
+
+  const res = await fetch(getPromoteWorkflowStagingUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', moveVersionInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: promoteWorkflowStagingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as promoteWorkflowStagingResponse
 }
 
 

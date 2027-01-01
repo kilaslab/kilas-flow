@@ -141,6 +141,15 @@ type ExecutionContext struct {
 	// distinct workflows that never repeat are still capped by
 	// MaxWorkflowCallDepth.
 	Stack []string
+	// Staging is what a run on a workflow's staging side may reach in place of
+	// what its workflow names. Nil in production, where a run uses what it
+	// names. Whatever finds a credential, data table, collection or workflow for
+	// a node asks it.
+	Staging *workflow.StagingScope
+	// FromStaging is set on staging and in every run that one starts, at any
+	// depth. A called workflow has credentials and data of its own, and no
+	// Staging, but what the workspace shares by name keeps the caller's side.
+	FromStaging bool
 }
 
 // NodeEvent is a nested occurrence an executor publishes while it runs, such

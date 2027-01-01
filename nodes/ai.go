@@ -4302,7 +4302,7 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		datastoreID:   datastoreID,
 		datastoreName: textValue(descriptor["datastoreName"], ""),
 		columns:       columns,
-		store:         executor.datastore,
+		store:         stagedDatastoreStore(executor.datastore, request.Execution.Staging),
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,
@@ -4447,7 +4447,7 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	callCtx := ctx
 	if timeout := mcpTimeout(resolved, executor.policy); timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, timeout)
+		callCtx, cancel = awaiting.Limit(ctx, timeout)
 		defer cancel()
 	}
 	listed, err := executor.listTools(callCtx, ir, request, endpoint)
@@ -4774,7 +4774,7 @@ func (executor *MCPClientToolExecutor) looksLikeSSE(ctx context.Context, ir work
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return false
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return false
 	}
@@ -4822,7 +4822,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return nil, "", err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		// An MCP server's credential may sit in the URL's query; the
 		// transport error prints the URL, so only its scheme and host go on.
@@ -4864,7 +4864,7 @@ func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflo
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return fmt.Errorf("MCP notifications/initialized: %w", safehttp.RedactError(err))
 	}
@@ -5062,7 +5062,7 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	callCtx := ctx
 	if tool.timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, tool.timeout)
+		callCtx, cancel = awaiting.Limit(ctx, tool.timeout)
 		defer cancel()
 	}
 	target, err := url.Parse(tool.serverURL)

@@ -63,7 +63,7 @@ func TestEndpointRequestStatsCountEachRouteInItsTenant(t *testing.T) {
 			t.Fatalf("RecordEndpointRequests() error = %v", err)
 		}
 
-		summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-time.Hour))
+		summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-time.Hour), false)
 		if err != nil {
 			t.Fatalf("EndpointRequestStats() error = %v", err)
 		}
@@ -79,15 +79,15 @@ func TestEndpointRequestStatsCountEachRouteInItsTenant(t *testing.T) {
 			t.Errorf("POST /v1/users = %+v", post)
 		}
 
-		other, err := store.EndpointRequestStats(ctx, globex, now.Add(-time.Hour))
+		other, err := store.EndpointRequestStats(ctx, globex, now.Add(-time.Hour), false)
 		if err != nil || len(other.Items) != 1 || other.Items[0].Requests != 1 || other.Items[0].ServerErrors != 1 {
 			t.Errorf("the other tenant's stats = %+v, %v; want only its own call", other, err)
 		}
-		empty, err := store.EndpointRequestStats(ctx, repository.TenantScope{ID: "drv-epr1-nobody"}, now.Add(-time.Hour))
+		empty, err := store.EndpointRequestStats(ctx, repository.TenantScope{ID: "drv-epr1-nobody"}, now.Add(-time.Hour), false)
 		if err != nil || empty.Items == nil || len(empty.Items) != 0 {
 			t.Errorf("an empty tenant = %+v, %v; want an empty list", empty, err)
 		}
-		if _, err := store.EndpointRequestStats(ctx, repository.TenantScope{}, now); err == nil {
+		if _, err := store.EndpointRequestStats(ctx, repository.TenantScope{}, now, false); err == nil {
 			t.Error("stats without a tenant did not fail")
 		}
 	})
@@ -396,7 +396,7 @@ func TestEndpointRequestGapsAreCountedOnceAfterAFailure(t *testing.T) {
 		if err := store.RecordEndpointRequestGaps(ctx, gaps); err != nil {
 			t.Fatal(err)
 		}
-		if summary, err := store.EndpointRequestStats(ctx, acme, midnight); err != nil || summary.Missing != 300 {
+		if summary, err := store.EndpointRequestStats(ctx, acme, midnight, false); err != nil || summary.Missing != 300 {
 			t.Errorf("missing = %d, %v; want each of the 300 once", summary.Missing, err)
 		}
 	})
@@ -452,7 +452,7 @@ func TestEndpointRequestGapsAddUpInTheirTenant(t *testing.T) {
 			}
 		}
 		for window, want := range map[time.Duration]int64{time.Hour: 40, 24 * time.Hour: 60} {
-			summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-window))
+			summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-window), false)
 			if err != nil || summary.Missing != want {
 				t.Errorf("missing in %v = %d, %v; want %d", window, summary.Missing, err, want)
 			}

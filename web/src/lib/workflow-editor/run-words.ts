@@ -4,6 +4,7 @@ import Ban from '@lucide/svelte/icons/ban';
 import Check from '@lucide/svelte/icons/check';
 import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import Clock from '@lucide/svelte/icons/clock';
+import Layers2 from '@lucide/svelte/icons/layers-2';
 import History from '@lucide/svelte/icons/history';
 import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 import Minus from '@lucide/svelte/icons/minus';
@@ -84,10 +85,12 @@ export function statusToken(status: string): StatusToken {
 		case 'running':
 		case 'queued':
 		case 'waiting':
+		case 'staged':
 			return 'info';
 		case 'cancelled':
 		case 'cancelling':
 		case 'unpublished':
+		case 'unstaged':
 			return 'warning';
 		default:
 			// skipped, pinned, reused, draft, paused, the server's trigger tokens and
@@ -132,6 +135,8 @@ const STATUS_ICONS: Record<string, Component> = {
 	cancelled: Ban,
 	cancelling: CircleDashed,
 	unpublished: Ban,
+	staged: Layers2,
+	unstaged: Ban,
 	skipped: Minus,
 	pinned: Pin,
 	reused: History,

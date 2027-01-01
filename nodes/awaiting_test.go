@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -66,5 +67,43 @@ func TestARunHoldsNoFileThatWasStored(t *testing.T) {
 	}
 	if output[0][0].Binary["data"].Size != 3<<20 || run.got.Load() != 0 {
 		t.Errorf("the run holds %d bytes of %v", run.got.Load(), output)
+	}
+}
+
+// Reading a spreadsheet only waits for Google. A run that writes one has it for itself,
+// and keeps its place: others that have theirs may wait for the spreadsheet.
+func TestARunThatHoldsASpreadsheetKeepsItsPlace(t *testing.T) {
+	for operation, parameters := range map[string]map[string]any{
+		"read":   sheetsParams("read", nil),
+		"append": sheetsParams("append", map[string]any{"columns": columnsParam("autoMapInputData", nil)}),
+	} {
+		t.Run(operation, func(t *testing.T) {
+			setup, run := newSheetsSetup(t), &countedRun{}
+			setup.fake.addTab(0, "Sheet1", 5, sheetsRow("name"), sheetsRow("Ann"))
+			if _, err := setup.executor.Execute(awaiting.With(t.Context(), run), setup.ir(parameters),
+				workflow.NodeInput{"main": sheetItems(map[string]any{"name": "Bo"})}, setup.request); err != nil {
+				t.Fatal(err)
+			}
+			if waited := run.all.Load() > 0; waited != (operation == "read") || run.waits.Load() != 0 {
+				t.Errorf("%d requests waited without a place, %d still do", run.all.Load(), run.waits.Load())
+			}
+		})
+	}
+}
+
+// A mail server is a service too, unless the mail is so large that it counts.
+func TestSendEmailWaitsForTheMailServerWithoutItsPlace(t *testing.T) {
+	for text, waits := range map[string]int64{"hello": 1, strings.Repeat("large ", 300_000): 0} {
+		server, run := startFakeMailSMTP(t), &countedRun{}
+		credential := server.hostPort()
+		credential["secure"] = "false"
+		if _, err := nodes.NewEmailSendExecutor(localPolicy()).Execute(awaiting.With(t.Context(), run),
+			emailSendNodeIR(t, map[string]any{"fromEmail": "a@example.test", "toEmail": "b@example.test", "subject": "s", "text": text}),
+			workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{Credentials: smtpCredential(credential)}); err != nil {
+			t.Fatal(err)
+		}
+		if len(server.delivered()) != 1 || run.all.Load() != waits || run.waits.Load() != 0 {
+			t.Errorf("a mail of %d bytes: %d delivered, %d waits, %d still wait", len(text), len(server.delivered()), run.all.Load(), run.waits.Load())
+		}
 	}
 }

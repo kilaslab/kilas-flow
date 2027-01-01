@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -600,7 +601,7 @@ func (executor *HackerNewsExecutor) read(ctx context.Context, ir workflow.IRNode
 		return nil, fmt.Errorf("node %q: the Hacker News request could not be built", ir.Name)
 	}
 	httpRequest.Header.Set("Accept", "application/json")
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: Hacker News could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}

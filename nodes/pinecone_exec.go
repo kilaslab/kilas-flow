@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -123,7 +124,7 @@ func (session pineconeSession) call(ctx context.Context, method, target string, 
 	if err := credentials.Apply(httpRequest, session.credential.Type, session.credential.Fields); err != nil {
 		return pineconeAnswer{}, err
 	}
-	response, err := session.api.client.Do(httpRequest)
+	response, err := awaiting.Do(session.api.client, httpRequest)
 	if err != nil {
 		return pineconeAnswer{}, fmt.Errorf("Pinecone could not be reached: %w", safehttp.RedactError(err))
 	}

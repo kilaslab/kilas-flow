@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -83,7 +84,7 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	if err := request.AuthenticateAs(callCtx, ir, executor.provider.credentialType, httpRequest); err != nil {
 		return nil, nil, err
 	}
-	response, err := executor.models.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.models.client, httpRequest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}

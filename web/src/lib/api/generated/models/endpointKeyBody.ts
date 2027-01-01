@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { EndpointKeyBodyEnvironment } from './endpointKeyBodyEnvironment';
 
 export interface EndpointKeyBody {
   /** A URL to the JSON Schema for this object. */
@@ -15,6 +16,8 @@ export interface EndpointKeyBody {
      * @nullable
      */
   endpoints?: string[] | null;
+  /** The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round. */
+  environment?: EndpointKeyBodyEnvironment;
   /**
      * A label telling keys apart, at most 64 characters.
      * @minLength 1

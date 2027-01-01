@@ -128,6 +128,12 @@ type Deps struct {
 	// sent to it goes to Endpoints whatever its path, and the addresses the
 	// API gives name it. The zero value names no host.
 	EndpointAddress endpointaddr.Address
+	// HomeTenant is the server's own workspace. HostExempt is it too, or empty
+	// when it has to prove an API host like every other one.
+	HomeTenant string
+	HostExempt string
+	// HostDNS looks those records up. Nil is the machine's resolver.
+	HostDNS endpointaddr.Resolver
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer
@@ -368,6 +374,7 @@ func NewServer(deps Deps) *Server {
 	// workflow binding, while a session, a tenant-wide key and an
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
+	router.Use(middleware.RefuseStagingIDs)
 
 	documentsSignIn := deps.SignIn.On(context.Background())
 	if !documentsSignIn {

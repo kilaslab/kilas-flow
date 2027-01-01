@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -53,7 +54,7 @@ func NewWhatsAppExecutor(policy safehttp.Policy) *WhatsAppExecutor {
 		api:         newChatAPI("WhatsApp", whatsAppAPIRoot, policy),
 		mediaScheme: "https",
 		mediaHosts:  []string{credentials.WhatsAppMediaHost},
-		sleep:       sleepWithContext,
+		sleep:       awaiting.Pause,
 		retryWaits:  []time.Duration{1 * time.Second, 2 * time.Second, 5 * time.Second},
 	}
 }
@@ -372,6 +373,7 @@ func (run whatsAppRun) downloadMedia() (map[string]any, map[string]workflow.Bina
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: store the media file: %w", ir.Name, safehttp.RedactError(err))
 	}
+	awaiting.Got(run.ctx, -reference.Size)
 	return answer, map[string]workflow.BinaryRef{property: reference}, nil
 }
 
@@ -491,7 +493,7 @@ func (run whatsAppRun) open(call whatsAppCall) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		response, err := executor.api.client.Do(httpRequest)
+		response, err := awaiting.Do(executor.api.client, httpRequest)
 		if source != nil {
 			_ = source.Close()
 		}

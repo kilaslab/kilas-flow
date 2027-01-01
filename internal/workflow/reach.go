@@ -135,6 +135,30 @@ func (ir IR) Stranded() map[string]bool {
 	return strandedDisabled(ir.Nodes, ir.Edges)
 }
 
+// resolved is a document's graph as far as the catalogue knows its nodes.
+func resolved(document Document, catalog Catalog) ([]IRNode, []IREdge) {
+	document = ReadTexts(document, catalog)
+	nodes := make(map[string]Node, len(document.Nodes))
+	definitions := make(map[string]NodeDefinition, len(document.Nodes))
+	irNodes := make([]IRNode, 0, len(document.Nodes))
+	for _, node := range document.Nodes {
+		definition, found := resolveDefinition(catalog, node)
+		if !found {
+			continue
+		}
+		nodes[node.ID] = node
+		definitions[node.ID] = definition
+		irNodes = append(irNodes, IRNode{ID: node.ID, Disabled: node.Disabled, Definition: definition})
+	}
+	edges := make([]IREdge, 0, len(document.Connections))
+	for _, connection := range document.Connections {
+		if edge, _, fault := resolveEdge(connection, nodes, definitions); fault == edgeResolved {
+			edges = append(edges, edge)
+		}
+	}
+	return irNodes, edges
+}
+
 // Reach is how a document's nodes relate to its trigger roots, by the rules
 // Compile applies.
 type Reach struct {
@@ -158,25 +182,7 @@ type Reach struct {
 // off what a run can never reach switches off exactly what Compile would
 // otherwise refuse as disconnected.
 func ReachOf(document Document, catalog Catalog) Reach {
-	document = ReadTexts(document, catalog)
-	nodes := make(map[string]Node, len(document.Nodes))
-	definitions := make(map[string]NodeDefinition, len(document.Nodes))
-	irNodes := make([]IRNode, 0, len(document.Nodes))
-	for _, node := range document.Nodes {
-		definition, found := resolveDefinition(catalog, node)
-		if !found {
-			continue
-		}
-		nodes[node.ID] = node
-		definitions[node.ID] = definition
-		irNodes = append(irNodes, IRNode{ID: node.ID, Disabled: node.Disabled, Definition: definition})
-	}
-	edges := make([]IREdge, 0, len(document.Connections))
-	for _, connection := range document.Connections {
-		if edge, _, fault := resolveEdge(connection, nodes, definitions); fault == edgeResolved {
-			edges = append(edges, edge)
-		}
-	}
+	irNodes, edges := resolved(document, catalog)
 	roots, reachable := reachFromRoots(irNodes, edges)
 	reach := Reach{Roots: roots, TakesItems: make(map[string]bool, len(irNodes))}
 	for _, node := range irNodes {
@@ -191,6 +197,14 @@ func ReachOf(document Document, catalog Catalog) Reach {
 		}
 	}
 	return reach
+}
+
+// RunsFrom is every node that a run started at one of the named nodes may run,
+// in a document that need not compile. A node whose type the catalogue does not
+// know is not among them.
+func RunsFrom(document Document, catalog Catalog, starts ...string) map[string]struct{} {
+	nodes, edges := resolved(document, catalog)
+	return reachFrom(nodes, edges, true, starts...)
 }
 
 // withoutStranded drops every edge that touches a stranded node: a loop among

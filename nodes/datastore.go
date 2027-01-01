@@ -652,6 +652,11 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	if executor.store == nil {
 		return nil, fmt.Errorf("node %q: datastore storage is not available on this server", ir.Name)
 	}
+	if request.Execution.Staging != nil {
+		own := *executor
+		own.store = stagedDatastoreStore(executor.store, request.Execution.Staging)
+		executor = &own
+	}
 	// The backstop for the compile-time refusal, against the unresolved
 	// parameters — the only place the marker is still visible. A document can
 	// reach an executor without passing validation: an import, a direct
@@ -1930,11 +1935,12 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	if err := checkDatastoreToolOperation(ir.Parameters); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	id, err := datastoreToolID(ctx, executor.store, tenant, locator)
+	store := stagedDatastoreStore(executor.store, request.Execution.Staging)
+	id, err := datastoreToolID(ctx, store, tenant, locator)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	definition, err := executor.store.GetDatastore(ctx, tenant, id)
+	definition, err := store.GetDatastore(ctx, tenant, id)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

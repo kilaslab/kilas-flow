@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -316,6 +317,7 @@ func (executor *GmailExecutor) downloadAttachments(ctx context.Context, ir workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, part.fileName, err)
 		}
+		awaiting.Got(ctx, -reference.Size)
 		out[prefix+strconv.Itoa(index)] = reference
 	}
 	return out, nil

@@ -1,4 +1,6 @@
 {
+  "executions_environment": "Environment",
+  "executions_environment_both": "Both",
   "executions_page_title": "Executions · KilasFlow",
   "executions_list_description": "Every run your workspace has recorded, newest first. Open one to replay its graph.",
   "executions_auto_refresh": "Auto-refresh",
