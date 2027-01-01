@@ -99,6 +99,8 @@ export * from './embedSessionBody';
 export * from './embedSessionResource';
 export * from './embedWorkspace';
 export * from './endpoint';
+export * from './endpointHostBody';
+export * from './endpointHostResource';
 export * from './endpointKeyBody';
 export * from './endpointKeyResource';
 export * from './endpointListResource';

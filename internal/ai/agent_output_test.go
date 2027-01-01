@@ -182,4 +182,13 @@ func TestParseOutputSchemaRejectsBadShapes(t *testing.T) {
 	if err := ai.ValidateValue(schema, map[string]any{"city": "Utrecht"}, "output"); err == nil {
 		t.Error("ValidateValue accepted a missing required property")
 	}
+	// A whole number in an example is an example of a number: held to an
+	// integer, the model drops the decimal point and 12500.50 comes back as
+	// 1250050.
+	if err := ai.ValidateValue(schema, map[string]any{"city": "Utrecht", "tempC": 19.5}, "output"); err != nil {
+		t.Errorf("ValidateValue(fractional tempC) = %v, want a whole-number example to admit fractions", err)
+	}
+	if kind := schema["properties"].(map[string]any)["tempC"].(map[string]any)["type"]; kind != "number" {
+		t.Errorf("tempC type = %v, want number", kind)
+	}
 }

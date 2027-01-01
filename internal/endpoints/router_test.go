@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -251,6 +252,74 @@ func TestRouterKeepsTenantsApart(t *testing.T) {
 	store.leak = []repository.WebhookBinding{endpoint("tenant-a", "leaked", http.MethodGet, "v1", "/secret")}
 	if response := serve(router, http.MethodGet, "/endpoints/other00002/v1/secret", nil); response.Code != http.StatusNotFound || pipeline.calls != calls {
 		t.Fatalf("a row of another tenant was served: status %d", response.Code)
+	}
+}
+
+// hostStore is the workspace hosts as the store gives them.
+type hostStore map[string]string
+
+func (store hostStore) EndpointHosts(context.Context) (map[string]string, error) { return store, nil }
+
+// The API host serves its workspace at the root, with no handle, and only that
+// workspace; a workspace's own host does the same for it; /endpoints/<handle>
+// keeps answering on the instance. Its own test rather than a case of
+// TestRouterKeepsTenantsApart: it needs a Host header and a router built
+// WithAddress.
+func TestRouterServesTheAPIHostsWorkspaceAtTheRoot(t *testing.T) {
+	store := usersStore()
+	pipeline := &recorder{}
+	hosts := endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, nil)
+	router := newRouter(store, pipeline).WithAddress(endpointaddr.New("https://api.example.com", "tenant-a").
+		WithHosts(hosts, "https://flows.example.com"))
+
+	at := func(host, method, target string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, target, nil)
+		request.Host = host
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		return response
+	}
+	onHost := func(method, target string) *httptest.ResponseRecorder { return at("api.example.com", method, target) }
+
+	if response := onHost(http.MethodGet, "/v1/users/me"); response.Code != http.StatusOK || pipeline.binding.WorkflowID != "me" {
+		t.Fatalf("host GET /v1/users/me served %q (status %d)", pipeline.binding.WorkflowID, response.Code)
+	}
+	if response := onHost(http.MethodGet, "/v1/users/7"); response.Code != http.StatusOK || pipeline.params["id"] != "7" {
+		t.Fatalf("host GET /v1/users/7 params %v (status %d)", pipeline.params, response.Code)
+	}
+	if response := onHost(http.MethodGet, "/"); response.Code != http.StatusOK || pipeline.binding.WorkflowID != "root" {
+		t.Fatalf("host GET / served %q (status %d)", pipeline.binding.WorkflowID, response.Code)
+	}
+	// Another workspace is not reachable through the host, by handle or otherwise.
+	calls := pipeline.calls
+	for _, target := range []string{"/endpoints/other00002/v1/users/1", "/other00002/v1/users/1"} {
+		if response := onHost(http.MethodGet, target); response.Code != http.StatusNotFound || pipeline.calls != calls {
+			t.Fatalf("host %s reached an endpoint: status %d", target, response.Code)
+		}
+	}
+	// The handle address still answers on the instance, for both workspaces.
+	if response := serve(router, http.MethodGet, "/endpoints/acme000001/v1/users/me", nil); response.Code != http.StatusOK {
+		t.Fatalf("the handle address stopped answering: status %d", response.Code)
+	}
+	// The instance's own host serves endpoints under their handle only.
+	if response := at("flows.example.com", http.MethodGet, "/v1/users/me"); response.Code != http.StatusNotFound {
+		t.Fatalf("the instance's own host served an endpoint at its root: status %d", response.Code)
+	}
+
+	// The second workspace's own host serves it, and only it.
+	if response := at("API.beta.test:443", http.MethodGet, "/v1/users/9"); response.Code != http.StatusOK ||
+		pipeline.binding.WorkflowID != "b-get-user" || pipeline.params["id"] != "9" {
+		t.Fatalf("workspace host GET /v1/users/9 served %q %v (status %d)", pipeline.binding.WorkflowID, pipeline.params, response.Code)
+	}
+	calls = pipeline.calls
+	for _, target := range []string{"/v1/users", "/", "/v2/users/1", "/endpoints/acme000001/v1/users", "/acme000001/v1/users"} {
+		if response := at("api.beta.test", http.MethodGet, target); response.Code != http.StatusNotFound || pipeline.calls != calls {
+			t.Fatalf("workspace host %s reached the other workspace: status %d", target, response.Code)
+		}
+	}
+	// And the API host does not reach the second workspace's endpoint either.
+	if response := onHost(http.MethodGet, "/v1/users/9"); response.Code != http.StatusOK || pipeline.binding.WorkflowID != "get-user" {
+		t.Fatalf("API host GET /v1/users/9 served %q, want its own workspace's", pipeline.binding.WorkflowID)
 	}
 }
 

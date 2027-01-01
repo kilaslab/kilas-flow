@@ -43,6 +43,29 @@ func TestCustomerPGVectorErrorNamesTheOperatorSQL(t *testing.T) {
 	}
 }
 
+// The customer table's Top K has the bound the other stores have. Beside
+// TestVectorStorePGVectorRefusesAnUnlistedPrivateHost, which runs the node and
+// never validates it.
+func TestVectorStorePGVectorRefusesATopKOutsideTheBound(t *testing.T) {
+	t.Parallel()
+
+	definition, _ := aiRegistry(t).Get(nodes.VectorStorePGVectorNodeType, workflow.V(1))
+	for _, topK := range []any{float64(0), float64(-1), 1.5, "abc", float64(101)} {
+		err := definition.Validate(workflow.Node{
+			Parameters:  map[string]any{"mode": "getMany", "topK": topK},
+			Credentials: map[string]string{"postgres": "cred"},
+		})
+		if err == nil || !strings.Contains(err.Error(), "topK must be a whole number from 1 to 100") {
+			t.Errorf("topK %v: Validate() = %v, want it refused", topK, err)
+		}
+	}
+	for _, parameters := range []map[string]any{{"mode": "getMany", "topK": float64(100)}, {"mode": "insert", "topK": float64(0)}} {
+		if err := definition.Validate(workflow.Node{Parameters: parameters, Credentials: map[string]string{"postgres": "cred"}}); err != nil {
+			t.Errorf("Validate(%v) = %v, want it accepted", parameters, err)
+		}
+	}
+}
+
 func TestVectorStorePGVectorRefusesAnUnlistedPrivateHost(t *testing.T) {
 	t.Parallel()
 

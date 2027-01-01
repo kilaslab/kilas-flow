@@ -230,6 +230,16 @@ func TestValidateRejectsBadConfig(t *testing.T) {
 		"prefix with uppercase letters":        func(c *Config) { c.Database.TablePrefix = "Kflow_" },
 		"prefix with a dash":                   func(c *Config) { c.Database.TablePrefix = "k-flow_" },
 		"prefix past the length cap":           func(c *Config) { c.Database.TablePrefix = "0123456789abcdefg_" },
+		// The API host serves the API at its root, so it names an origin and
+		// nothing under it, and never the instance's own host.
+		"endpoints url with no scheme": func(c *Config) { c.Endpoints.PublicURL = "api.example.com" },
+		"endpoints url with a path":    func(c *Config) { c.Endpoints.PublicURL = "https://api.example.com/v1" },
+		"endpoints url with a query":   func(c *Config) { c.Endpoints.PublicURL = "https://api.example.com?x=1" },
+		"endpoints url with a user":    func(c *Config) { c.Endpoints.PublicURL = "https://u@api.example.com" },
+		"endpoints url is the instance": func(c *Config) {
+			c.Server.PublicURL = "https://flows.example.com"
+			c.Endpoints.PublicURL = "https://flows.example.com:8443"
+		},
 	}
 
 	for name, mutate := range cases {
@@ -249,6 +259,13 @@ func TestValidateAcceptsAPublicURLWithAPathOrPort(t *testing.T) {
 		cfg.Server.PublicURL = raw
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("Validate() with public_url %q = %v, want nil", raw, err)
+		}
+	}
+	for _, raw := range []string{"", "https://api.example.com", "http://api.localhost:8080", "https://api.example.com/"} {
+		cfg := Default()
+		cfg.Endpoints.PublicURL = raw
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() with endpoints.public_url %q = %v, want nil", raw, err)
 		}
 	}
 }

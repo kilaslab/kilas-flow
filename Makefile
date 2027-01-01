@@ -91,14 +91,21 @@ setup: ## Install all dependencies
 KILASFLOW_WEB_PORT ?= 5173
 export KILASFLOW_WEB_PORT
 
+# The API that workflows serve gets a host of its own in development, as it
+# would in production: *.localhost reaches this machine with no DNS setup.
+# Set it empty to serve the API at /endpoints/<handle> only.
+DEV_ENDPOINTS_PUBLIC_URL ?= http://api.localhost:8080
+
 .PHONY: dev
 dev: ## Run backend and frontend with hot reload
 	@echo "Go   -> http://127.0.0.1:8080"
 	@echo "Vite -> http://127.0.0.1:$(KILASFLOW_WEB_PORT)   <- open this one"
+	@echo "API  -> $(DEV_ENDPOINTS_PUBLIC_URL)   (the API your workflows serve)"
 	@echo "A new database asks for an owner account first: open the setup link below."
 	@trap 'kill 0' INT TERM EXIT; \
-		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) $(MAKE) dev-api & api_pid=$$!; \
+		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) KILASFLOW_ENDPOINTS_PUBLIC_URL=$(DEV_ENDPOINTS_PUBLIC_URL) $(MAKE) dev-api & api_pid=$$!; \
 		$(MAKE) dev-web & web_pid=$$!; \
+		(cd $(WEB_DIR) && pnpm generate:api:watch) & \
 		while kill -0 "$$api_pid" 2>/dev/null && kill -0 "$$web_pid" 2>/dev/null; do sleep 1; done; \
 		exit 1
 
@@ -595,6 +602,27 @@ interleavings: ## Try every order the goroutines of the scenarios can run in (ne
 .PHONY: vulncheck
 vulncheck: ## Report reachable known vulnerabilities in the Go code (needs govulncheck v1.11.0)
 	govulncheck ./...
+
+# osv-scanner looks the locked versions up in a database of known faults. Install it with
+#   go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+.PHONY: known-faults known-faults-all known-faults-images
+known-faults: ## Fail on a locked dependency that ships with a fault a newer version fixes (needs osv-scanner v2.8.1)
+	node --test scripts/known-faults.test.mjs
+	node scripts/known-faults.mjs
+
+known-faults-all: ## The same for development tools, docs and examples too
+	node scripts/known-faults.mjs --all
+
+known-faults-images: docker ## The same for the packages in the release image and the two that are built on it
+	docker build -f Dockerfile.commands --build-arg KILASFLOW_IMAGE=$(APP_NAME):latest -t $(APP_NAME)-commands:faults .
+	docker build -f Dockerfile.agent-runner --build-arg KILASFLOW_IMAGE=$(APP_NAME):latest -t $(APP_NAME)-agent-runner:faults .
+	mkdir -p .tmp
+	docker save -o .tmp/server.tar $(APP_NAME):latest
+	docker save -o .tmp/commands.tar $(APP_NAME)-commands:faults
+	docker save -o .tmp/agent-runner.tar $(APP_NAME)-agent-runner:faults
+	failed=0; for image in server commands agent-runner; do \
+		node scripts/known-faults.mjs --image .tmp/$$image.tar || failed=1; \
+	done; exit $$failed
 
 # People develop KilasFlow on macOS and Windows, and every other check runs on
 # Linux: a file for the other systems that no longer fits the one beside it fails
