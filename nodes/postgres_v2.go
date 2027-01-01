@@ -183,7 +183,7 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0. A {{ new Date() }} in a DATE column is the day in UTC."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -351,7 +351,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	columns := executor.newColumns(ir, resolved, guard, batching, request)
 	defer columns.warn()
 	for index, item := range items {
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		context := expressionContext(item, input, request, index)
+		context.KeepJSDate = !workflow.KeepsOldResults(ir.Settings)
+		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
 			if mode != BatchingIndependently {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -375,6 +377,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
+		for at, value := range statement.Parameters {
+			statement.Parameters[at] = jsDateText(value)
+		}
 		if unopened := (*notOpened)(nil); errors.As(columns.undated, &unopened) {
 			// The statement would wait for the same server once more.
 			return nil, unopened.error

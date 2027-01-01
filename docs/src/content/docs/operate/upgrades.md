@@ -424,10 +424,20 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **New If, Filter and Switch steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
+  A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
+- [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
+  `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
+  called `phone`, a new step calls the second `phone_1`. A saved one gives only the second, as `phone`.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
+- [ ] **New PostgreSQL steps store `{{ new Date() }}` in a `DATE` column as the workflow's day.** It was the day
+  in UTC. New MySQL steps write a column with a default, such as `CURRENT_TIMESTAMP`, where an old list
+  of columns has it as read-only. Steps saved before go on as they did.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
   `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
   zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.

@@ -21,7 +21,7 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 			resolver := liveCredential(t, live.env, live.credential)
 			executor := newV2Executor(t, live.credential)
 			var said []string
-			var fromModel map[string]any
+			var fromModel, settings map[string]any
 			ctx := context.Background()
 			run := func(parameters map[string]any, items ...map[string]any) (workflow.NodeOutput, error) {
 				t.Helper()
@@ -30,7 +30,9 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 				for _, item := range items {
 					input = append(input, workflow.Item{JSON: item})
 				}
-				return executor.Execute(ctx, v2Node(t, live.nodeType, live.credential, parameters), workflow.NodeInput{"main": input},
+				ir := v2Node(t, live.nodeType, live.credential, parameters)
+				ir.Settings = settings
+				return executor.Execute(ctx, ir, workflow.NodeInput{"main": input},
 					engine.Request{Credentials: resolver, FromAIArguments: fromModel, Events: func(event engine.NodeEvent) {
 						var detail engine.ConsoleDetail
 						if event.Name == engine.ConsoleEventName && json.Unmarshal(event.Detail, &detail) == nil {
@@ -147,12 +149,24 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 			}
 			if name == "mysql" {
 				// A list that has such a column as one that the database fills, as lists had it.
-				_, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", func(parameters map[string]any, _ string) {
+				asBefore := func(parameters map[string]any, _ string) {
 					columns := parameters["columns"].(map[string]any)
 					columns["schema"] = append(slices.Clone(kept), map[string]any{"id": "created_at", "readOnly": true})
-				}, nil, created)
-				if !strings.HasSuffix(words, "mapping once: created_at") {
-					t.Errorf("the run says %q of a column that is not saved", words)
+				}
+				if row, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", asBefore, nil, created); !strings.HasPrefix(fmt.Sprint(row["created_at"]), "2001-02-03") || words != "" {
+					t.Errorf("a column with a default in an old list: %v %q", row, words)
+				}
+				if row, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", asBefore, created, map[string]any{}); !strings.HasPrefix(fmt.Sprint(row["created_at"]), "2001-02-03") || words != "" {
+					t.Errorf("a column with a default in an old list, mapped by hand: %v %q", row, words)
+				}
+				// One that the database works out is its own, whatever the list says.
+				if row, words := later("created_at INT GENERATED ALWAYS AS (id * 2) STORED", asBefore, nil, created); fmt.Sprint(row["created_at"]) != "2" || words != "" {
+					t.Errorf("a computed column in an old list: %v %q", row, words)
+				}
+				settings = map[string]any{workflow.OldResultsSetting: true}
+				row, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", asBefore, nil, created)
+				if settings = nil; strings.HasPrefix(fmt.Sprint(row["created_at"]), "2001-02-03") || !strings.HasSuffix(words, "mapping once: created_at") {
+					t.Errorf("in a step from before 0.2.0: %v %q", row, words)
 				}
 			}
 			document := "JSONB"

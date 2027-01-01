@@ -247,7 +247,7 @@ func chooseModel(parameters map[string]any, count int, scope expression.Context)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}
-		matched, err := filterPasses(filter, &scope)
+		matched, err := filterPasses(filter, &scope, nil)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}

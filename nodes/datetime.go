@@ -144,6 +144,15 @@ func dateTimeNode() node.Definition {
 				VisibleWhen: shownFor(dateOperationFormat),
 			},
 			{
+				Key: "locale", Label: "Language", Kind: node.PropertyOptions, Default: string(datetime.English),
+				Options: []node.PropertyOption{
+					{Label: "English", Value: string(datetime.English)},
+					{Label: "Indonesian", Value: string(datetime.Indonesian)},
+				},
+				Description: "The language of the names of months and weekdays, as in MMMM and cccc.",
+				VisibleWhen: shownFor(dateOperationFormat),
+			},
+			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
 					"offset keeps the instant it names; only a date without one is read in this zone. " +
@@ -304,7 +313,11 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		}
 		return moved.Format(time.RFC3339), nil
 	case dateOperationFormat:
-		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
+		language, err := datetime.LanguageOf(textValue(parameters["locale"], ""))
+		if err != nil {
+			return nil, err
+		}
+		return datetime.FormatIn(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ"), language), nil
 	case dateOperationRound:
 		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(time.RFC3339), nil
 	case dateOperationExtract:

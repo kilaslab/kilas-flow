@@ -628,3 +628,16 @@ func TestAnAmountThatLeadsToNoDateIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDateNodeWritesIndonesian(t *testing.T) {
+	t.Parallel()
+	for language, want := range map[any]string{nil: "Monday, 3 August 2026", "en": "Monday, 3 August 2026", "id": "Senin, 3 Agustus 2026"} {
+		parameters := map[string]any{"operation": "formatDate", "date": "2026-08-03T13:05:09+07:00", "format": "cccc, d MMMM yyyy", "timezone": "Asia/Jakarta"}
+		if language != nil {
+			parameters["locale"] = language
+		}
+		if got := runNode(t, nodes.DateTimeNodeType, parameters, []workflow.Item{{JSON: map[string]any{}}})[0][0].JSON["date"]; got != want {
+			t.Errorf("language %v = %v, want %s", language, got, want)
+		}
+	}
+}

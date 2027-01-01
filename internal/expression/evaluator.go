@@ -443,6 +443,9 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 	if expression.optional && isNullish(receiver) {
 		return Undefined, nil
 	}
+	if expression.name == "length" && isItemDate(receiver) {
+		receiver = storedText(receiver)
+	}
 	switch typed := receiver.(type) {
 	case string:
 		if expression.name == "length" {
@@ -527,6 +530,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		if err := e.scan(len(text), copyRate); err != nil {
 			return nil, err
 		}
+	}
+	if isItemDate(receiver) && partOfText(key) {
+		receiver = storedText(receiver)
 	}
 	switch typed := receiver.(type) {
 	case string:

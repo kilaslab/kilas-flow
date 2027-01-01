@@ -100,6 +100,9 @@ type Context struct {
 	// for it: `$json.stock < 5` is false for an item without a stock, and true
 	// for one whose stock is null.
 	KeepUndefined bool
+	// KeepJSDate hands back a JSDate for a lone expression that is a `new Date()`,
+	// in place of its text. A step asks for it that stores days.
+	KeepJSDate bool
 	// Now fixes the clock for `$now` and `$today`, so one evaluation of a
 	// parameter tree sees a single instant and a test can pin it.
 	Now time.Time
@@ -373,6 +376,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 			// an ISO timestamp with an offset.
 			return typed.at, nil
 		case *jsDate:
+			if all.ctx.KeepJSDate && typed.valid() {
+				return JSDate{At: typed.local(), Text: jsString(typed.json())}, nil
+			}
 			return typed.json(), nil
 		}
 		return (&copying{all: all, whole: value}).plainValue(value)
@@ -469,9 +475,13 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue, time.Time, FromAIRequest:
+	case dateValue:
 		// A date keeps its own type inside a container because it knows how to
-		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
+		// marshal as an ISO timestamp.
+		typed.inItem = true
+		return typed, nil
+	case time.Time, FromAIRequest:
+		// The agent's marker is a plain struct.
 		return value, nil
 	case float64:
 		// JSON cannot carry NaN or Infinity. JavaScript's own encoding of them

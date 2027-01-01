@@ -25,6 +25,10 @@ var changedNodes = map[string]bool{
 	"kilasflow.memoryBuffer":       true,
 	"kilasflow.memoryPostgresChat": true,
 	"kilasflow.memoryRedisChat":    true,
+	"kilasflow.extractFromFile":    true,
+	"kilasflow.if":                 true,
+	"kilasflow.filter":             true,
+	"kilasflow.switch":             true,
 }
 
 // foundNothing are those of them that went on with an empty item when a search
