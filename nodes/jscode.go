@@ -79,7 +79,7 @@ func jsCodeNode() node.Definition {
 				Description: "Bounds the code's own running time. It can lower the server's limit, never raise it.",
 			},
 		},
-		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing."),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing. " + looseDates),
 		ExecutorID:     JSCodeExecutorID,
 		Validate:       validateJSCodeConfiguration,
 		// The body sees its whole batch, so the runner must never split it
@@ -178,6 +178,7 @@ func (executor *JSCodeExecutor) Execute(ctx context.Context, ir workflow.IRNode,
 		// A node that continues on failure goes on past a failed item in
 		// per-item mode, as n8n does; the runner routes the failed ones.
 		ContinueOnItemError: request.TolerateItemFailures && mode == jsrun.ModeEachItem,
+		LooseDates:          workflow.KeepsOldResults(ir.Settings),
 		// A worker pool keeps each tenant's code on workers of its own.
 		Tenant: request.Execution.TenantID,
 	})

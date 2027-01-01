@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -405,6 +406,44 @@ func TestTheFilesOfAnEarlierNodeCrossAsTheInputsDo(t *testing.T) {
 	}
 }
 
+// Items that are fetched one at a time bring their own file each, and a file that was
+// never fetched can't be passed on.
+func TestAnItemFetchedAloneBringsItsFile(t *testing.T) {
+	roots := jsrun.Roots{
+		Node: func(name string) (jsrun.NodeView, bool) {
+			view := jsrun.NodeView{Items: make([]map[string]any, 30), Files: make([]map[string]workflow.BinaryRef, 30)}
+			for index := range view.Items {
+				view.Items[index] = map[string]any{"n": index}
+				view.Files[index] = map[string]workflow.BinaryRef{"data": {ID: fmt.Sprintf("bin-%d", index), FileName: fmt.Sprintf("%d.pdf", index)}}
+			}
+			view.Files[29] = nil
+			return view, name == "Downloads"
+		},
+		Pair: func(_ string, index int) (int, string) { return index, "" },
+	}
+	result := mustRun(t, newRunner(), jsrun.Task{Roots: roots, Items: lineageItems(1), Source: strings.Join([]string{
+		"const first = $('Downloads').first(), last = $('Downloads').last()",
+		"first.binary.data.fileName = 'mine.pdf'",
+		"const all = $('Downloads').all()",
+		"return [first, all[1], { json: { n: all[0].binary.data.fileName, last: last.binary === undefined } }]",
+	}, "\n")})
+	if got := result.Items[2].JSON; got["n"] != "mine.pdf" || got["last"] != true {
+		t.Errorf("read together = %v, want the change on the one fetched before", got)
+	}
+	for index, want := range []string{"mine.pdf", "1.pdf"} {
+		if ref := result.Items[index].Binary["data"]; ref.ID != fmt.Sprintf("bin-%d", index) || ref.FileName != want {
+			t.Errorf("item %d passed on %+v", index, ref)
+		}
+	}
+	_, err := runTask(t, jsrun.Task{Roots: roots, Items: lineageItems(1), Source: strings.Join([]string{
+		"$('Downloads').first()",
+		"return [{ json: {}, binary: { data: { id: 'bin-7' } } }]",
+	}, "\n")})
+	if !errors.Is(err, jsrun.ErrInvalidReturn) {
+		t.Errorf("a file that the code was never shown: %v", err)
+	}
+}
+
 // What a script may pass on of an earlier node is what the server showed it, whatever
 // it writes into that.
 func TestAFileOfAnEarlierNodeIsNoWayToAnother(t *testing.T) {
@@ -669,5 +708,98 @@ func TestVarsReadTheTenantVariables(t *testing.T) {
 	got := result.Items[0].JSON
 	if got["base"] != "https://acme.example" || got["missing"] != true {
 		t.Fatalf("$vars read %v, want the tenant's API_BASE and undefined for an unset key", got)
+	}
+}
+
+// A code that needs one item of another node is handed that one, and not
+// thousands: in a loop it asks on every turn. What it reads and changes is the
+// same as if it had them all from the start.
+func TestOneItemOfAnotherNodeIsFetchedAlone(t *testing.T) {
+	const count = 1000
+	view := jsrun.NodeView{Outputs: []int{600, 400}, Branch: 1}
+	for index := range count {
+		view.Items = append(view.Items, map[string]any{"v": index})
+	}
+	roots := jsrun.Roots{
+		Node: func(name string) (jsrun.NodeView, bool) { return view, name == "src" },
+		Pair: func(_ string, index int) (int, string) { return index * 7, "" },
+	}
+	runner := newRunner()
+	run := func(source string, each bool) (values string, asked []int) {
+		t.Helper()
+		task := jsrun.Task{Source: source, Roots: roots, Items: numbered(30)}
+		if each {
+			task.Mode = jsrun.ModeEachItem
+		}
+		job, host, err := runner.Prepare(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := host.Items
+		host.Items = func(name string, index int) (string, []string, bool) {
+			asked = append(asked, index)
+			return items(name, index)
+		}
+		executed, err := runner.Execute(t.Context(), job, host)
+		result, err := job.Finish(t.Context(), executed, err)
+		if err != nil {
+			t.Fatalf("%s: %v", source, err)
+		}
+		var texts []string
+		for _, item := range result.Items {
+			texts = append(texts, fmt.Sprint(item.JSON["x"]))
+		}
+		return strings.Join(texts, " "), asked
+	}
+	for source, want := range map[string]struct {
+		value string
+		asked []int
+	}{
+		"return [{json: {x: $('src').item.json.v + $('src').item.json.v}}]":                                {"0", []int{0}},
+		"return [{json: {x: $('src').itemMatching(3).json.v}}]":                                            {"21", []int{21}},
+		"return [{json: {x: $node['src'].json.v}}]":                                                        {"0", []int{0}},
+		"return [{json: {x: [$('src').first().json.v, $('src').last().json.v, $('src').last(0).json.v]}}]": {"[600 999 599]", []int{600, 999, 599}},
+		"return [{json: {x: $('src').all().length}}]":                                                      {"400", []int{-1}},
+		"return [{json: {x: $('src').params === undefined || $('src').isExecuted}}]":                       {"true", nil},
+		"let x = 0; for (let i = 0; i < 30; i++) x += $('src').itemMatching(i).json.v; return [{json: {x}}]": {"3045",
+			[]int{0, 7, 14, 21, 28, 35, 42, 49, -1}},
+		"const a = $('src').itemMatching(99); a.json.v = 'changed'; a.more = 1; const b = $('src').all()[93]; return [{json: {x: [a === b, b.json.v, b.more, $('src').all()[94].json.v]}}]": {"[true changed 1 694]",
+			[]int{693, -1}},
+		"const a = $('src').all(); a[0] = {json: {v: 'mine'}}; a.pop(); return [{json: {x: [$('src').first().json.v, $('src').last().json.v]}}]": {"[mine 998]", []int{-1}},
+	} {
+		if got, asked := run(source, false); got != want.value || fmt.Sprint(asked) != fmt.Sprint(want.asked) {
+			t.Errorf("%s\n got %s after asking for %v, want %s and %v", source, got, asked, want.value, want.asked)
+		}
+	}
+	if _, asked := run("return {json: {x: $('src').item.json.v}}", true); len(asked) != 9 || asked[8] != jsrun.AllItems {
+		t.Errorf("once for each of 30 items it asked for %v, want eight and then all", asked)
+	}
+
+	// The same reads and changes in any order, with and without all of them at hand.
+	random := rand.New(rand.NewPCG(1, 2))
+	reads := []string{"$('src').item", "$('src').first()", "$('src').last()", "$('src').first(0)", "$('src').last(0)", "$('src').itemMatching(%d)",
+		"$('src').all()[%d]", "$('src').all(0)[%d]", "$items('src')[%d]", "$items('src', 1)[%d]", "$node['src']"}
+	for range 300 {
+		var source strings.Builder
+		for range 1 + random.IntN(14) {
+			read := reads[random.IntN(len(reads))]
+			if strings.Contains(read, "%d") {
+				read = fmt.Sprintf(read, random.IntN(140))
+			}
+			switch random.IntN(3) {
+			case 0:
+				fmt.Fprintf(&source, "x.push(%s.json.v);", read)
+			case 1:
+				fmt.Fprintf(&source, "%s.json.v += 'a';", read)
+			case 2:
+				fmt.Fprintf(&source, "x.push(seen.indexOf(%s.json)); seen.push(%s.json);", read, read)
+			}
+		}
+		begin, end := "const x = [], seen = [];", "return [{json: {x}}]"
+		alone, _ := run(begin+source.String()+end, false)
+		together, _ := run("$('src').all();"+begin+source.String()+end, false)
+		if alone != together {
+			t.Fatalf("%s\n gives %s, and with all items at hand %s", source.String(), alone, together)
+		}
 	}
 }

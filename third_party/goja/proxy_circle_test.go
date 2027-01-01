@@ -32,8 +32,8 @@ func TestProxyInItsOwnPrototypes(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("%s has no end", use)
 		}
-		if vm.vm.proxies != 0 {
-			t.Errorf("%s: %d proxies stay counted", use, vm.vm.proxies)
+		if vm.vm.natives != 0 {
+			t.Errorf("%s: %d proxies stay counted", use, vm.vm.natives)
 		}
 		// The engine goes on, and what is there is found as before.
 		value, err := vm.RunString(`Object.setPrototypeOf(o, { y: 2 }); p.y + ("y" in p ? 1 : 0)`)
@@ -58,8 +58,8 @@ func TestProxiesOfProxies(t *testing.T) {
 	if err != nil || value.String() != "2,true,true,5" {
 		t.Errorf("%v, %v", value, err)
 	}
-	if vm.vm.proxies != 0 {
-		t.Errorf("%d proxies stay counted", vm.vm.proxies)
+	if vm.vm.natives != 0 {
+		t.Errorf("%d proxies stay counted", vm.vm.natives)
 	}
 }
 
@@ -74,8 +74,8 @@ func TestProxyWhoseHandlerIsInTheCircle(t *testing.T) {
 			vm.SetMaxCallStackSize(200)
 			_, err := vm.RunString(setUp + use)
 			var overflow *StackOverflowError
-			if !errors.As(err, &overflow) || vm.vm.proxies != 0 || len(vm.vm.callStack) != 0 {
-				t.Errorf("%s %s: %v, %d proxies and %d calls stay", setUp, use, err, vm.vm.proxies, len(vm.vm.callStack))
+			if !errors.As(err, &overflow) || vm.vm.natives != 0 || len(vm.vm.callStack) != 0 {
+				t.Errorf("%s %s: %v, %d proxies and %d calls stay", setUp, use, err, vm.vm.natives, len(vm.vm.callStack))
 			}
 			if value, err := vm.RunString(`Object.setPrototypeOf(o, null); 1 + 1`); err != nil || value.ToInteger() != 2 {
 				t.Errorf("after %s %s: %v, %v", setUp, use, value, err)
