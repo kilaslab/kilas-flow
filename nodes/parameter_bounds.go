@@ -93,3 +93,24 @@ func checkTimeoutSeconds(parameters map[string]any, key string) error {
 	}
 	return nil
 }
+
+// wholeNumberFrom1 is a ValidateNew for a parameter that says how many: 2.5 was cut to 2,
+// and what is below 1 counted as 1.
+func wholeNumberFrom1(key, label string) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		// A run says what to do with an expression written as plain text.
+		if unwritten(n.Parameters[key]) || datastoreBraced(n.Parameters[key]) {
+			return nil
+		}
+		_, err := wholeInRange(n.Parameters[key], fmt.Sprintf("%q", label), 1, math.MaxInt32)
+		return err
+	}
+}
+
+// setDuplicates checks how often Edit Fields is to put out an item, where it is to.
+func setDuplicates(n workflow.Node) error {
+	if !boolValue(n.Parameters["duplicateItem"]) {
+		return nil
+	}
+	return wholeNumberFrom1("duplicateCount", "Duplicate count")(n)
+}

@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // A step that takes all of its items together works its expressions out once, on the
@@ -149,6 +151,48 @@ func TestALoopKeepsTheBatchSizeItStartedWith(t *testing.T) {
 		}
 		if want := map[bool]string{false: "[2 2 1]", true: "[2 1 1 1]"}[upgraded]; fmt.Sprint(sizes) != want {
 			t.Errorf("%s: batches of %v, want %s", name, sizes, want)
+		}
+	}
+}
+
+// Limit cut 2.5 to 2, and Edit Fields took a count of -3 for one. Such a number is refused
+// when the step is saved, and a workflow that is active with one goes on as it did: the
+// cases above are about a run.
+func TestACountThatIsNoneIsRefusedOnSave(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	twice := func(count any) map[string]any {
+		return map[string]any{"assignments": map[string]any{"a": "b"}, "duplicateItem": true, "duplicateCount": count}
+	}
+	for name, test := range map[string]struct {
+		nodeType   string
+		parameters map[string]any
+		refused    string
+	}{
+		"half an item":       {nodes.LimitNodeType, map[string]any{"maxItems": 2.5}, `"Max items" must be a whole number from 1`},
+		"half, as text":      {nodes.LimitNodeType, map[string]any{"maxItems": "2.5"}, `"Max items" must be a whole number from 1`},
+		"two":                {nodes.LimitNodeType, map[string]any{"maxItems": 2.0}, ""},
+		"two, as text":       {nodes.LimitNodeType, map[string]any{"maxItems": "2"}, ""},
+		"an expression":      {nodes.LimitNodeType, map[string]any{"maxItems": map[string]any{"mode": "expression", "value": "{{ $json.most }}"}}, ""},
+		"none given":         {nodes.LimitNodeType, map[string]any{}, ""},
+		"copies below none":  {"kilasflow.set", twice(-3.0), `"Duplicate count" must be a whole number from 1`},
+		"two and a half":     {"kilasflow.set", twice(2.5), `"Duplicate count" must be a whole number from 1`},
+		"three copies":       {"kilasflow.set", twice(3.0), ""},
+		"no copies asked of": {"kilasflow.set", map[string]any{"assignments": map[string]any{"a": "b"}, "duplicateCount": -3.0}, ""},
+	} {
+		definition, found := registry.Lookup(test.nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("%q is not registered", test.nodeType)
+		}
+		step := workflow.Node{Name: "Step", Type: test.nodeType, Parameters: test.parameters}
+		if err := definition.Validate(step); err != nil {
+			t.Errorf("%s: a saved step is refused: %v", name, err)
+		}
+		if err := definition.ValidateNew(step); (err != nil) != (test.refused != "") || err != nil && !strings.Contains(err.Error(), test.refused) {
+			t.Errorf("%s: error = %v, want %q", name, err, test.refused)
 		}
 	}
 }
