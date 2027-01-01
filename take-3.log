@@ -1,7 +1,0 @@
-
-Running 3 tests using 1 worker, shard 3 of 4
-
-[1/3] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
-[2/3] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
-[3/3] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
-  3 passed (6.1s)
