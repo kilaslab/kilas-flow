@@ -523,7 +523,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.html", kilasType: HTMLNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		exportTypeVersion: 1.2, exportVersionFor: htmlVersionFor, toKilas: htmlToKilas, toN8N: htmlToN8N,
 		refuseKilas: refuseUnsupportedHTMLOption,
 	},
 	{
