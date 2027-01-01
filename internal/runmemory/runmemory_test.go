@@ -1110,3 +1110,32 @@ func TestMapOfIsWhatAMapTakes(t *testing.T) {
 		runtime.KeepAlive(kept)
 	}
 }
+
+// A save that runs may not have any more is let through as long as the server has what
+// it takes.
+func TestASaveThatWouldEndTheServerIsRefused(t *testing.T) {
+	pool := New(60*mb, false).In(100 * mb)
+	run, other := pool.Account(), pool.Account()
+	run.Hold(50 * mb)
+	if err := run.Ends(24 * mb); err != nil {
+		t.Errorf("74 of 74 MB: %v", err)
+	}
+	if err := run.Ends(25 * mb); !Refused(err) || errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "the server has 100 MB") || strings.Contains(err.Error(), Setting) {
+		t.Errorf("75 of 74 MB: %v, want one that names the server's memory", err)
+	}
+	other.Hold(10 * mb)
+	if err := run.Ends(20 * mb); !errors.Is(err, ErrBusy) {
+		t.Errorf("80 of 74 MB, 10 of them another run's: %v, want it to start again", err)
+	}
+	other.Close()
+	if err := run.Ends(20 * mb); err != nil {
+		t.Errorf("once the other run is over: %v", err)
+	}
+	run.Close()
+	pool.idle(t)
+	free := New(60*mb, false).Account()
+	free.Hold(50 * mb)
+	if err := errors.Join(free.Ends(500*mb), (*Account)(nil).Ends(500*mb)); err != nil {
+		t.Errorf("where nothing ends the server: %v", err)
+	}
+}

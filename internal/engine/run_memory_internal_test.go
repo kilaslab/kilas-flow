@@ -130,3 +130,54 @@ func TestTheLengthOfAPausedRunWithManySmallItemsIsKnown(t *testing.T) {
 		t.Errorf("writing a checkpoint of %d bytes took %d", length, took)
 	}
 }
+
+// What stands in for thousands of failed items is asked for before it is made.
+func TestWhatFailedItemsTurnIntoIsAskedForFirst(t *testing.T) {
+	const many = 30_000
+	node := workflow.IRNode{ID: "a", Name: "Read the picture", Definition: workflow.NodeDefinition{Outputs: []workflow.Port{{Name: "main"}, {Name: "error"}}}}
+	input := workflow.NodeInput{mainPortName: make([]workflow.Item, many)}
+	outcomes := make(ItemOutcomes, many)
+	for index := range outcomes {
+		input[mainPortName][index].JSON = map[string]any{"id": float64(index)}
+		outcomes[index].Err = errors.New("no picture")
+	}
+	heap := func() int64 {
+		runtime.GC()
+		var now runtime.MemStats
+		runtime.ReadMemStats(&now)
+		return int64(now.HeapAlloc)
+	}
+	state := &runState{}
+	for _, mode := range []errorMode{errorRegular, errorBranch} {
+		for name, made := range map[string]struct {
+			size int64
+			make func() workflow.NodeOutput
+		}{
+			"each failed": {outcomes.size(node, input[mainPortName], mode), func() workflow.NodeOutput { return state.assembleOutcomes(node, nil, input, outcomes, mode) }},
+			"all failed": {failedItems(node, input[mainPortName], mode == errorBranch), func() workflow.NodeOutput {
+				return toleratedOutput(node, input, outcomes[0].Err, mode, true)
+			}},
+		} {
+			before := heap()
+			output := made.make()
+			took := heap() - before
+			if size := float64(made.size); float64(took) > 1.1*size || float64(took) < 0.4*size {
+				t.Errorf("%s, %d: %d KB were asked for what takes %d KB", name, mode, made.size>>10, took>>10)
+			}
+			runtime.KeepAlive(output)
+		}
+	}
+
+	pool := runmemory.New(8<<20, true)
+	account := pool.Account()
+	defer account.Close()
+	memory := &runMemory{ctx: t.Context(), account: account}
+	_, err := memory.keepFailed(t.Context(), input, nil, func(withInput bool) int64 { return failedItems(node, input[mainPortName], withInput) },
+		func(bool) workflow.NodeOutput {
+			t.Error("they were made without room for them")
+			return nil
+		})
+	if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) || account.Data() != 0 {
+		t.Errorf("%v with %d bytes held, want too much data", err, account.Data())
+	}
+}

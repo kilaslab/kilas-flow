@@ -185,6 +185,37 @@ func (memory *runMemory) hold(output workflow.NodeOutput) {
 	memory.account.Hold(fresh)
 }
 
+// ends is an error for a node's output that keep let in and that would end the server
+// when it is saved: by now the items say where they come from, which for small rows that
+// went through several steps which each make many of one is most of their text.
+func (memory *runMemory) ends(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) error {
+	if memory == nil || !memory.counted || memory.texts == (rowTexts{}) {
+		return nil
+	}
+	texts := memory.texts.withOrigins(input, output)
+	saving := memory.account.Saving(texts.into, texts.out)
+	if others != nil {
+		saving = max(saving, memory.account.Saving(0, texts.out+others()))
+	}
+	err := memory.account.Ends(saving)
+	if err != nil {
+		// The row goes without them.
+		memory.texts = rowTexts{}
+	}
+	return err
+}
+
+// withOrigins adds where the items come from, which the save counts in full.
+func (texts rowTexts) withOrigins(input workflow.NodeInput, output workflow.NodeOutput) rowTexts {
+	for _, items := range input {
+		texts.into += runmemory.Origins(items)
+	}
+	for _, items := range output {
+		texts.out += runmemory.Origins(items)
+	}
+	return texts
+}
+
 // runRowBytes is what a run keeps of one run of a node besides its items: its row, the
 // lists of its input and output, and its place in the run's records. Where steps
 // branch and meet again, a few dozen of them make millions of runs.
@@ -220,13 +251,7 @@ func (memory *runMemory) row(run *NodeRun) {
 	memory.counted = false
 	if counted && memory.texts != (rowTexts{}) {
 		// Each item has its origin by now, and the save counts them in full.
-		run.texts = memory.texts
-		for _, items := range run.Input {
-			run.texts.into += runmemory.Origins(items)
-		}
-		for _, items := range run.Output {
-			run.texts.out += runmemory.Origins(items)
-		}
+		run.texts = memory.texts.withOrigins(run.Input, run.Output)
 	}
 	if counted || !memory.account.Large() {
 		return
@@ -312,18 +337,40 @@ func (policy retry) goesOn(cause error) bool {
 
 // keepFailed is keep for the items that stand in for the ones that failed, which
 // may hold all that those had. Where there would never be room for that, they
-// say what went wrong and leave it out.
-func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
+// say what went wrong and leave it out. size is what making them takes.
+func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, size func(withInput bool) int64, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
 	for _, withInput := range []bool{true, false} {
-		output := items(withInput)
-		switch err := memory.keep(ctx, input, output, others, nil); {
-		case err == nil:
-			return output, nil
-		case !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy):
+		making, step := memory.step(ctx)
+		err := runmemory.Gather(making, size(withInput))
+		if err == nil {
+			output := items(withInput)
+			if err = memory.keep(ctx, input, output, others, step); err == nil {
+				return output, nil
+			}
+		}
+		step.End()
+		if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) || !withInput && size(false) > manyErrors {
 			return nil, err
 		}
 	}
 	return items(false), nil
+}
+
+// manyErrors is when what stands in for failed items is too much to have without room
+// for it.
+const manyErrors = 1 << 20
+
+// failedItems is what the items take that errorItem makes of some: a few thousand
+// pictures that could not be read take more than what they failed on.
+func failedItems(node workflow.IRNode, items []workflow.Item, withInput bool) int64 {
+	size := int64(len(items)) * runmemory.ItemOf(1)
+	if !node.Definition.ErrorAsMessage {
+		size += int64(len(items)) * runmemory.MapOf(2)
+	}
+	if withInput {
+		size += runmemory.Copied(items)
+	}
+	return size
 }
 
 func inputText(input workflow.NodeInput) int64 {

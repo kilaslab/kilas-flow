@@ -78,6 +78,8 @@ var (
 // Pool is the memory that large runs share. A nil Pool has no end.
 type Pool struct {
 	limit int64
+	// container is what the whole server may take (see In).
+	container int64
 	// apart is set where a large row's input and output are saved one after
 	// the other (see Saving).
 	apart bool
@@ -117,6 +119,15 @@ func New(limit int64, apart bool) *Pool {
 		return nil
 	}
 	return &Pool{limit: limit, apart: apart, large: map[*Account]struct{}{}}
+}
+
+// In tells the pool what the whole server may take, or 0 where nothing ends it for taking
+// more. Call it before the pool is used.
+func (pool *Pool) In(container int64) *Pool {
+	if pool != nil {
+		pool.container = container
+	}
+	return pool
 }
 
 // Account is what one run holds, its sub-workflows included. A nil Account
@@ -227,9 +238,17 @@ func (account *Account) Keep(bytes int64) {
 }
 
 // TooMuch is a run that needs more memory than there is for runs.
-type TooMuch struct{ Need, Limit int64 }
+type TooMuch struct {
+	Need, Limit int64
+	// server is set where Limit is what the server has, and not what runs may take.
+	server bool
+}
 
 func (err *TooMuch) Error() string {
+	if err.server {
+		return fmt.Sprintf("the run holds too much data for this server: to keep and save it takes about %d MB of memory, and the server has %d MB. "+
+			"Let a sub-workflow do a part of the work, since its data is let go when it ends, or give the server more memory", megabytes(err.Need), megabytes(err.Limit))
+	}
 	return fmt.Sprintf("the run holds too much data for this server: to keep and save it takes about %d MB of memory, and runs may take %d MB. "+
 		"Let a sub-workflow do a part of the work, since its data is let go when it ends, give the server more memory, or raise %s",
 		max(megabytes(err.Need), megabytes(err.Limit)+1), megabytes(err.Limit), Setting)
@@ -934,6 +953,32 @@ func (account *Account) TooMuch(save int64) error {
 		return nil
 	}
 	return &TooMuch{Need: account.Data() + save, Limit: account.pool.limit}
+}
+
+// besideSave is what a server needs beside the data and the save of its only large run. What
+// is counted for those comes close to what they use: with 256 MB, 216 went through and 232
+// ended the server now and then, with 512 MB it was 485 and 511, with 1 GB 914 and 1,084.
+const besideSave = 26 << 20
+
+// Ends is an error if the server would be ended for a save that is due: it may take more
+// than runs may have, where nobody foresaw it, but not more than there is. ErrBusy says
+// that there is enough without the other runs.
+func (account *Account) Ends(save int64) error {
+	if account == nil || account.pool.container <= 0 {
+		return nil
+	}
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	most := pool.container - besideSave
+	if need := account.data + save; need > most {
+		return &TooMuch{Need: need, Limit: pool.container, server: true}
+	}
+	if pool.data+pool.saving+save <= most {
+		return nil
+	}
+	account.busy, account.missed = true, max(account.missed, account.data+save)
+	return ErrBusy
 }
 
 // elsewhere counts what SQLite takes of a save, which is not Go's. PostgreSQL is

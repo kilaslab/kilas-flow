@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -71,6 +72,19 @@ func (outcomes ItemOutcomes) failed() int {
 		}
 	}
 	return count
+}
+
+// size is what assembleOutcomes makes of them.
+func (outcomes ItemOutcomes) size(node workflow.IRNode, items []workflow.Item, mode errorMode) int64 {
+	size := int64(0)
+	for index, outcome := range outcomes {
+		if outcome.Err != nil {
+			size += failedItems(node, items[index:index+1], mode == errorBranch)
+		} else {
+			size += runmemory.Copied(outcome.Items)
+		}
+	}
+	return size
 }
 
 // toleratedOutcomes finds the per-item outcomes in a tolerated failure. They

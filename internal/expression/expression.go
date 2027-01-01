@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // ExecutionContext is the `$execution` root: identity a parameter may read
@@ -56,7 +57,7 @@ type Context struct {
 	Input map[string][]map[string]any
 	// InputFiles is Binary for each item of Input. A port none of whose items
 	// has a file may be left out.
-	InputFiles map[string][]map[string]any
+	InputFiles map[string][]workflow.ItemFiles
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists

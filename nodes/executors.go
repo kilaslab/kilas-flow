@@ -685,7 +685,11 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{streams[branch-1]}, nil
 
 	case MergeByPosition:
-		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true)}, nil
+		combined, err := mergeByPosition(ctx, streams, ir.Parameters["includeUnpaired"] == true)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return workflow.NodeOutput{combined}, nil
 
 	case MergeCombineAll:
 		combined, err := mergeCombineAll(ctx, streams)
@@ -716,7 +720,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 // stream with nothing would produce an item that claims a correspondence
 // nobody established. unpaired asks for the rest of the longer ones too, each
 // item on its own.
-func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
+func mergeByPosition(ctx context.Context, streams [][]workflow.Item, unpaired bool) ([]workflow.Item, error) {
 	shortest, longest := -1, 0
 	for _, stream := range streams {
 		if shortest < 0 || len(stream) < shortest {
@@ -728,6 +732,7 @@ func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
 	if unpaired {
 		rows = longest
 	}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	combined := make([]workflow.Item, 0, rows)
 	for index := 0; index < rows; index++ {
 		row := make([]workflow.Item, 0, len(streams))
@@ -741,10 +746,13 @@ func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
 			combined = append(combined, row[0])
 			continue
 		}
-		merged, _ := mergeItems(row)
+		merged, bytes := mergeItems(row)
+		if err := gatherer.Add(bytes); err != nil {
+			return nil, err
+		}
 		combined = append(combined, merged)
 	}
-	return combined
+	return combined, nil
 }
 
 // mergeCombineAll is the cross join: every item of each stream with every item
@@ -957,11 +965,12 @@ func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
 	if len(from) > 0 {
 		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
 	}
-	return merged, bytes + int64(len(from))*itemRefBytes
+	return merged, bytes + int64(max(len(from)-2, 0))*itemRefBytes
 }
 
-// itemRefBytes is one of the places an item comes from, with room for the list to grow.
-const itemRefBytes = 128
+// itemRefBytes is one more of the places an item comes from. ItemOf has room for the
+// two of a pair.
+const itemRefBytes = 64
 
 // joinFiles is two items' files, of which the later win, and whether that is a new
 // list: nobody writes into one that an item has.
