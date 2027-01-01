@@ -29,6 +29,12 @@ export interface AuthMode {
 	authEnabled(): Promise<boolean>;
 	/** The signed-in principal, or null when auth is off or nobody is signed in. */
 	principal(): Promise<PrincipalResource | null>;
+	/**
+	 * Whose the things a page keeps in this browser are: the signed-in person's
+	 * id, '' on a server without a sign-in, and null when it is not known, where
+	 * nothing may be kept.
+	 */
+	callerId(): Promise<string | null>;
 }
 
 export function createAuthMode(deps: AuthModeDeps): AuthMode {
@@ -67,7 +73,13 @@ export function createAuthMode(deps: AuthModeDeps): AuthMode {
 		}
 	}
 
-	return { authEnabled, principal };
+	async function callerId(): Promise<string | null> {
+		if (!(await authEnabled())) return '';
+		const signedIn = await principal();
+		return signedIn?.userId ?? signedIn?.keyId ?? null;
+	}
+
+	return { authEnabled, principal, callerId };
 }
 
 /** The app-wide instance, backed by the generated client. */

@@ -231,6 +231,11 @@ The **Chat** panel shows each message as it is sent, and your next message answe
 question. **Reset session**, or leaving the editor, cancels a run that waits. A run
 started with **Execute** has nobody to answer it, so send the message from the panel.
 
+The conversation comes back when you reload the page in the same tab. The tab keeps only
+ids, and the panel reads the messages from the chat's runs, so a message whose run is
+deleted or not saved is missing. Somebody else who signs in on that tab starts an empty
+chat. The embedded editor starts over after a reload.
+
 The panel answers through `POST /api/v1/executions/{id}/chat-reply`. It works only for
 runs the editor's chat started. A second reply, or one after the limit, is a `409`.
 
