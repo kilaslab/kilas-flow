@@ -82,26 +82,22 @@ func drain(t *testing.T, answer string) *httptest.Server {
 	return server
 }
 
-// openAIApp is a run of the OpenAI node. The catalogue that the node is found in is made
-// before, so that it isn't measured as memory of the run.
-func openAIApp(t *testing.T, address string) func(ctx context.Context, parameters map[string]any, items []workflow.Item, store engine.BinaryStore) error {
+// openAIApp makes the OpenAI step ready to run with these parameters. That takes more
+// memory than some files, so it is done before anything is measured.
+func openAIApp(t *testing.T, address string, parameters map[string]any) func(context.Context, []workflow.Item, engine.BinaryStore) error {
 	t.Helper()
+	parameters["modelId"], parameters["baseUrl"] = modelLocator("whisper-1"), address
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	definition, _ := aiRegistry(t).Lookup(nodes.OpenAIAppNodeType, workflow.V(1))
-	executor, found := executors.Lookup(definition.ExecutorID)
+	step := appNodeIR(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters)
+	executor, found := executors.Lookup(step.Definition.ExecutorID)
 	if !found {
 		t.Fatal("the node has no executor")
 	}
-	ir := appNodeIR(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, nil)
-	return func(ctx context.Context, parameters map[string]any, items []workflow.Item, store engine.BinaryStore) error {
-		parameters["modelId"], parameters["baseUrl"] = modelLocator("whisper-1"), address
-		ir := ir
-		ir.Parameters = parameters
-		_, err := executor.Execute(ctx, ir, workflow.NodeInput{"main": items},
-			engine.Request{Credentials: openAICredentialWithURL(address), Binaries: store})
+	return func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		_, err := executor.Execute(ctx, step, workflow.NodeInput{"main": items}, engine.Request{Credentials: openAICredentialWithURL(address), Binaries: store})
 		return err
 	}
 }
@@ -162,8 +158,8 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 	for index := range contents {
 		contents[index] = byte(random.Uint32())
 	}
+	kinds := aiRegistry(t)
 	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"text":"ok"}`)
-	openAI, registry := openAIApp(t, model.URL), aiRegistry(t)
 	google := drain(t, `{"id":"1"}`)
 	t.Cleanup(nodes.SetGoogleAPIRootsForTest(google.URL+"/drive/v3", google.URL+"/gmail"))
 	host, port := drainMail(t)
@@ -215,7 +211,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			return err
 		}},
 		"AI Agent": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			definition, _ := registry.Lookup(nodes.AgentNodeType, workflow.V(1))
+			definition, _ := kinds.Lookup(nodes.AgentNodeType, workflow.V(1))
 			input := agentModelInput(model.URL)
 			input["main"] = items
 			_, err := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(ctx, workflow.IRNode{ID: "agent", Name: "Agent", Type: nodes.AgentNodeType, TypeVersion: workflow.V(1),
@@ -223,7 +219,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			return err
 		}},
 		"Basic LLM Chain": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			definition, _ := registry.Lookup(nodes.ChainNodeType, workflow.V(1))
+			definition, _ := kinds.Lookup(nodes.ChainNodeType, workflow.V(1))
 			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
@@ -262,12 +258,8 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			}}})
 			return err
 		}},
-		"Transcribe audio": {1, []float64{1}, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			return openAI(ctx, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
-		}},
-		"Analyze a picture": {4.5, []float64{1.4}, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			return openAI(ctx, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"}, items, store)
-		}},
+		"Transcribe audio":  {1, []float64{1}, "audio/mpeg", openAIApp(t, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"})},
+		"Analyze a picture": {4.5, []float64{1.4}, "image/png", openAIApp(t, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			size := float64(size)
