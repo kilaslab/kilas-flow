@@ -623,6 +623,22 @@ listEndpointRequests(params: ListEndpointRequestsParams = {}): Promise<EndpointR
 
 Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
 
+#### `setEndpointHost`
+
+```ts
+setEndpointHost(host: EndpointHostBody): Promise<EndpointHostResource>
+```
+
+Serves the tenant's endpoints at the root of a host of its own, such as `api.acme.com`, in place of the one it had.
+
+#### `deleteEndpointHost`
+
+```ts
+deleteEndpointHost(): Promise<void>
+```
+
+Stops serving the endpoints at the tenant's own host.
+
 #### `listEndpointKeys`
 
 ```ts
