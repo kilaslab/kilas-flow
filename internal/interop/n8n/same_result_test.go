@@ -409,24 +409,6 @@ func TestImportNamesTheExpressionsThatCannotRun(t *testing.T) {
 	}
 }
 
-// n8n moves a file into a field as base64 text, and here the field holds an
-// object with that text in it.
-func TestFileMovedAsBase64SaysWhereTheTextIs(t *testing.T) {
-	t.Parallel()
-	for parameters, field := range map[string]string{
-		`{"operation":"binaryToPropery","options":{}}`:                         "data",
-		`{"operation":"binaryToPropery","destinationKey":"file","options":{}}`: "file",
-	} {
-		imported, own := importOne(t, "n8n-nodes-base.extractFromFile", 1, parameters)
-		if imported.Parameters["destinationKey"] != field {
-			t.Errorf("destinationKey = %v, want %s", imported.Parameters["destinationKey"], field)
-		}
-		if len(own.Unsupported) != 1 || !strings.Contains(own.Unsupported[0].Reason, "$json."+field+".dataBase64") {
-			t.Errorf("issues = %+v, want one that names $json.%s.dataBase64", own.Unsupported, field)
-		}
-	}
-}
-
 // Where the item is another one here and nothing else tells, the report does.
 func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 	t.Parallel()

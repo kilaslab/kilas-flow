@@ -5998,15 +5998,8 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	if converted["operation"] == "binarytoproperty" {
-		field := defaultString(textOf(converted["destinationKey"]), "data")
-		if expression.IsExpression(converted["destinationKey"]) {
-			field = "<field>"
-		}
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "operation",
-			Reason: fmt.Sprintf("this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: "+
-				"where a later node reads $json.%s, write $json.%s.dataBase64", field, field),
-		})
+		// n8n writes the base64 text itself.
+		converted["base64As"] = nodes.ExtractBase64Text
 	}
 	// n8n's text, JSON, XML and base64 reads write to the field named data unless
 	// told otherwise, and leave that default out of the file; the native
@@ -6045,7 +6038,12 @@ func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	case strings.ToLower(nodes.ExtractOperationToBinary), "binarytopropery":
 		// Spelled as n8n spells it.
 		written["operation"] = "binaryToPropery"
+		if textOf(written["base64As"]) != nodes.ExtractBase64Text {
+			issues = append(issues, Lossy{Severity: SeverityLossy, Field: "base64As",
+				Reason: "this step writes an object with the base64 text in dataBase64 and the file's type in mimeType, and n8n writes the base64 text alone: a later node that reads the object has to read the field itself"})
+		}
 	}
+	delete(written, "base64As")
 	// n8n has no such setting: it writes a date the way the sheet shows it.
 	delete(written, "dates")
 	lifted := map[string]any{}
@@ -10367,7 +10365,14 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 		return fromN8NValue(rows)
 	}
 	out := make([]any, 0, len(list))
+	// The editor leaves an empty row behind easily, and it says nothing. It
+	// refused the whole step here. A step with empty rows alone keeps them, so
+	// that it is refused by its own name.
+	said := slices.ContainsFunc(list, func(entry any) bool { return !saysNothing(entry) })
 	for _, entry := range list {
+		if said && saysNothing(entry) {
+			continue
+		}
 		row, isMap := entry.(map[string]any)
 		if !isMap {
 			out = append(out, fromN8NValue(entry))
@@ -10383,6 +10388,12 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 		out = append(out, copied)
 	}
 	return out
+}
+
+// saysNothing reports a message row without content.
+func saysNothing(entry any) bool {
+	row, isMap := entry.(map[string]any)
+	return isMap && strings.TrimSpace(textOf(row["content"])) == ""
 }
 
 // appModelToN8N writes the app node back in n8n's spelling: the rows return
