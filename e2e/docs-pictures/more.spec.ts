@@ -222,3 +222,18 @@ test('chat widget', async ({ app, page, shop }) => {
 	await expect(page.getByText('Yes, every day before noon.')).toBeVisible({ timeout: 20_000 });
 	await shoot(page, 'chat-widget');
 });
+
+test('tool trigger', async ({ app, page }) => {
+	await app.open(
+		flow('Order status', [
+			node('tool', 'Tool Trigger', 'toolTrigger', 0, 0, {
+				name: 'check_order_status',
+				description: 'Looks up a repair by its receipt number. Use it when the customer asks if their item is ready.',
+				inputs: { values: [{ name: 'receipt', type: 'string', required: true, description: 'The number on the receipt, such as SRV-0012' }] }
+			})
+		])
+	);
+	await tile(page, 'tool').click();
+	const marks = ['name', 'description', 'inputs'].map((key) => field(page, key));
+	await shoot(page, 'tool-trigger', { of: await snug(panel(page), { until: marks[2] }), pad: 0, marks });
+});
