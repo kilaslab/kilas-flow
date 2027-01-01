@@ -51,6 +51,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - In `make dev`, an endpoint's address on the Vite port answered the app's page instead of
   the endpoint.
+- After an AI Agent ran, the canvas marked every attached model, memory and tool as run
+  with "1 item", including tools the model never called. The Logs list showed them all
+  before the agent. Now only what the agent used is marked. A chat model shows how many
+  times it was called, and the logs list those calls under the agent, in order.
 
 - A REST API made from a data table answers `400` naming the field when a create leaves out
   a required column, or any write sends it `null`. It answered `409` with a message about
