@@ -84,3 +84,26 @@ func TestImportRefusesAFileThatIsNotUTF8(t *testing.T) {
 		t.Errorf("%d rows stored, want none", count)
 	}
 }
+
+// An option can be made with a space at its end, and an export writes it so.
+func TestImportTakesAnOptionWithSpacesAroundIt(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := requestJSON[datastoreResource](t, handler, http.MethodPost, "/api/v1/datastores", map[string]any{
+		"name": "Stages", "columns": []map[string]any{{"name": "stage", "type": "options", "options": []string{"new", "new ", " ", "done"}}},
+	}, http.StatusCreated)
+	stages := []any{"new", "new ", " ", "done"}
+	for _, stage := range stages {
+		insertRow(t, handler, created.ID, map[string]any{"stage": stage})
+	}
+	file, _ := exportCSV(t, handler, created.ID, "")
+	// A cell with spaces that no option has is the option without them.
+	if report := importCSV(t, handler, created.ID, file+" done \n", http.StatusOK); report.Inserted != 5 || len(report.Failed) != 0 {
+		t.Fatalf("import of its own export = %+v, want 5 rows", report)
+	}
+	rows := listRows(t, handler, created.ID)
+	for index, want := range append(stages, "done") {
+		if got := rows[len(stages)+index]["stage"]; got != want {
+			t.Errorf("row %d = %q, want %q", index, got, want)
+		}
+	}
+}

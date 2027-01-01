@@ -855,6 +855,14 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			values[column.Name] = cell
 			continue
 		}
+		if column.Type == datastore.ColumnOptions && cell != "" {
+			// An option may begin or end with a space, and two may differ in
+			// nothing else, so the cell as it is comes first.
+			if bound, err := datastore.CoerceValue(column, cell); err == nil {
+				values[column.Name] = bound
+				continue
+			}
+		}
 		text := strings.TrimSpace(cell)
 		if text == "" {
 			// The cell holds nothing. A row that is there says so, or an
