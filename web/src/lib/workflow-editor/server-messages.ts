@@ -1,5 +1,6 @@
 import * as m from '#lib/paraglide/messages.js';
 
+import { matcher, unquote } from './sentences';
 import type { CanvasValidationIssue } from './validation';
 
 /**
@@ -112,19 +113,6 @@ const WRAPPERS: readonly [sentence: string, say: (part: string, message: string)
 	...['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Options'].map((method): (typeof WRAPPERS)[number] => [`${method} {q}: {*}`, (_, message) => message])
 ];
 
-// A quoted name ends at its first quote that is not escaped. A name put in the
-// place of an id by withNodeNames is not escaped, and one with a quote in it is
-// then left in English rather than guessed at: the name is its author's text.
-const PARTS: Record<string, string> = { '{q}': '"((?:[^"\\\\]|\\\\.)*)"', '{n}': '(\\d+)', '{*}': '([^]+)' };
-
-function matcher(sentence: string): RegExp {
-	const body = sentence
-		.split(/(\{[qn*]\})/)
-		.map((part) => PARTS[part] ?? part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-		.join('');
-	return new RegExp(`^${body}$`);
-}
-
 const known = SERVER_SENTENCES.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
 const wrappers = WRAPPERS.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
 
@@ -159,9 +147,4 @@ export function localizeIssues(issues: CanvasValidationIssue[]): CanvasValidatio
 		const message = localizeServerMessage(issue.message);
 		return message === issue.message ? issue : { ...issue, message };
 	});
-}
-
-/** Go writes a name with %q, so a quote or a backslash inside it is escaped. */
-function unquote(text: string): string {
-	return text.replace(/\\(["\\])/g, '$1');
 }

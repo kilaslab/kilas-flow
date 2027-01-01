@@ -145,9 +145,13 @@ func dateTimeNode() node.Definition {
 			},
 			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
+				// A node without the key counts in UTC, and those keep their results. A
+				// new one counts in the workflow's zone, as its schedule and $now do.
+				Initial: map[string]any{"mode": "expression", "value": "{{ $now.zoneName }}"},
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
 					"offset keeps the instant it names; only a date without one is read in this zone. " +
-					"With UTC, days and hours count in the offset the date came with.",
+					"With UTC, days and hours count in the offset the date came with. " +
+					"A new step starts with the workflow's own zone.",
 			},
 			{
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",

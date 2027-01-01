@@ -413,7 +413,9 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		// activation already let in, so it keeps that version's rule
 		// (workflow.CompileAdmitted): only an absent field refuses it.
 		var ir workflow.IR
-		if trigger == execution.TriggerManual {
+		if trigger == execution.TriggerManual && run.DestinationNodeID != "" {
+			ir, err = workflow.CompileUpTo(document, catalog, workflow.StopAt{NodeID: run.DestinationNodeID, Exclusive: run.Exclusive})
+		} else if trigger == execution.TriggerManual {
 			ir, err = workflow.Compile(document, catalog)
 		} else {
 			ir, err = workflow.CompileAdmittedUnpinned(document, catalog)
