@@ -40,6 +40,10 @@ describe('the control a credential field is edited with (FEAT-wcr6en)', () => {
 		expect(fieldControl({ kind: 'string', secret: false, masked: true })).toBe('password');
 	});
 
+	it('masks a secret of several lines without giving up its line breaks', () => {
+		expect(fieldControl({ kind: 'multiline', secret: true, masked: true })).toBe('secret-textarea');
+	});
+
 	// HTTP Custom Auth's JSON is a secret, and a masked single line was the
 	// defect: the template could not be read while it was typed.
 	it('gives a secret JSON field an editor, not a masked line', () => {
@@ -47,10 +51,6 @@ describe('the control a credential field is edited with (FEAT-wcr6en)', () => {
 	});
 });
 
-describe('the choices of an options field', () => {
-	const sslMode = { options: [{ label: 'verify-full', value: 'verify-full' }, { label: 'disable', value: 'disable' }] };
-
-	it('offers the declared options for a value among them, or none', () => {
 describe('what a pasted key file fills in', () => {
 	const file = JSON.stringify({ type: 'service_account', private_key: 'x', client_email: 'sheets@example.iam.gserviceaccount.com' });
 
@@ -67,6 +67,10 @@ describe('what a pasted key file fills in', () => {
 	});
 });
 
+describe('the choices of an options field', () => {
+	const sslMode = { options: [{ label: 'verify-full', value: 'verify-full' }, { label: 'disable', value: 'disable' }] };
+
+	it('offers the declared options for a value among them, or none', () => {
 		expect(selectOptions(sslMode, 'disable').unlisted).toBeNull();
 		expect(selectOptions(sslMode, '').unlisted).toBeNull();
 	});
