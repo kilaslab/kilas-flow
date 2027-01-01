@@ -113,7 +113,7 @@ type executionWaitModel struct {
 	// The resumed segment offsets its sequences past them: without it a
 	// second suspension would re-record sequence 1 and collide.
 	RunCount  int       `gorm:"not null"`
-	ExpiresAt time.Time `gorm:"not null;index:idx_execution_waits_expiry"`
+	ExpiresAt time.Time `gorm:"not null"`
 	// No index tag: idx_execution_waits_open (000070) covers the sweeper and
 	// the execution index the resume lookups, and an index declared only in a
 	// tag would exist on a developer's machine and on nobody's server.
@@ -402,8 +402,7 @@ func (store *GORMExecutionStore) readWaitAhead(ctx context.Context, waitID uint)
 	default:
 		return
 	}
-	_ = readPages(store.db.WithContext(ctx).Model(&executionWaitModel{}).
-		Where("id = ? AND LENGTH(checkpoint) > ?", waitID, sqlitePage), "created_at")
+	_ = waitData.readPages(store.db.WithContext(ctx), []uint{waitID})
 }
 
 // keepDeliveries lengthens the delivery claims naming an execution to until,
