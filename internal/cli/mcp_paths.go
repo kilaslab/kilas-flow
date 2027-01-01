@@ -95,6 +95,7 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 	},
 	"credential create":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
 	"credential update":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
+	"datastore create":      {"columns": {mcpPathAtFile, "pass the columns inline as a JSON array"}},
 	"datastore export":      {"out": {mcpPathValue, "leave out out, or pass \"-\", and the CSV comes back in the result"}},
 	"datastore rows import": {"file": {mcpPathValue, "pass the rows inline as document"}},
 	"datastore rows insert": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},

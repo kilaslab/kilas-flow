@@ -170,6 +170,10 @@ func (server exampleServer) validateDocument(t *testing.T, document string) []st
 		problems = append(problems, fmt.Sprintf("%s at %s (node %q): %s", diagnostic.Severity, diagnostic.Field, diagnostic.NodeID, diagnostic.Reason))
 	}
 	for _, warning := range envelope.Data.Warnings {
+		if strings.HasPrefix(warning.Field, "/nodes/") && strings.Contains(warning.Field, "/credentials/") && strings.Contains(warning.Reason, "the credential <") {
+			// A skill names no credential of a server it doesn't know.
+			continue
+		}
 		problems = append(problems, fmt.Sprintf("warning at %s (node %q): %s", warning.Field, warning.NodeID, warning.Reason))
 	}
 

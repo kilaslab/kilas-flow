@@ -1004,7 +1004,8 @@ func TestALoanBecomesTheResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool.Account().Hold(30 * mb)
+	other := pool.Account()
+	other.Hold(30 * mb)
 	if kept := settle(40 * mb); kept != 40*mb || pool.Taken() != 70*mb {
 		t.Errorf("the result has %d MB of the loan, and %d MB are taken", kept/mb, pool.Taken()/mb)
 	}
@@ -1033,6 +1034,8 @@ func TestALoanBecomesTheResult(t *testing.T) {
 	if account.Data() != 0 || account.Large() {
 		t.Errorf("the run holds %d MB after its loans, and is large: %v", account.Data()/mb, account.Large())
 	}
+	other.Close()
+	pool.idle(t)
 }
 
 // What was measured with a script that reads its input: about 0.8 KB for each
