@@ -39,7 +39,7 @@ test('execute step', async ({ app, page, shop }) => {
 });
 
 test('input and output', async ({ app, page, shop }) => {
-	await page.setViewportSize({ width: 1140, height: 600 });
+	await page.setViewportSize({ width: 1200, height: 560 });
 	await ran(app, shop);
 	await tile(page, 'message').dblclick();
 	const view = page.getByTestId('node-view');

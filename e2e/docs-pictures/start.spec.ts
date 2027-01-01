@@ -107,6 +107,7 @@ test('run with a request', async ({ app, page }) => {
 	await shoot(page, 'sample-request', { of: dialog, pad: 0, marks: [dialog.locator('.cm-editor, textarea').first(), run] });
 	await run.click();
 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+	await page.setViewportSize({ width: 1200, height: 640 });
 	await tile(page, 'price').dblclick();
 	const view = page.getByTestId('node-view');
 	await expect(view).toBeVisible();
