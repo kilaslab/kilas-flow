@@ -8780,10 +8780,12 @@ var datastoreTableOperationsToN8N = map[string]string{
 // dataTableConditionOperations are the filter conditions both servers spell
 // the same way. The node's Column select offers the system columns id,
 // createdAt and updatedAt alongside the user columns, and the operator set
-// is n8n's own filter union — eq, neq, like, ilike, gt, gte, lt, lte.
+// is n8n's own filter union — eq, neq, like, ilike, gt, gte, lt, lte — with
+// isEmpty and isNotEmpty.
 var dataTableConditionOperations = map[string]bool{
 	"eq": true, "neq": true, "like": true, "ilike": true,
 	"gt": true, "gte": true, "lt": true, "lte": true,
+	"isEmpty": true, "isNotEmpty": true,
 }
 
 // dataTableToKilas maps n8n's Data Table node onto this server's datastore
@@ -8820,15 +8822,16 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		})
 	}
 	switch {
-	case operation == "":
+	case operation == "" && !tool:
+		// n8n's own defaults, which an export leaves out.
 		mapped = "insert"
-		if tool {
-			// A tool falls back to its own default, the read: a blocked tool
-			// that is activated anyway must not be the one that writes.
-			resource, mapped = "row", "get"
-		} else if resource == "table" {
-			mapped = "create"
+		if resource == "table" {
+			mapped = "list"
 		}
+	case operation == "":
+		// A tool falls back to its own default, the read: a blocked tool
+		// that is activated anyway must not be the one that writes.
+		resource, mapped = "row", "get"
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: fmt.Sprintf("this node named no operation. It was imported as %q: set the operation before activating.", mapped),
@@ -8883,14 +8886,15 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		parameters["dataTableId"] = property.WriteLocator(property.Locator{Mode: "list"})
 	}
 
-	if name := node.Parameters["name"]; name != nil && name != "" {
+	nameField, name := firstPresent(node.Parameters, "tableName", "newName", "name")
+	if name != nil && name != "" {
 		if tool {
 			// The name is what a table operation creates or renames to, and a
 			// tool performs none: it is hidden for row operations, so a
 			// diagnostic pointing at it would point at nothing the author
 			// can see, and carried it would change nothing the tool does.
 			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "name",
+				Severity: SeverityDropped, Field: nameField,
 				Reason: "this tool carried a table name, which only creating or renaming a table reads, and a data table tool does neither. " +
 					"It was dropped.",
 			})
@@ -8898,7 +8902,16 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			parameters["name"] = fromN8NValue(name)
 		}
 	}
-	if columns, present := node.Parameters["columns"]; present && columns != nil {
+	if columns, present := node.Parameters["columns"]; present && columns != nil && mapped == "create" {
+		wrapper, _ := columns.(map[string]any)
+		if rows, _ := wrapper["column"].([]any); len(rows) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "columns",
+				Reason: fmt.Sprintf("this node made its table with %d columns, and this server's node makes an empty one: "+
+					"make the table under Data tables instead, with its columns", len(rows)),
+			})
+		}
+	} else if present && columns != nil {
 		carried, columnIssues := dataTableColumnsToKilas(columns)
 		if carried != nil {
 			parameters["columns"] = carried
@@ -8914,32 +8927,42 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	}
 	// Must Match: Any Condition or All Conditions. Absent is n8n's own
 	// default, which is Any — the same default this server applies — so only
-	// a present and unrecognised value is worth a diagnostic.
-	switch match := stringParameter(node.Parameters, "match"); match {
-	case "", "any", "all":
-		if match != "" {
-			parameters["match"] = match
-		}
+	// a present and unrecognised value is worth a diagnostic. `match` with any
+	// and all is what this server's own exports used to write.
+	matchField, _ := firstPresent(node.Parameters, "matchType", "match")
+	writes := mapped == "update" || mapped == "upsert" || mapped == "delete"
+	switch match := stringParameter(node.Parameters, matchField); match {
+	case "":
+	case "anyCondition", "any":
+		parameters["match"] = "any"
+	case "allConditions", "all":
+		parameters["match"] = "all"
 	default:
-		if tool && (mapped == "update" || mapped == "upsert" || mapped == "delete") {
-			// A tool's write takes its structure literally, and typically this
-			// is the model's choice of any or all. Of the two, all touches the
-			// fewer rows, so a write whose match cannot be carried narrows to
-			// it rather than widening to any, and is blocking: which rows a
-			// write touches is for the author to confirm.
+		if writes {
+			// Of the two, all touches the fewer rows, so a write whose match
+			// cannot be carried narrows to it rather than widening to any, and
+			// is blocking: which rows a write touches is for the author to
+			// confirm. In a tool it is typically the model's choice.
 			parameters["match"] = "all"
 			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "match",
-				Reason: fmt.Sprintf("this tool writes, and it matched rows with %q, which this server's data table tool does not take on a write. "+
+				Severity: SeverityBlocking, Field: matchField,
+				Reason: fmt.Sprintf("this node writes, and it matched rows with %q, which this server does not take on a write. "+
 					"It was imported matching all conditions, the narrower of the two: set Must match before activating.", match),
 			})
 			break
 		}
 		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "match",
+			Severity: SeverityLossy, Field: matchField,
 			Reason: fmt.Sprintf("this node matched rows with %q, which this server does not implement. "+
 				"It was imported matching any condition instead.", match),
 		})
+	}
+	if mapped == "get" {
+		if order, issue := dataTableOrderToKilas(node.Parameters); order != nil {
+			parameters["orderBy"] = order
+		} else if issue != nil {
+			issues = append(issues, *issue)
+		}
 	}
 	if value, present := node.Parameters["returnAll"]; present {
 		if fixed, ok := value.(bool); ok {
@@ -8952,19 +8975,30 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if value, present := node.Parameters["limitPerInputRow"]; present && value != nil {
-		if limit, ok := numberParameter(node.Parameters, "limitPerInputRow"); ok {
+	if limitField, value := firstPresent(node.Parameters, "limit", "limitPerInputRow"); value != nil && mapped != "list" {
+		if limit, ok := numberOrExpression(value); ok {
 			parameters["limitPerInputRow"] = limit
 		} else {
 			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "limitPerInputRow",
+				Severity: SeverityLossy, Field: limitField,
 				Reason: "this node carried its per-row limit in a shape this server does not read. " +
 					"It was dropped and the default limit applies instead.",
 			})
 		}
 	}
 	if options, present := node.Parameters["options"]; present && options != nil {
-		if collection, ok := options.(map[string]any); !ok || len(collection) > 0 {
+		collection, ok := options.(map[string]any)
+		if dry := collection["dryRun"]; dry != nil && dry != false {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options.dryRun",
+				Reason: "this node only tried its change out (Dry Run), and this server's Data table node changes the rows: " +
+					"switch the node off, or set it to Get with the same conditions, before activating.",
+			})
+			if collection = maps.Clone(collection); collection != nil {
+				delete(collection, "dryRun")
+			}
+		}
+		if !ok || len(collection) > 0 && collection["dryRun"] == nil {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "options",
 				Reason: "this node carried an Options collection, which this server's datastore node does not implement. " +
@@ -8978,8 +9012,14 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	// behaves differently.
 	known := map[string]bool{
 		"resource": true, "operation": true, "dataTableId": true, "columns": true,
-		"filters": true, "match": true, "returnAll": true, "limitPerInputRow": true,
-		"name": true, "options": true,
+		"filters": true, "matchType": true, "match": true, "returnAll": true,
+		"name": true, "tableName": true, "newName": true, "options": true,
+	}
+	if mapped != "list" {
+		known["limit"], known["limitPerInputRow"] = true, true
+	}
+	if mapped == "get" {
+		known["orderBy"], known["orderByColumn"], known["orderByDirection"] = true, true, true
 	}
 	if tool {
 		known["toolDescription"] = true
@@ -8994,6 +9034,43 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// firstPresent is the first of the named parameters that is set, and its name:
+// the first name when none is.
+func firstPresent(parameters map[string]any, names ...string) (string, any) {
+	for _, name := range names {
+		if value := parameters[name]; value != nil {
+			return name, value
+		}
+	}
+	return names[0], nil
+}
+
+// dataTableOrderToKilas reads the order n8n's Get returns rows in: a switch, a
+// column and a direction. Once the switch is on the newest row comes first, and
+// an export leaves both of these defaults out.
+func dataTableOrderToKilas(source map[string]any) (map[string]any, *Unsupported) {
+	if order, native := source["orderBy"].(map[string]any); native {
+		// This server's own shape.
+		return order, nil
+	}
+	settings := map[string]any{"orderBy": false, "orderByColumn": "createdAt", "orderByDirection": "DESC"}
+	for _, field := range []string{"orderBy", "orderByColumn", "orderByDirection"} {
+		settings[field] = constantOrMarker(defaultValue(source[field], settings[field]))
+		if settings["orderBy"] == false {
+			return nil, nil
+		}
+		if expression.IsExpression(settings[field]) {
+			return nil, &Unsupported{
+				Severity: SeverityLossy, Field: field,
+				Reason: "this node chose the order of its rows with an expression, and the order here is a fixed choice: set Order by again",
+			}
+		}
+	}
+	return map[string]any{"values": []any{map[string]any{
+		"keyName": settings["orderByColumn"], "direction": strings.ToLower(textOf(settings["orderByDirection"])),
+	}}}, nil
 }
 
 // dataTableLocatorToKilas carries n8n's data-table resource locator across.
@@ -9220,15 +9297,19 @@ func dataTableFiltersToKilas(value any) (map[string]any, []Unsupported) {
 					"Resolve the column to a literal name and keep the expression in the value.", index),
 			})
 		} else {
-			carried["keyName"] = row["keyName"]
+			carried["keyName"] = defaultValue(row["keyName"], "id")
 		}
 		// An absent condition is n8n's own default, which is equality. Only
 		// a condition that is present and unrecognised is worth a
 		// diagnostic: reporting the default as lossy fills the list with
 		// rows where nothing was lost.
 		condition := stringParameter(row, "condition")
-		if condition == "" {
+		value := row["keyValue"]
+		switch condition {
+		case "":
 			condition = "eq"
+		case "isTrue", "isFalse":
+			condition, value = "eq", condition == "isTrue"
 		}
 		if !dataTableConditionOperations[condition] {
 			issues = append(issues, Unsupported{
@@ -9239,7 +9320,7 @@ func dataTableFiltersToKilas(value any) (map[string]any, []Unsupported) {
 			condition = "eq"
 		}
 		carried["condition"] = condition
-		carried["keyValue"] = fromN8NValue(row["keyValue"])
+		carried["keyValue"] = fromN8NValue(value)
 		rows = append(rows, carried)
 	}
 	return map[string]any{"conditions": rows}, issues
@@ -9390,7 +9471,11 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 		})
 	}
 	if name := node.Parameters["name"]; name != nil && name != "" {
-		parameters["name"] = toN8NValue(name)
+		field := "tableName"
+		if operation == "update" {
+			field = "newName"
+		}
+		parameters[field] = toN8NValue(name)
 	}
 	if mapping, ok := property.ReadMapping(node.Parameters["columns"]); ok {
 		values := make(map[string]any, len(mapping.Values))
@@ -9469,24 +9554,35 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 				"It was not exported; add the conditions again in n8n",
 		})
 	}
-	for _, key := range []string{"match", "returnAll", "limitPerInputRow"} {
-		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
-		}
+	if flatMatch == "" {
+		flatMatch = stringParameter(node.Parameters, "match")
 	}
-	if flatMatch != "" {
-		parameters["match"] = flatMatch
+	if named, known := map[string]string{"any": "anyCondition", "all": "allConditions"}[flatMatch]; known {
+		parameters["matchType"] = named
+	} else if flatMatch != "" {
+		parameters["matchType"] = flatMatch
 	}
-	// Order By has no counterpart this exporter writes, and a dropped sort
-	// changes which rows a limited read returns, so it is named rather than
-	// lost without a word.
+	if value, present := node.Parameters["returnAll"]; present {
+		parameters["returnAll"] = value
+	}
+	if value, present := node.Parameters["limitPerInputRow"]; present {
+		parameters["limit"] = toN8NValue(value)
+	}
+	// n8n orders by one column, so a second key is named: which rows a limited
+	// read returns depends on it.
 	if orderBy, ok := node.Parameters["orderBy"].(map[string]any); ok {
-		if keys, _ := orderBy["values"].([]any); len(keys) > 0 {
-			lossy = append(lossy, Lossy{
-				Severity: SeverityLossy, Field: "orderBy",
-				Reason: "this node ordered the rows it reads, which this exporter does not write to n8n's Data table node. " +
-					"The order was not exported; rows come back in n8n's default order",
-			})
+		keys, _ := orderBy["values"].([]any)
+		for index, entry := range keys {
+			key, _ := entry.(map[string]any)
+			if index > 0 {
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: "orderBy",
+					Reason: "this node orders its rows by more than one column and n8n's Data table node by one; only the first was exported",
+				})
+				break
+			}
+			parameters["orderBy"], parameters["orderByColumn"] = true, toN8NValue(key["keyName"])
+			parameters["orderByDirection"] = strings.ToUpper(defaultString(stringParameter(key, "direction"), "asc"))
 		}
 	}
 	if tool {
