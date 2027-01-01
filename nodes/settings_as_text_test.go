@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -112,6 +113,7 @@ func TestOnlyAStepWithATextInASettingKeepsItsOldResults(t *testing.T) {
 		parameters map[string]any
 		want       bool
 	}{
+		{"kilasflow.jsCode", nil, false},
 		{"kilasflow.set", map[string]any{"options": map[string]any{"dotNotation": false}, "duplicateItem": true}, false},
 		{"kilasflow.set", map[string]any{"options": map[string]any{"dotNotation": "false"}}, true},
 		{"kilasflow.set", map[string]any{"duplicateItem": "true"}, true},
@@ -128,6 +130,27 @@ func TestOnlyAStepWithATextInASettingKeepsItsOldResults(t *testing.T) {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: test.nodeType, TypeVersion: workflow.V(1), Parameters: test.parameters}}}
 		if workflow.KeepOldResults(&document); workflow.KeepsOldResults(document.Nodes[0].Settings) != test.want {
 			t.Errorf("%s with %v keeps its old results = %v, want %v", test.nodeType, test.parameters, !test.want, test.want)
+		}
+	}
+}
+
+// A step that can fail as a whole keeps its bare error item only where it has an error output.
+func TestAStepWithAnErrorOutputKeepsItsBareErrorItem(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	for _, nodeType := range []string{"kilasflow.jsCode", "kilasflow.executeCommand", "kilasflow.sendEvent", "kilasflow.airtable", "kilasflow.googleSheets"} {
+		definition, found := registry.Get(nodeType, workflow.V(1))
+		if !found || !slices.ContainsFunc(definition.SharedSettings, func(setting node.PropertyDefinition) bool { return setting.Key == workflow.OldResultsSetting }) {
+			t.Errorf("%s has no setting to switch its old results off", nodeType)
+		}
+		for onError, want := range map[string]bool{"continueErrorOutput": true, "continueRegularOutput": false} {
+			document := workflow.Document{Nodes: []workflow.Node{{Type: nodeType, TypeVersion: workflow.V(1), Settings: map[string]any{"onError": onError}}}}
+			if workflow.KeepOldResults(&document); workflow.KeepsOldResults(document.Nodes[0].Settings) != want {
+				t.Errorf("%s with %s keeps its old results = %v, want %v", nodeType, onError, !want, want)
+			}
 		}
 	}
 }

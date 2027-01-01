@@ -145,7 +145,7 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
 		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) && !holdsOneError(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -162,6 +162,22 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 		settings[OldResultsSetting] = value
 		document.Nodes[index].Settings = settings
 	}
+}
+
+// oneErrorForAll are the steps that answer a failure of their whole batch with one
+// item (engine.BatchFailure). On the error output it held the error alone, also where
+// the batch was one item.
+var oneErrorForAll = map[string]bool{
+	"kilasflow.jsCode": true, "kilasflow.executeCommand": true, "kilasflow.sendEvent": true,
+	"kilasflow.airtable": true, "kilasflow.googleSheets": true,
+}
+
+// GivesOneErrorForAll reports such a step.
+func GivesOneErrorForAll(nodeType string) bool { return oneErrorForAll[nodeType] }
+
+func holdsOneError(node Node) bool {
+	mode, _ := node.Settings["onError"].(string)
+	return GivesOneErrorForAll(node.Type) && mode == OnErrorContinueBranch
 }
 
 // textReaders are, by node type and version, what finds a text in an on/off or a

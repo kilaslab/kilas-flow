@@ -18,15 +18,20 @@ func OldResults(before string) PropertyDefinition {
 }
 
 // withOldResults gives every node with an on/off or a number setting the setting
-// that says how it reads a text in one. A note has no settings and never runs.
+// that says how it reads a text in one, and every node that can fail as a whole the
+// one that says what its error output holds. A note has no settings and never runs.
 func withOldResults(definition Definition) Definition {
-	if len(definition.SharedSettings) == 0 || !takesSwitchesOrNumbers(definition.Parameters) || slices.ContainsFunc(definition.SharedSettings, func(setting PropertyDefinition) bool {
+	wholly := workflow.GivesOneErrorForAll(definition.Type)
+	if len(definition.SharedSettings) == 0 || !takesSwitchesOrNumbers(definition.Parameters) && !wholly || slices.ContainsFunc(definition.SharedSettings, func(setting PropertyDefinition) bool {
 		return setting.Key == workflow.OldResultsSetting
 	}) {
 		return definition
 	}
-	definition.SharedSettings = append(slices.Clone(definition.SharedSettings),
-		OldResults("A switch or a number that was written as text is read as it was then."))
+	before := "A switch or a number that was written as text is read as it was then."
+	if wholly {
+		before += " When the whole step fails, the item on its error output holds the error alone."
+	}
+	definition.SharedSettings = append(slices.Clone(definition.SharedSettings), OldResults(before))
 	return definition
 }
 

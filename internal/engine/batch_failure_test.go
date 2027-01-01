@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -86,6 +88,54 @@ func TestABatchFailureIsToleratedWithOneErrorItem(t *testing.T) {
 		}
 		if run.ErrorCode != "node.failed" || !errors.Is(run.Error, failure.Err) {
 			t.Errorf("%s: row error %v (%s), want the batch's failure as node.failed", onError, run.Error, run.ErrorCode)
+		}
+	}
+}
+
+// The one item of a batch of one did fail, so a check after the error output finds its
+// fields, as n8n hands them on. A step saved before 0.2.0 keeps the error alone.
+func TestABatchOfOneKeepsItsFieldsOnTheErrorOutput(t *testing.T) {
+	definition := stepType("test.batch", "Batch")
+	definition.WholeBatch = true
+	catalog := testCatalog(t, startType("test.start", "Start"), definition)
+	for _, test := range []struct {
+		onError string
+		old     bool
+		want    map[string]any
+	}{
+		{"continueErrorOutput", false, map[string]any{"n": 7.0}},
+		{"continueErrorOutput", true, map[string]any{}},
+		{"continueRegularOutput", false, map[string]any{}},
+	} {
+		ir := compileDoc(t, catalog, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_batch_of_one", Name: "Batch of one",
+			Nodes: []workflow.Node{
+				{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+				{ID: "batch", Name: "Batch", Type: "test.batch", TypeVersion: workflow.V(1), Settings: map[string]any{"onError": test.onError, workflow.OldResultsSetting: test.old}},
+			},
+			Connections: []workflow.Connection{mainEdge("c1", "start", "main", "batch")}, Settings: map[string]any{},
+		})
+		executors := withExecutors(t, map[string]engine.ExecutorFunc{
+			"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+				return workflow.NodeOutput{{{JSON: map[string]any{"n": 7.0}}}}, nil
+			},
+			"test.batch": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+				return nil, &engine.BatchFailure{Err: errors.New("the batch broke")}
+			},
+		})
+		result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := 0
+		if test.onError == "continueErrorOutput" {
+			port = 1
+		}
+		item := maps.Clone(nodeRuns(result, "batch")[0].Output[port][0].JSON)
+		failed := item[engine.ErrorItemKey]
+		delete(item, engine.ErrorItemKey)
+		if failed == nil || !reflect.DeepEqual(item, test.want) {
+			t.Errorf("%s, saved before = %v: error %v beside %v, want %v", test.onError, test.old, failed, item, test.want)
 		}
 	}
 }

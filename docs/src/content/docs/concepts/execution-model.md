@@ -132,7 +132,8 @@ When a node continues, one failing item does not stop the others, and the run en
 message and the line.
 
 Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-workflow and Code
-in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
+in **Run Once for All Items** mode. There a failure is one for the whole call. On the **Error** output its item has
+the input's fields only if the input was a single item. A Code node in
 that mode is not tried again when its own code failed.
 
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
