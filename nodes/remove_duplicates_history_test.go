@@ -112,8 +112,8 @@ func TestRemoveDuplicatesKeepsOnlyHigherIncrementalValues(t *testing.T) {
 
 	ir := flowNode(t, nodes.RemoveDuplicatesNodeType, parameters)
 	_, err := flowExecutor(t, nodes.RemoveDuplicatesExecutorID).Execute(context.Background(), ir, dedupeItems(10.0, "ten"), dedupeRequest(store))
-	if err == nil || !strings.Contains(err.Error(), "item 1") || !strings.Contains(err.Error(), "not a number") {
-		t.Fatalf("Execute() error = %v, want item 1 named as not a number", err)
+	if err == nil || !strings.Contains(err.Error(), "item 2") || !strings.Contains(err.Error(), "not a number") {
+		t.Fatalf("Execute() error = %v, want the second item named as not a number", err)
 	}
 }
 

@@ -2855,12 +2855,19 @@ func nodeFailure(node workflow.IRNode, cause error) error {
 	return fmt.Errorf("execute node %q: %w", node.Name, cause)
 }
 
-// itemMessageOf is the message-alone text of a tolerated failure: what the
+// failedItemOutput is the node's FailedItemOutput as it is configured.
+func failedItemOutput(node workflow.IRNode) string {
+	if node.Definition.FailedItemOutputFor != nil {
+		return node.Definition.FailedItemOutputFor(node.Parameters)
+	}
+	return node.Definition.FailedItemOutput
+}
+
 // layRegularFailure lays an item the node failed on where continueRegularOutput
 // sends it. A node with a FailedItemOutput hands the item on as it came in, or
 // lets it go; every other node lays the error item on its first output.
 func layRegularFailure(node workflow.IRNode, assembled workflow.NodeOutput, item workflow.Item, failed workflow.Item) {
-	switch port := node.Definition.FailedItemOutput; port {
+	switch port := failedItemOutput(node); port {
 	case "":
 		if len(assembled) > 0 {
 			assembled[0] = append(assembled[0], failed)
@@ -2879,6 +2886,7 @@ func layRegularFailure(node workflow.IRNode, assembled workflow.NodeOutput, item
 	}
 }
 
+// itemMessageOf is the message-alone text of a tolerated failure: what the
 // error says its item carries, or else its text without the node's name the
 // run's error starts with.
 func itemMessageOf(node workflow.IRNode, cause error) string {
@@ -2906,9 +2914,9 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 			items = append(items, errorItem(node, item, cause, withInput))
 		}
 	}
-	if mode == errorRegular && node.Definition.FailedItemOutput != "" && len(items) > 0 {
-		for index, item := range input[mainPortName] {
-			layRegularFailure(node, output, item, items[index])
+	if port := failedItemOutput(node); mode == errorRegular && port != "" && (len(items) > 0 || port == workflow.FailedItemDropped) {
+		for index := range items {
+			layRegularFailure(node, output, input[mainPortName][index], items[index])
 		}
 		return output
 	}

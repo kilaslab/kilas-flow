@@ -96,6 +96,8 @@ func switchNode() node.Definition {
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
 		PortsFor:       switchPorts,
+		// An item whose rules could not be checked has matched none of them.
+		FailedItemOutputFor: switchFailedItemOutput,
 	}
 }
 
@@ -246,6 +248,19 @@ func switchFallback(parameters map[string]any, rules int) (int, error) {
 		return int(number) - 1, nil
 	}
 	return -1, nil
+}
+
+// switchFailedItemOutput is the output for an item that the rules could not be
+// checked for: where one goes that matches none.
+func switchFailedItemOutput(parameters map[string]any) string {
+	rules, err := switchRules(parameters, workflow.Item{})
+	if err != nil {
+		return workflow.FailedItemDropped
+	}
+	if fallback, err := switchFallback(parameters, len(rules)); err == nil && fallback >= 0 {
+		return fmt.Sprintf("%d", fallback)
+	}
+	return workflow.FailedItemDropped
 }
 
 // executeSwitch routes each item to the branches its rules choose.
@@ -434,13 +449,14 @@ func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{items}, nil
 	}
 	authored := ir.Parameters
+	// A failure is one for the batch: one for each item would hand on as many as came.
 	ir, err := batchParameters(ir, input, request, limitNode, "maxItems", "keep")
 	if err != nil {
-		return nil, err
+		return nil, &engine.BatchFailure{Err: err}
 	}
 	maximum, err := countParameter(authored, ir.Parameters, "maxItems", "Max items", 0, 1)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, &engine.BatchFailure{Err: fmt.Errorf("node %q: %w", ir.Name, err)}
 	}
 	if len(items) > maximum {
 		if textOf(ir.Parameters["keep"]) == "lastItems" {

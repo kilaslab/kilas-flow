@@ -128,6 +128,10 @@ node's `settings`:
 | **Continue (regular output)** (`continueRegularOutput`) | A failed item leaves by the usual output with only an `error` field. |
 | **Continue (using error output)** (`continueErrorOutput`) | A failed item leaves by an extra **Error** output (port `error`), with its own fields and `error`. The others go on as usual. |
 
+With **Continue (regular output)**, an item that a step could not check is no match: an IF sends
+it to `false` and a Switch to its fallback, if it has one. Filter and Remove Duplicates leave it
+out, and a Compare Datasets that failed puts out nothing.
+
 When a node continues, one failing item does not stop the others, and the run ends as
 `succeeded`. `error` has a `message` and the `node`. For a Code node it is text with the
 message and the line.

@@ -956,6 +956,9 @@ func removeDuplicatesNode() node.Definition {
 		ExecutorID:     RemoveDuplicatesExecutorID,
 		Validate:       validateRemoveDuplicatesConfiguration,
 		ValidateNew:    validateRemoveDuplicatesNames,
+		// An item that could not be checked is not a new one. The history does
+		// not have it, so a later run checks it again.
+		FailedItemOutput: workflow.FailedItemDropped,
 		// A duplicate is an item compared with the others in its batch: one
 		// item at a time, nothing is ever a duplicate.
 		WholeBatch: true,

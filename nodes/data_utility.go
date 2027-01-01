@@ -333,6 +333,8 @@ func compareDatasetsNode() node.Definition {
 		ExecutorID:     CompareDatasetsExecutorID,
 		Validate:       validateCompareDatasetsConfiguration,
 		ValidateNew:    validateCompareDatasetsNames,
+		// What could not be compared is not in A only.
+		FailedItemOutput: workflow.FailedItemDropped,
 		// Each side is compared with the whole of the other: handed one item
 		// at a time, nothing would ever have a partner.
 		WholeBatch: true,

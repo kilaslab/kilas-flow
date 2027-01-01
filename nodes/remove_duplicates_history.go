@@ -106,12 +106,36 @@ func dedupeTarget(ir workflow.IRNode, request engine.Request) (engine.DedupeStor
 func dedupeItemValue(ir workflow.IRNode, key string, item workflow.Item, input workflow.NodeInput, request engine.Request, index int) (any, error) {
 	value, err := resolveDedupeParameter(ir.Parameters[key], expressionContext(item, input, request, index))
 	if err != nil {
-		return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
+		return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index+1, err)
 	}
 	if value == nil || value == "" {
-		return nil, fmt.Errorf("item %d has no value to dedupe on", request.ItemOffset+index)
+		return nil, fmt.Errorf("item %d has no value to dedupe on", request.ItemOffset+index+1)
 	}
 	return value, nil
+}
+
+// dedupeItemValues is the value of every item, as read makes it. One that has none
+// fails the step. Where the step continues on failure it fails alone: failures has its
+// error, and the others are compared without it.
+func dedupeItemValues[T any](ctx context.Context, ir workflow.IRNode, key string, input workflow.NodeInput, request engine.Request, read func(any) (T, error)) (values []T, failures []error, err error) {
+	items := input["main"]
+	values, failures = make([]T, len(items)), make([]error, len(items))
+	for index, item := range items {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		value, err := dedupeItemValue(ir, key, item, input, request, index)
+		if err == nil {
+			if values[index], err = read(value); err != nil {
+				err = fmt.Errorf("item %d: %w", request.ItemOffset+index+1, err)
+			}
+		}
+		if err != nil && !request.TolerateItemFailures {
+			return nil, nil, err
+		}
+		failures[index] = err
+	}
+	return values, failures, nil
 }
 
 // resolveDedupeParameter resolves one authored parameter, whose plain string
@@ -144,17 +168,31 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}}, nil
 	}
-	var kept []workflow.Item
+	// Which of the items are new, and why one could not be checked.
+	var isNew []bool
+	var failures []error
 	switch textOf(ir.Parameters["logic"]) {
 	case dedupeLogicIncremental:
-		kept, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "incremental", "incrementalDedupeValue", parseDedupeNumber)
+		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "incremental", "incrementalDedupeValue", parseDedupeNumber)
 	case dedupeLogicDate:
-		kept, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "date", "dateDedupeValue", parseDedupeDate)
+		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "date", "dateDedupeValue", parseDedupeDate)
 	default:
-		kept, err = dedupeNewKeys(ctx, ir, input, request, store, tenant, workflowID, scope)
+		isNew, failures, err = dedupeNewKeys(ctx, ir, input, request, store, tenant, workflowID, scope)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	kept, outcomes, failed := []workflow.Item{}, make(engine.ItemOutcomes, len(items)), false
+	for index, item := range items {
+		if failures[index] != nil {
+			outcomes[index].Err, failed = fmt.Errorf("node %q: %w", ir.Name, failures[index]), true
+		} else if isNew[index] {
+			kept = append(kept, passItem(item))
+			outcomes[index].Items = kept[len(kept)-1:]
+		}
+	}
+	if failed {
+		return nil, outcomes
 	}
 	return workflow.NodeOutput{kept}, nil
 }
@@ -187,48 +225,34 @@ func dedupeHistorySize(ir workflow.IRNode, input workflow.NodeInput, request eng
 	return int(size), nil
 }
 
-// dedupeNewKeys keeps the items whose value no earlier run let through, and
-// the first of several items in this input that share a value.
-func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope string) ([]workflow.Item, error) {
+// dedupeNewKeys reports the items whose value no earlier run let through, and of
+// several in this input that share a value the first.
+func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope string) (isNew []bool, failures []error, err error) {
 	historySize, err := dedupeHistorySize(ir, input, request)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	items := input["main"]
-	itemDigests := make([]string, len(items))
-	distinct := make([]string, 0, len(items))
+	digests, failures, err := dedupeItemValues(ctx, ir, "dedupeValue", input, request, func(value any) (string, error) { return dedupeDigest(value), nil })
+	if err != nil {
+		return nil, nil, err
+	}
+	distinct := make([]string, 0, len(digests))
 	first := map[string]int{}
-	for index, item := range items {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		value, err := dedupeItemValue(ir, "dedupeValue", item, input, request, index)
-		if err != nil {
-			return nil, err
-		}
-		digest := dedupeDigest(value)
-		itemDigests[index] = digest
-		if _, seen := first[digest]; !seen {
+	for index, digest := range digests {
+		if _, seen := first[digest]; !seen && failures[index] == nil {
 			first[digest] = index
 			distinct = append(distinct, digest)
 		}
 	}
 	claimed, err := store.ClaimDedupeKeys(ctx, tenant, workflowID, scope, distinct, historySize)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	isNew := make(map[string]bool, len(distinct))
+	isNew = make([]bool, len(digests))
 	for position, digest := range distinct {
-		isNew[digest] = claimed[position]
+		isNew[first[digest]] = claimed[position]
 	}
-	kept := []workflow.Item{}
-	for index, item := range items {
-		digest := itemDigests[index]
-		if isNew[digest] && first[digest] == index {
-			kept = append(kept, passItem(item))
-		}
-	}
-	return kept, nil
+	return isNew, failures, nil
 }
 
 // dedupeMark is a value a mark orders: a number or an instant.
@@ -273,57 +297,50 @@ func parseDedupeDate(value any) (dedupeMark, error) {
 	return dedupeMark{instant: instant, isTime: true}, nil
 }
 
-// dedupeAboveMark keeps the items whose value is above the highest one an
+// dedupeAboveMark reports the items whose value is above the highest one an
 // earlier run let through, then raises the mark to the highest value seen.
 // The mark moves only from the value this run read: when another run moved
 // it first, the items are judged again against the new mark.
-func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope, kind, key string, parse func(any) (dedupeMark, error)) ([]workflow.Item, error) {
-	items := input["main"]
-	values := make([]dedupeMark, len(items))
-	for index, item := range items {
-		raw, err := dedupeItemValue(ir, key, item, input, request, index)
-		if err != nil {
-			return nil, err
-		}
-		if values[index], err = parse(raw); err != nil {
-			return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
-		}
+func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope, kind, key string, parse func(any) (dedupeMark, error)) (isNew []bool, failures []error, err error) {
+	values, failures, err := dedupeItemValues(ctx, ir, key, input, request, parse)
+	if err != nil {
+		return nil, nil, err
 	}
 	for attempt := 0; attempt < dedupeMarkAttempts; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		stored, had, err := store.LoadDedupeMark(ctx, tenant, workflowID, scope, kind)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var mark dedupeMark
 		if had {
 			if mark, err = parse(stored); err != nil {
-				return nil, fmt.Errorf("the stored %s mark %q does not read back: clear the deduplication history", kind, stored)
+				return nil, nil, fmt.Errorf("the stored %s mark %q does not read back: clear the deduplication history", kind, stored)
 			}
 		}
-		kept := []workflow.Item{}
+		isNew = make([]bool, len(values))
 		highest, raised := mark, false
-		for index, item := range items {
-			if had && !values[index].after(mark) {
+		for index, value := range values {
+			if failures[index] != nil || had && !value.after(mark) {
 				continue
 			}
-			kept = append(kept, passItem(item))
-			if !raised || values[index].after(highest) {
-				highest, raised = values[index], true
+			isNew[index] = true
+			if !raised || value.after(highest) {
+				highest, raised = value, true
 			}
 		}
 		if !raised {
-			return kept, nil
+			return isNew, failures, nil
 		}
 		swapped, err := store.SwapDedupeMark(ctx, tenant, workflowID, scope, kind, stored, had, highest.String())
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if swapped {
-			return kept, nil
+			return isNew, failures, nil
 		}
 	}
-	return nil, fmt.Errorf("the %s mark kept moving under other runs of this workflow; try again", kind)
+	return nil, nil, fmt.Errorf("the %s mark kept moving under other runs of this workflow; try again", kind)
 }

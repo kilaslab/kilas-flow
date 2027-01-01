@@ -156,6 +156,8 @@ type NodeDefinition struct {
 	// FailedItemOutput says where continueRegularOutput sends an item the node
 	// failed on; see node.Definition.
 	FailedItemOutput string
+	// FailedItemOutputFor is FailedItemOutput by the node's parameters.
+	FailedItemOutputFor func(parameters map[string]any) string
 	// AttachmentRoot marks a trigger whose only inputs take attachments: an
 	// MCP Server Trigger takes tools and is still where its runs start. The
 	// root rule below reads "no inputs" as "a trigger", which such a node
