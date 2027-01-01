@@ -310,6 +310,8 @@
 	"server_cycle": "The steps go round in a circle that never ends. Close a loop on Loop Over Items, pass it through a Wait, or leave it through a branch",
 	"server_duplicate_connection": "Two steps are connected twice in the same way",
 	"server_one_chat_trigger": "A workflow can have only one When chat message received node",
+	"server_schedule_rule": "Add a schedule: without one it never starts",
+	"server_set_field_name": "A field to set has no name: name it, or remove its row",
 	"server_tool_name": "The tool name can use small letters, numbers and underscores, starts with a letter and has at most 64 characters, such as check_order_status",
 	"server_tool_description": "Write a description that says when to use this tool: the agent decides from it",
 	"server_tool_input_name": "Input {index} needs a name of letters, numbers and underscores that does not start with a number, at most 64 characters",

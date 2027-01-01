@@ -132,6 +132,8 @@
 	"properties_operator_length_smaller_or_equal": "panjangnya lebih kecil atau sama dengan",
 	"properties_operator_like": "cocok pola (SQL LIKE)",
 	"properties_operator_ilike": "cocok pola, huruf besar/kecil diabaikan (SQL ILIKE)",
+	"properties_condition_blank": "Belum ada yang dibandingkan. Isi dulu, misalnya dengan {example}.",
+	"properties_about_more": "Selengkapnya",
 	"properties_add_condition": "Tambah kondisi",
 	"properties_unknown_field_type": "Editor ini tidak mengenal tipe field “{kind}”. Nilainya ditampilkan sebagai JSON dan tidak dapat diubah di sini.",
 	"properties_add_group": "Tambah {group}",

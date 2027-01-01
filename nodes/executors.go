@@ -1003,7 +1003,7 @@ func validateSetConfiguration(node workflow.Node) error {
 	}
 	for _, row := range rows {
 		if strings.TrimSpace(row.Name) == "" {
-			return fmt.Errorf("assignment keys must not be empty")
+			return fmt.Errorf("a field to set has no name: name it, or remove its row")
 		}
 		if row.Type != "" && !property.KnownAssignmentType(row.Type) {
 			return fmt.Errorf("assignment %q declares type %q, which is not one of %v",

@@ -59,6 +59,10 @@ const (
 // identity on the last segment. The generic `chatModel` stays beside them: its
 // address is a parameter, which is what an OpenAI-compatible endpoint nobody
 // has a node type for — a local Ollama, a gateway, a proxy — needs.
+// connectNoticeKey is the notice of a part, a model or an embeddings node, that
+// says which slot it belongs in. The editor shows it until the part is in one.
+const connectNoticeKey = "connectNotice"
+
 const (
 	ChatModelNodeType           = "kilasflow.chatModel"
 	OpenAIChatModelNodeType     = "kilasflow.lmChatOpenAi"
@@ -255,7 +259,7 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		Outputs: []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
+				Key: connectNoticeKey, Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},
@@ -619,11 +623,14 @@ func agentNode() node.Definition {
 			},
 			{
 				Key: "systemMessage", Label: "System message", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The message sent to the agent before the conversation starts. Supports expressions.",
 			},
 			{
 				Key: "systemPrompt", Label: "System prompt (legacy)", Kind: node.PropertyString,
 				Description: "Kept for graphs saved before the system message existed. It is used only when no system message is set.",
+				// Shown only where a graph has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "systemPrompt", Operator: property.OperatorExists}}},
 			},
 			{Key: "maxIterations", Label: "Maximum tool iterations", Kind: node.PropertyNumber, Default: 10},
 			needsFallbackProperty(),

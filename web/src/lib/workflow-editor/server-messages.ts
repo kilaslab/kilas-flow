@@ -30,6 +30,8 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	['workflow graph must not contain duplicate connections', () => m.server_duplicate_connection()],
 	['a workflow may contain only one When chat message received node', () => m.server_one_chat_trigger()],
 	['the tool name must be small letters, numbers and underscores, starting with a letter, at most 64, such as check_order_status', () => m.server_tool_name()],
+	['a schedule needs at least one trigger rule', () => m.server_schedule_rule()],
+	['a field to set has no name: name it, or remove its row', () => m.server_set_field_name()],
 	['a tool needs a description that says when to use it: the agent decides from it', () => m.server_tool_description()],
 	['input {n} needs a name of letters, numbers and underscores, not starting with a number, at most 64', (index) => m.server_tool_input_name({ index })],
 	['the input {q} is listed twice', (name) => m.server_tool_input_twice({ name })],

@@ -80,7 +80,7 @@ func rerankerCohereNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "reranker", Kind: workflow.ConnectionReranker}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to a vector store", Kind: node.PropertyNotice,
+				Key: connectNoticeKey, Label: "Connect this to a vector store", Kind: node.PropertyNotice,
 				Description: "A reranker is configuration for a vector store rather than a step of its own. " +
 					"Turn on Rerank results on the store and wire this node's Reranker output into the store's Reranker input.",
 			},

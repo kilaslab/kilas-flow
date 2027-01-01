@@ -175,10 +175,6 @@ func webhookTrigger() node.Definition {
 				Description: "A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label.",
 			},
 			{
-				Key: "deliveryIdHeader", Label: "Delivery ID header", Kind: node.PropertyString,
-				Description: "Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request.",
-			},
-			{
 				// GET is n8n's own default, which is why an n8n export of a GET
 				// webhook carries no method at all — and why every such import
 				// used to bind POST and answer 404 to its own callers.
@@ -236,6 +232,10 @@ func webhookTrigger() node.Definition {
 				},
 				Description: "What the last node's items become in the response body.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeLastNode}},
+			},
+			{
+				Key: "deliveryIdHeader", Label: "Delivery ID header", Kind: node.PropertyString,
+				Description: "Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request.",
 			},
 			{
 				// n8n's own options collection, key for key, so an imported node's
@@ -605,6 +605,11 @@ func scheduleTrigger() node.Definition {
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
 					"Times are read in the workflow's timezone, or the server's default when it has none.",
+				// A schedule with no rule cannot run, so a new one starts with the
+				// rule most are made for: every morning.
+				Initial: map[string]any{"interval": []any{map[string]any{
+					"field": scheduler.FieldDays, "daysInterval": 1, "triggerAtHour": 9, "triggerAtMinute": 0,
+				}}},
 				Groups: []node.PropertyGroup{{
 					Key: "interval", Label: "Trigger interval",
 					Fields: scheduleIntervalFields(),

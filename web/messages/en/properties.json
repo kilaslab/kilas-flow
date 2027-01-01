@@ -132,6 +132,8 @@
 	"properties_operator_length_smaller_or_equal": "length smaller or equal",
 	"properties_operator_like": "is like (SQL LIKE)",
 	"properties_operator_ilike": "is like, any case (SQL ILIKE)",
+	"properties_condition_blank": "Nothing to compare yet. Fill this in, for example with {example}.",
+	"properties_about_more": "More",
 	"properties_add_condition": "Add condition",
 	"properties_unknown_field_type": "This editor does not know the field type “{kind}”. Its value is shown as JSON and cannot be edited here.",
 	"properties_add_group": "Add {group}",
