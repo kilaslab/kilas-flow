@@ -12,19 +12,19 @@ import (
 func TestWhenSmallRunsGoFirst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		service := &Service{}
-		if of := service.sooner(repository.ClaimOf{}); of.Sooner != nil {
+		if of, _ := service.sooner(repository.ClaimOf{}); of.Sooner != nil {
 			t.Error("a process without places asks for small runs")
 		}
 		service.places = newFastSlots(1)
 		service.places.ran["small"] = time.Time{}
-		if of := service.sooner(repository.ClaimOf{}); !of.Any() {
+		if of, _ := service.sooner(repository.ClaimOf{}); !of.Any() {
 			t.Error("small runs are asked for while no workflow has large ones")
 		}
 		service.places.ran["large"] = time.Now().Add(largeFor)
-		if of := service.sooner(repository.ClaimOf{Only: "run"}); of.Sooner != nil {
+		if of, _ := service.sooner(repository.ClaimOf{Only: "run"}); of.Sooner != nil {
 			t.Error("a claim of one run asks for others")
 		}
-		of := service.sooner(repository.ClaimOf{Except: []string{"run"}})
+		of, _ := service.sooner(repository.ClaimOf{Except: []string{"run"}})
 		if !slices.Equal(of.Except, []string{"run"}) {
 			t.Errorf("the claim leaves out %q", of.Except)
 		}

@@ -23,20 +23,22 @@ const (
 //
 // A run counts as large when its workflow had a large one in this process lately, so the
 // first runs of a new one go with the small ones. A process without places
-// knows none, and claims in the order in which runs came.
-func (service *Service) sooner(of repository.ClaimOf) repository.ClaimOf {
+// knows none, and claims in the order in which runs came. over is to be called after the
+// claim, with the run that it took, if it did.
+func (service *Service) sooner(of repository.ClaimOf) (_ repository.ClaimOf, over func(tenant, executionID string)) {
+	turns := &awaitedTurns{awaited: &service.awaited}
 	if of.Only != "" {
-		return of
+		return of, turns.over
 	}
 	var large []string
 	if service.places != nil {
 		large = service.places.large()
 	}
 	if len(large) == 0 && !service.awaited.any() {
-		return of
+		return of, turns.over
 	}
 	of.Sooner = func(oldest repository.QueuedRun) (repository.ClaimOf, bool) {
-		if runs := service.awaited.before(oldest.TenantID, oldest.ID); len(runs) > 0 {
+		if runs := turns.before(oldest.TenantID, oldest.ID); len(runs) > 0 {
 			return repository.ClaimOf{OneOf: runs}, true
 		}
 		now := time.Now()
@@ -45,5 +47,5 @@ func (service *Service) sooner(of repository.ClaimOf) repository.ClaimOf {
 		}
 		return repository.ClaimOf{NotOf: large, QueuedBy: now.Add(-smallWaits)}, true
 	}
-	return of
+	return of, turns.over
 }

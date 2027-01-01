@@ -15,7 +15,7 @@ A webhook that answers from its run has the run queued where no place comes free
 
 # Acceptance Criteria
 - [x] A run that somebody waits for goes before older ones of its tenant every other time: `TestRunsThatSomebodyWaitsForGoFirst`, `TestWhichRunsGoBeforeTheOldest`
-- [x] The older ones keep at least half of the claims, and the tenants their turns: `TestAwaitedRunsLeaveOtherTenantsTheirTurns`
+- [x] The older ones keep at least half of the claims, and the tenants their turns: `TestAwaitedRunsLeaveOtherTenantsTheirTurns`, `TestCallersOneByOneLeaveTheOlderRunsTheirTurn`
 - [x] Held webhooks, chats, streams, MCP calls, tools and whoever follows a run: `TestACallerDoesNotWaitForRunsThatNobodyWaitsFor`
 - [x] Ordinary load is as fast as before
 

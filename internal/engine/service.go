@@ -570,12 +570,14 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if of := service.sooner(of); !of.Any() {
+	of, over := service.sooner(of)
+	if !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}
 	}
 	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
+	over(record.TenantID, record.ID)
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -583,7 +585,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input)+int(record.InputLeftOut), &document
 		place.standIn = service.standIn
 	}
-	service.awaited.over(record.TenantID, record.ID)
 	defer func() {
 		if value := recover(); value != nil {
 			// Outside the graph, which guarded covers. Left running, the
