@@ -17,12 +17,13 @@ ARG KILASFLOW_IMAGE=kilasflow:local
 FROM ${KILASFLOW_IMAGE} AS kilasflow
 
 
-FROM node:24.16-bookworm-slim
+FROM node:24.24.0-trixie-slim
 
 # What a coding agent needs from a machine. Add your project's toolchain in an
 # image of your own, FROM this one: an agent may read and run what is under /usr
 # and nothing it finds is writable to it.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates git python3 ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
