@@ -3563,6 +3563,8 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// continued on failure returned to n8n as one that fails the whole run
 		// on the first error.
 		applyErrorHandling(&exported, node.Settings)
+		// The setting nearest to a step from before 0.2.0 that goes on with nothing.
+		exported.AlwaysOutputData = exported.AlwaysOutputData || workflow.GoesOnWithNothing(node)
 		applyNotes(&exported, node.Settings)
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
@@ -4340,8 +4342,7 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 			exported.OnError = "continueRegularOutput"
 		}
 	}
-	// The setting nearest to a step from before 0.2.0 that goes on with nothing.
-	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.KeepsOldResults(settings) {
+	if flag, _ := settings["alwaysOutputData"].(bool); flag {
 		exported.AlwaysOutputData = true
 	}
 	if flag, _ := settings["executeOnce"].(bool); flag {

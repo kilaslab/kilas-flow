@@ -17,6 +17,28 @@ var changedNodes = map[string]bool{
 	"kilasflow.googleDrive": true,
 	"kilasflow.postgres":    true,
 	"kilasflow.mysql":       true,
+
+	"kilasflow.redis":              true,
+	"kilasflow.readWriteFile":      true,
+	"kilasflow.memoryBuffer":       true,
+	"kilasflow.memoryPostgresChat": true,
+	"kilasflow.memoryRedisChat":    true,
+}
+
+// foundNothing are those of them that went on with an empty item when a search
+// found nothing.
+var foundNothing = map[string]bool{
+	"kilasflow.httpRequest": true,
+	"kilasflow.gmail":       true,
+	"kilasflow.googleDrive": true,
+	"kilasflow.postgres":    true,
+	"kilasflow.mysql":       true,
+}
+
+// GoesOnWithNothing reports a node whose branch goes on after a search without
+// a result, as it did before 0.2.0.
+func GoesOnWithNothing(node Node) bool {
+	return foundNothing[node.Type] && KeepsOldResults(node.Settings)
 }
 
 // KeepOldResults marks the nodes of a document from before their results

@@ -398,7 +398,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
 - [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
-  shares one conversation there. `{{ $json.phone && 'wa-' + $json.phone }}` fails instead.
+  shares one conversation there. New memory steps fail instead, and so do steps saved before once you
+  switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
+  such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
+  Read/Write Files from Disk.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,

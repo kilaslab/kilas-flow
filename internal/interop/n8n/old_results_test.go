@@ -27,3 +27,19 @@ func TestAStepThatKeepsItsOldResultsExportsAsAlwaysOutputData(t *testing.T) {
 		}
 	}
 }
+
+// The setting stands for other results as well, which have nothing to do with that.
+func TestAKeptResultOfAnotherKindExportsAsItIs(t *testing.T) {
+	document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf", Name: "Key",
+		Nodes: []workflow.Node{{ID: "key", Name: "Key", Type: "kilasflow.redis", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"operation": "get", "key": "a"}}},
+		Connections: []workflow.Connection{}, Settings: map[string]any{}}
+	workflow.KeepOldResults(&document)
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported.Document.Nodes[0].AlwaysOutputData {
+		t.Error("alwaysOutputData = true, want it left out")
+	}
+}
