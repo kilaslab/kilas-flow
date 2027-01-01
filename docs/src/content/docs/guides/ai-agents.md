@@ -20,7 +20,7 @@ has an answer.
    reads a tool's description to decide when to use it.
 5. Connect **Simple Memory** to **Memory**, so the agent remembers the conversation.
    Postgres and Redis memories keep it in a database of yours.
-6. Open the test chat under the canvas and talk to it. The logs beside it show every
+6. Press **Open chat** under the canvas and talk to it. The logs beside it show every
    model call and tool call.
 
 Only the model is required. An **Output Parser** makes the answer an object with the

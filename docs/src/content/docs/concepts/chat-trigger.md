@@ -9,7 +9,7 @@ sidebar:
 somebody writes in a chat. To try one:
 
 1. Connect the trigger to an **AI Agent** with a chat model.
-2. Open **Chat** below the canvas and send a message.
+2. Press **Open chat** below the canvas and send a message.
 3. To let other people in, turn on **Make chat public**, save and activate the
    workflow. The address appears at the top of the trigger's properties.
 
