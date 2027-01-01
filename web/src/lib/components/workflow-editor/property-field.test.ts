@@ -1103,3 +1103,13 @@ describe('an expression that was saved as plain text', () => {
 		expect(notices(field('string', {}, 'toolDescription'), meant)).toBe(0);
 	});
 });
+
+describe('a switch that holds a text, as an agent may write one', () => {
+	const shown = (value: unknown) => /data-state="(\w+)"|aria-checked="(\w+)"/.exec(html({ key: 'sendBody', label: 'Send body', kind: 'boolean', required: false }, value))?.slice(1).find(Boolean);
+
+	it('shows what the text says', () => {
+		expect(shown('false')).toBe(shown(false));
+		expect(shown('true')).toBe(shown(true));
+		expect(shown(true)).not.toBe(shown(false));
+	});
+});

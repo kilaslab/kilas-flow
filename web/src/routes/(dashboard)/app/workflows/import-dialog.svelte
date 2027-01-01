@@ -12,6 +12,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { fetchImportText, ImportUrlError, parseImportUrl } from '#lib/dashboard/import-url.js';
 	import { unwrapTemplate } from '#lib/dashboard/template-envelope.js';
+	import { withoutLargePins } from '#lib/workflow-editor/large-pins.js';
 	import {
 		atMappingCap,
 		blockedReferences,
@@ -138,7 +139,7 @@
 		}
 		if (!raw.trim()) return null;
 		try {
-			return unwrapTemplate(JSON.parse(raw)).workflow;
+			return withoutLargePins(unwrapTemplate(JSON.parse(raw)).workflow);
 		} catch {
 			return null;
 		}
@@ -281,7 +282,7 @@
 			const template = unwrapTemplate(document);
 			const chosenName = name.trim() || template.name;
 			const response = await importWorkflow(
-				importRequest(template.workflow, chosenName || undefined, choices, references ?? [])
+				importRequest(withoutLargePins(template.workflow), chosenName || undefined, choices, references ?? [])
 			);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;

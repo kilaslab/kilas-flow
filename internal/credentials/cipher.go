@@ -45,7 +45,11 @@ const (
 // payload, a wrong key and a payload moved from another row are not told
 // apart: the difference would only help someone probing the store.
 var errUndecryptable = errors.New("the stored credential could not be decrypted: the server may run with another encryption key than the one it was saved with. " +
-	"Start it with that key again, or delete the credential and make it again")
+	"Start it with that key again, or edit the credential and enter every secret of it again")
+
+// Undecryptable reports that a stored payload did not open under any key this
+// server has.
+func Undecryptable(err error) bool { return errors.Is(err, errUndecryptable) }
 
 // AAD names what a sealed payload belongs to. A v1 payload opens only under
 // the AAD it was sealed with, so a payload copied into another row — another

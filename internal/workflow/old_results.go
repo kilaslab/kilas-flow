@@ -119,7 +119,7 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
 		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || about == nil || !about(node.Parameters) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSwitch(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -136,6 +136,27 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 		settings[OldResultsSetting] = value
 		document.Nodes[index].Settings = settings
 	}
+}
+
+// switches are the on/off parameters of the node types that took a text in one for
+// nothing set, and read "true" and "false" as what they say now.
+var switches = map[string][]string{
+	"kilasflow.set":      {"duplicateItem", "dotNotation", "ignoreConversionErrors", "includeBinary", "stripBinary"},
+	"kilasflow.httpTool": {"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"},
+}
+
+// holdsTextSwitch reports a node with something else than true or false in one of its
+// switches. Every other node of its type gives what it gave, and needs no setting.
+func holdsTextSwitch(node Node) bool {
+	options, _ := node.Parameters["options"].(map[string]any)
+	for _, key := range switches[node.Type] {
+		for _, value := range []any{node.Parameters[key], options[key]} {
+			if _, isSwitch := value.(bool); value != nil && !isSwitch {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // KeepsOldResults reads the setting.

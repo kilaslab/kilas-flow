@@ -18,7 +18,8 @@ going through that report.
   create each one again.
 - **Webhook and chat addresses change.** You give the new ones to whoever calls them.
 - **Tags, pinned data, the time zone, the execution timeout, the error workflow** and the
-  settings for which runs are saved come along.
+  settings for which runs are saved come along. From a file over 1 MiB the pinned data stays
+  behind, and the report says so.
 
 ## Import a workflow
 

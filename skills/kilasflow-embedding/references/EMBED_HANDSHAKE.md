@@ -132,6 +132,7 @@ an `expiresAt`), and one normalisation accepts both.
   tearing it down is the host's decision.
 - The frame is sandboxed `allow-scripts allow-same-origin allow-forms` with
   `referrerpolicy origin`: it can run and reach its own origin, and cannot
-  navigate the host's page away or open popups.
+  navigate the host's page away or open popups. `allowPopups: true` lets its
+  links open in a tab of their own, outside the sandbox.
 - A datastore session has no editor URL, so `mountWorkflowEditor` refuses it
   outright rather than mounting a frame this very token would be refused on.

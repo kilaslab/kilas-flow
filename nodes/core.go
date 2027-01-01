@@ -359,7 +359,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: settingsSince020("A field inside another one, such as address.city, is neither kept nor left out by its name."),
+		SharedSettings: settingsSince020("A switch set to a text counts as not set, and a field inside another one, such as address.city, is neither kept nor left out by its name."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}

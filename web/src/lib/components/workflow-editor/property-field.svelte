@@ -1268,7 +1268,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		</div>
 		{#if property.kind === 'boolean' && !expressionMode}
 			<!-- An on/off setting is one line: its name, and its switch. -->
-			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
+			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={typeof value === 'string' ? value.trim().toLowerCase() === 'true' : Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
 		{:else if expressionCapable || (expressionMode && property.kind === 'fixedCollection')}
 			<!-- At rest a fixed field shows no switch: every field is fixed until
 			     it is not. It comes with the pointer or the keyboard, and stays

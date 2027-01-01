@@ -196,6 +196,9 @@ type ExitError struct {
 	// reports every problem at once rather than the first: a failure whose
 	// message could only ever name one of them must still carry them all.
 	Issues json.RawMessage
+	// Done is what a verb over several things got done although it failed: the
+	// answer's data, printed as a success prints it.
+	Done any
 	// phrase is Message before its values went in, for the failures whose
 	// sentence is this CLI's own. A tool caller gets it in other words; see
 	// mcpFailureMessage.

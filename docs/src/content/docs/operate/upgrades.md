@@ -339,6 +339,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
+- [ ] **A switch written as the text `"true"` or `"false"` counts** in a new Edit Fields step, HTTP
+  Request or HTTP Request Tool, as an agent or the API can write one. It was ignored. Steps in saved
+  workflows ignore it until you switch *Results as before 0.2.0* off.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
