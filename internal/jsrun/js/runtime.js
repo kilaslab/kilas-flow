@@ -164,10 +164,11 @@
   }
 
   function normalise(result, eachItem, index, count) {
+    // In n8n null is no items: `return $json.ok ? $json : null` leaves an item
+    // out, and code over the whole list ends the branch with it. Returning
+    // nothing at all is still a mistake.
+    if (result === null) return [];
     if (eachItem) {
-      // n8n drops an item whose code returns null: `return $json.ok ? $json :
-      // null` filters. Returning nothing at all is still a mistake.
-      if (result === null) return [];
       if (result === undefined) {
         throw new InvalidReturn('the code returned ' + kindOf(result) + '; when it runs once for each item it must return one object');
       }
