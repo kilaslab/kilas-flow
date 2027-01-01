@@ -19,6 +19,15 @@ import (
 // runNode executes one registered node over the given items.
 func runNode(t *testing.T, nodeType string, parameters map[string]any, items []workflow.Item) workflow.NodeOutput {
 	t.Helper()
+	output, err := tryNode(t, nodeType, parameters, items)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	return output
+}
+
+func tryNode(t *testing.T, nodeType string, parameters map[string]any, items []workflow.Item) (workflow.NodeOutput, error) {
+	t.Helper()
 	registry := node.NewRegistry()
 	if err := nodes.RegisterAll(registry); err != nil {
 		t.Fatalf("RegisterAll() error = %v", err)
@@ -39,11 +48,7 @@ func runNode(t *testing.T, nodeType string, parameters map[string]any, items []w
 		ID: "n1", Name: "Node", Type: nodeType, TypeVersion: workflow.V(1),
 		Parameters: parameters, Definition: definition,
 	}
-	output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": items}, engine.Request{})
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	return output
+	return executor.Execute(context.Background(), ir, workflow.NodeInput{"main": items}, engine.Request{})
 }
 
 func TestTheDateNodeDoesEachOperationInAnExplicitZone(t *testing.T) {
@@ -173,6 +178,44 @@ func TestTheDateNodeReadsTheWorkflowsZoneFromAnExpression(t *testing.T) {
 // The day, the month and the distance are those of the node's zone, whatever
 // offset the date came with. A node in UTC, which is also one whose zone nobody
 // chose, counts in the date's own offset as it always did.
+// A unit that is none left the date as it was, and an empty time zone was UTC: a reminder
+// went out at once, or seven hours off.
+func TestTheDateNodeRefusesASettingThatAnExpressionGotWrong(t *testing.T) {
+	t.Parallel()
+	given := map[string]any{"mode": "expression", "value": "{{ $json.given }}"}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		given      any
+		want       any
+		says       string
+	}{
+		"unit":              {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": given}, "fortnight", nil, `"Unit" must be one of years, months`},
+		"one unit":          {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": given}, "day", "2026-01-02T10:20:30Z", ""},
+		"no unit":           {map[string]any{"operation": "subtractFromDate", "duration": 1.0, "unit": given}, "", nil, `the expression in "Unit" came to nothing`},
+		"units to compare":  {map[string]any{"operation": "getTimeBetweenDates", "endDate": "2026-01-03T10:20:30Z", "unit": given}, "days,hour", map[string]any{"days": 2.0, "hours": 48.0}, ""},
+		"a unit to compare": {map[string]any{"operation": "getTimeBetweenDates", "endDate": "2026-01-03", "unit": given}, "days,moons", nil, `"Unit" must be`},
+		"round to":          {map[string]any{"operation": "roundDate", "roundTo": given}, "decade", nil, `"Round to" must be`},
+		"round to one day":  {map[string]any{"operation": "roundDate", "roundTo": given}, "day", "2026-01-01T00:00:00Z", ""},
+		"direction":         {map[string]any{"operation": "roundDate", "roundMode": given}, "up", nil, `"Direction" must be`},
+		"part":              {map[string]any{"operation": "extractDate", "part": given}, "century", nil, `"Part" must be`},
+		"no time zone":      {map[string]any{"operation": "formatDate", "timezone": given}, nil, nil, `the expression in "Timezone" came to nothing`},
+		"a time zone":       {map[string]any{"operation": "formatDate", "format": "HH:mm", "timezone": given}, "Asia/Jakarta", "17:20", ""},
+		"another's setting": {map[string]any{"operation": "formatDate", "format": "HH:mm", "unit": given}, "fortnight", "10:20", ""},
+	} {
+		test.parameters["date"] = "2026-01-01T10:20:30Z"
+		output, err := tryNode(t, "kilasflow.dateTime", test.parameters, []workflow.Item{{JSON: map[string]any{"given": test.given}}})
+		if test.says != "" {
+			if err == nil || !strings.Contains(err.Error(), test.says) {
+				t.Errorf("%s: error = %v, want %s", name, err, test.says)
+			}
+			continue
+		}
+		if err != nil || !reflect.DeepEqual(output[0][0].JSON["date"], test.want) {
+			t.Errorf("%s: %v, %v, want %v", name, output, err, test.want)
+		}
+	}
+}
+
 func TestTheDateNodeCountsInItsZone(t *testing.T) {
 	t.Parallel()
 	const jakarta = "Asia/Jakarta"
