@@ -1432,8 +1432,10 @@ type Code struct {
 
 	// JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
 	// once across the server, and so how many worker processes run them;
-	// more wait their turn. Zero means one per CPU, and in a container with a
-	// memory limit no more than one per 64 MiB of it.
+	// more wait their turn. Tenants take turns, and one with no script at work
+	// gets a place beside these once the others' have all run for a second. Zero
+	// means one per CPU, and in a container with a memory limit no more than one
+	// per 64 MiB of it.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT. Default: 0.
 	JavaScriptMaxConcurrent int `koanf:"javascript_max_concurrent"`
 

@@ -70,6 +70,7 @@ the API surface, the SDK or the configuration.
 | --- | --- |
 | `make lint` | `go vet`, `gofmt`, `svelte-check`, and the web test suite |
 | `make lint-go` | `golangci-lint` with `.golangci.yml` (errcheck, ineffassign, staticcheck, unused) finds no issue; it needs golangci-lint v2.14.0 installed (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0`), which is why `make lint` does not run it |
+| `make interleavings` | [tla-go](https://github.com/Alishahryar1/tla-go) tries every order in which the goroutines of the scenarios in `internal/**/tla*.go` can run; it needs Java, about 5 GB of memory and `TLA2TOOLS_JAR`, the path of `tla2tools.jar` v1.8.0 from the [TLA+ releases](https://github.com/tlaplus/tlaplus/releases). Run it when you change how one of those packages locks or waits. CI does not |
 | `make test` | `go test ./...`, cgo-free like the production binary (landlock confinement needs a cgo-free build, so `-race` cannot stay); the PostgreSQL, MySQL, RabbitMQ and Kafka tests skip without a server (`KILASFLOW_TEST_POSTGRES_DSN`, `KILASFLOW_TEST_MYSQL_DSN`, `KILASFLOW_TEST_RABBITMQ_URL`, `KILASFLOW_TEST_KAFKA_BROKERS`) |
 | `make docs-build` | the documentation site builds and every internal link resolves |
 | `make docs-snippets-check` | the docs' SDK snippets typecheck, and quoted code matches its source |

@@ -31,9 +31,17 @@ func harmless(node workflow.IRNode) bool {
 	return node.Definition.Harmless != nil && node.Definition.Harmless(node.Parameters)
 }
 
+// acts is whether a node may have an effect.
+func (graph preparedGraph) acts(node workflow.IRNode) bool {
+	if graph.acting != nil {
+		return graph.acting[node.ID]
+	}
+	return !harmless(node)
+}
+
 // mustBeStored reports whether the run has to be stored before node runs.
 func (state *runState) mustBeStored(graph preparedGraph, node workflow.IRNode, reportsFailure bool) bool {
-	if !harmless(node) && !node.Definition.AsksFirst {
+	if graph.acts(node) && !node.Definition.AsksFirst {
 		return true
 	}
 	return node.Definition.Answers && state.mayStillAct(graph, node.ID, reportsFailure)
@@ -42,6 +50,9 @@ func (state *runState) mustBeStored(graph preparedGraph, node workflow.IRNode, r
 // mayStillAct reports whether a node that may have an effect can still run
 // after the one that is about to. With anyNode every node counts as one.
 func (state *runState) mayStillAct(graph preparedGraph, current string, anyNode bool) bool {
+	if !anyNode && graph.acting != nil && len(graph.acting) == 0 {
+		return false
+	}
 	seen := make(map[string]bool, len(graph.nodes))
 	queue := make([]string, 0, len(graph.nodes))
 	reach := func(nodeID string) {
@@ -75,7 +86,7 @@ func (state *runState) mayStillAct(graph preparedGraph, current string, anyNode 
 	for len(queue) > 0 {
 		nodeID := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		if node := graph.nodes[nodeID]; !node.Disabled && (anyNode || !harmless(node)) {
+		if node := graph.nodes[nodeID]; !node.Disabled && (anyNode || graph.acts(node)) {
 			return true
 		}
 		for _, edge := range graph.outgoing[nodeID] {
