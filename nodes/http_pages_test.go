@@ -677,8 +677,8 @@ func nextAt(address string, more map[string]any) map[string]any {
 // answer names.
 func TestHTTPPagesKeepWhatWasTypedAtItsHost(t *testing.T) {
 	t.Parallel()
-	typed := map[string]string{"Authorization": "a", "Cookie": "c=1", "Proxy-Authorization": "p", "WWW-Authenticate": "w"}
-	headers := map[string]any{"X-Plain": "x"}
+	typed := map[string]string{"Authorization": "a", "Cookie": "c=1", "Proxy-Authorization": "p", "X-Api-Key": "x", "X-Anything": "y"}
+	headers := map[string]any{"accept-language": "id"}
 	for name, value := range typed {
 		headers[name] = value
 	}
@@ -721,8 +721,8 @@ func TestHTTPPagesKeepWhatWasTypedAtItsHost(t *testing.T) {
 			if test.more["sendHeaders"] == nil {
 				return
 			}
-			if got.Get("X-Plain") != "x" {
-				t.Errorf("X-Plain = %q, want it with every page", got.Get("X-Plain"))
+			if got.Get("Accept-Language") != "id" {
+				t.Errorf("Accept-Language = %q, want it with every page", got.Get("Accept-Language"))
 			}
 			for name, value := range typed {
 				if want := map[bool]string{true: value}[test.kept]; got.Get(name) != want {

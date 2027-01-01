@@ -740,9 +740,12 @@ func firstValues(values url.Values) map[string]any {
 	return fields
 }
 
-// httpKeptHeaders are the headers that stay with the host they were typed for, as they
-// do when a redirect is followed.
-var httpKeptHeaders = []string{"Authorization", "Cookie", "Proxy-Authorization", "Www-Authenticate"}
+// httpPlainHeaders are the typed headers that go to a next page on another host: what
+// the answer should look like. Any other may be a key, whatever it is called, and stays
+// with the host it was typed for.
+var httpPlainHeaders = []string{
+	"Accept", "Accept-Charset", "Accept-Encoding", "Accept-Language", "Cache-Control", "Content-Type", "Pragma", "User-Agent",
+}
 
 // leaves reports whether target, which an answer named, is not at the service of the
 // first page.

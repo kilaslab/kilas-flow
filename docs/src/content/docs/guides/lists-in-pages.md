@@ -51,9 +51,11 @@ A credential stays with the host of the first page. If the next page is on anoth
 fails. To send the credential there too, add both hosts to its
 **Allowed hosts**.
 
-What you typed into the step stays there as well. `Authorization` and `Cookie` headers are left out
-on another host. The step fails if it has a body, or query parameters that the new address does not
-have. The same goes for a next page at `http` after one at `https`.
+What you typed into the step stays there as well. Of its headers, another host gets only `Accept`,
+`Accept-Charset`, `Accept-Encoding`, `Accept-Language`, `Cache-Control`, `Content-Type`, `Pragma` and
+`User-Agent`. Put a key that it needs too into a credential. The step fails if it has a body, or
+query parameters that the new address does not have. The same goes for a next page at `http` after
+one at `https`.
 
 ## What the settings can read
 

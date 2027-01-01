@@ -712,9 +712,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		}
 	}
 	if page.leaves(target) {
-		for _, name := range httpKeptHeaders {
-			httpRequest.Header.Del(name)
-		}
+		maps.DeleteFunc(httpRequest.Header, func(name string, _ []string) bool { return !slices.Contains(httpPlainHeaders, name) })
 	}
 	if page != nil {
 		for name, value := range page.headers {
