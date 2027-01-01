@@ -19,7 +19,7 @@ test('embed quickstart', async ({ page }) => {
 		running.push(await shBackground(doc.block('server'), { cwd: checkout, ready: /http server listening/ }));
 		await sh(doc.block('provision'), { cwd: checkout });
 		running.push(await shBackground(doc.block('host'), { cwd: checkout, ready: /Reference host on/ }));
-		await page.setViewportSize({ width: 1040, height: 800 });
+		await page.setViewportSize({ width: 1040, height: 620 });
 		await page.goto('http://localhost:4174/t/acme');
 		const frame = page.frameLocator('#editor iframe');
 		const trigger = frame.locator('.svelte-flow__node').filter({ hasText: 'Signup webhook' });

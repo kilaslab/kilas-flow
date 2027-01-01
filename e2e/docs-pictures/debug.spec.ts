@@ -129,5 +129,5 @@ test('files of a run', async ({ app, page }) => {
 	const heading = page.getByRole('heading', { name: 'Attachments' });
 	await heading.scrollIntoViewIfNeeded();
 	const buttons = [page.getByRole('button', { name: /^View/ }).first(), page.getByRole('button', { name: /^Download/ }).first()];
-	await shoot(page, 'run-files', { of: [heading, ...buttons, page.getByText('orders.csv').first()], pad: 24, marks: buttons });
+	await shoot(page, 'run-files', { of: [heading, ...buttons, page.getByText('orders.csv').first()], pad: 24, marks: buttons.map((at) => ({ at, badge: 'above' as const })) });
 });
