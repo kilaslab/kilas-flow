@@ -20,7 +20,7 @@ func tlaNobody(slots *fastSlots, places int) {
 func aStepWaitsForAService() {
 	slots, ctx := newFastSlots(1), context.Background()
 	slots.maxOut = 4
-	_ = slots.take(ctx, "a", "w", 1)
+	_ = slots.take(ctx, "a", "w", 1, forever)
 	place := slots.placeOf("a", "w")
 	waitingRun{place, ctx}.Waits(0)()
 	place.mu.Lock()

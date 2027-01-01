@@ -24,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -663,6 +664,10 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 	if !open {
 		released()
 		return
+	}
+
+	if gated {
+		defer webhook.Awaits(handler.controller, tenant, record.ID, record.Status)()
 	}
 
 	heartbeat := time.NewTicker(20 * time.Second)
