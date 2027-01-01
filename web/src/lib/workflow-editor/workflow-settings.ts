@@ -24,6 +24,9 @@ export const SAVE_SUCCESS_KEY = 'saveDataSuccessExecution';
 export const SAVE_MANUAL_KEY = 'saveManualExecutions';
 export const SAVE_PROGRESS_KEY = 'saveExecutionProgress';
 
+/** A workflow from before 0.2.0 writes a null inside a text as the word null (`workflow.OldResultsSetting`). */
+export const OLD_TEXTS_KEY = 'resultsBefore020';
+
 /** A data setting as the form holds it: empty is the default. */
 export type SaveDataChoice = '' | 'all' | 'none';
 /** A flag as the form holds it, since a select binds strings: empty is the default. */
@@ -50,6 +53,8 @@ export interface WorkflowSettingsForm {
 	saveManual: SaveFlagChoice;
 	/** Write each node's result as it finishes rather than when the run ends (`saveExecutionProgress`). */
 	saveProgress: SaveFlagChoice;
+	/** Write a null inside a text as the word null. The form shows it only where it is on. */
+	oldTexts: boolean;
 }
 
 /** The form of a document with no settings. */
@@ -61,7 +66,8 @@ export const EMPTY_SETTINGS_FORM: WorkflowSettingsForm = {
 	saveError: '',
 	saveSuccess: '',
 	saveManual: '',
-	saveProgress: ''
+	saveProgress: '',
+	oldTexts: false
 };
 
 /** The four saving fields and the settings keys they own. */
@@ -101,7 +107,8 @@ export function readSettingsForm(document: Document): WorkflowSettingsForm {
 		saveError: readSaveData(settings[SAVE_ERROR_KEY]),
 		saveSuccess: readSaveData(settings[SAVE_SUCCESS_KEY]),
 		saveManual: readSaveFlag(settings[SAVE_MANUAL_KEY]),
-		saveProgress: readSaveFlag(settings[SAVE_PROGRESS_KEY])
+		saveProgress: readSaveFlag(settings[SAVE_PROGRESS_KEY]),
+		oldTexts: settings[OLD_TEXTS_KEY] === true
 	};
 }
 
@@ -143,6 +150,9 @@ export function applySettingsForm(document: Document, form: WorkflowSettingsForm
 		else if (choice === 'true' || choice === 'false') next[key] = choice === 'true';
 		else next[key] = choice;
 	}
+
+	// Off is written down: a workflow that leaves the key out keeps its old texts.
+	if (form.oldTexts !== before.oldTexts) next[OLD_TEXTS_KEY] = form.oldTexts;
 
 	if (sameSettings(document.settings ?? {}, next)) return { document };
 	return { document: { ...document, settings: next } };

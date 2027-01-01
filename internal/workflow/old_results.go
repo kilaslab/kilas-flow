@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// OldResultsSetting makes a node give the results that it gave up to version
+// OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
+// word null. In the settings of a node it makes the node give the results that it gave up to version
 // 0.1.0, where its node type gives others now.
 //
 // It is never offered: KeepOldResults puts it on the nodes of documents saved
@@ -86,10 +87,30 @@ func mayHaveDot(names any) bool {
 	return names != nil && (!fixed || strings.Contains(text, "."))
 }
 
+// hasMixedTemplate finds a text with a {{ }} and something else in it, at any depth.
+func hasMixedTemplate(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		text := strings.TrimSpace(typed)
+		first, end := strings.Index(text, "{{"), strings.Index(text, "}}")
+		return first >= 0 && end >= 0 && (first > 0 || end != len(text)-2)
+	case []any:
+		return slices.ContainsFunc(typed, hasMixedTemplate)
+	case map[string]any:
+		for _, entry := range typed {
+			if hasMixedTemplate(entry) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // KeepOldResults marks the nodes of a document from before their results
 // changed, so that the workflow goes on as it was saved.
 func KeepOldResults(document *Document) {
 	settle(document, func(Node) (bool, bool) { return true, true })
+	settleTexts(document, true)
 }
 
 // CarryOldResults keeps the mark on the nodes that had it in the version before.
@@ -104,6 +125,9 @@ func CarryOldResults(document *Document, before Document) {
 		}
 	}
 	settle(document, func(node Node) (bool, bool) { return true, kept[node.ID] == node.Type })
+	if KeepsOldResults(before.Settings) {
+		settleTexts(document, true)
+	}
 }
 
 // SayNewResults writes down that the nodes without the mark give the new
@@ -111,6 +135,7 @@ func CarryOldResults(document *Document, before Document) {
 // written.
 func SayNewResults(document *Document) {
 	settle(document, func(Node) (bool, bool) { return false, true })
+	settleTexts(document, false)
 }
 
 // settle sets the mark on the nodes that changed and say nothing of it, where
@@ -159,7 +184,22 @@ func holdsTextSwitch(node Node) bool {
 	return false
 }
 
-// KeepsOldResults reads the setting.
+// settleTexts sets the mark on the workflow, where it says that a null inside a text
+// is the word null. It is about the text of every node, so it is one setting for all.
+func settleTexts(document *Document, value bool) {
+	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool { return hasMixedTemplate(node.Parameters) }) {
+		return
+	}
+	settings := maps.Clone(document.Settings)
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	settings[OldResultsSetting] = value
+	document.Settings = settings
+}
+
+// KeepsOldResults reads the setting, of a node or of a workflow.
 func KeepsOldResults(settings map[string]any) bool {
 	keep, _ := settings[OldResultsSetting].(bool)
 	return keep

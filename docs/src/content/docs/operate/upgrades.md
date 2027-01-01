@@ -477,8 +477,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 **Expressions and checks**
 
 - [ ] **A null inside a text writes nothing.** `Hello {{ $json.name }}!` was "Hello null!" and is "Hello !".
-  This is so in saved workflows too. Look for an IF or a Code step that compares with the word `null`. A
-  [text that is JSON](/concepts/expressions/#missing-values) keeps it, as in `{"note": {{ $json.note }}}`.
+  Saved workflows still write `null`, until you switch *Null in a text as before 0.2.0* off in the workflow's
+  settings (`resultsBefore020` in `settings`). A [text that is JSON](/concepts/expressions/#missing-values) keeps it, as in `{"note": {{ $json.note }}}`.
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
