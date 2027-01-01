@@ -176,6 +176,10 @@ func registerStrings() {
 	registerE("lastIndexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		switch typed := storedText(receiver).(type) {
 		case string:
+			// From the end, Go looks a byte at a time even for one character.
+			if err := e.scan(len(typed), searchRate); err != nil {
+				return nil, err
+			}
 			position, err := e.search(typed, args[0], strings.LastIndex)
 			return float64(position), err
 		case []any:
@@ -1281,6 +1285,9 @@ func registerCommon() {
 		}
 		if format != "" && !isDate(receiver) {
 			return dateInFormat(e, receiver, format)
+		}
+		if err := e.scanNumbers(receiver); err != nil {
+			return nil, err
 		}
 		date, err := parseDate(receiver, e.ctx.location())
 		if err != nil {
