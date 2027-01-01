@@ -496,6 +496,7 @@ func (service *Service) settleExpired(ctx context.Context, wait repository.Wait,
 		ResumeOutput: resolution.ResumeOutput,
 		FailCode:     resolution.FailCode,
 		FailMessage:  resolution.FailMessage,
+		Left:         resolution.Left,
 	}, now)
 	if err != nil {
 		return false, fmt.Errorf("settle expired wait %d: %w", wait.ID, err)
@@ -555,7 +556,11 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 		service.log.Error("expired wait has an unreadable checkpoint; failing it",
 			"execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 	}
-	return ExpiredResolution{FailCode: repository.WaitExpiredCode}, nil
+	left, err := endedCheckpoint(wait)
+	if err != nil {
+		left = nil
+	}
+	return ExpiredResolution{FailCode: repository.WaitExpiredCode, Left: left}, nil
 }
 
 // reenters reports whether a wait's node runs again when the wait ends.
@@ -574,6 +579,8 @@ type ExpiredResolution struct {
 	ResumeOutput json.RawMessage
 	FailCode     string
 	FailMessage  string
+	// Left is what stays of the checkpoint of a run that fails, and nil to leave it.
+	Left []byte
 }
 
 // timerResumeOutput synthesizes the suspending node's output for an expired

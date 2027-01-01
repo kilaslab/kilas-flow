@@ -1239,6 +1239,7 @@ The formats importDatastoreRows sends, by the media type the server reads.
 interface DatastoreImportOptions {
   upsertOn?: string;
   format?: DatastoreImportFormat;
+  timezone?: string;
   async?: boolean;
   signal?: AbortSignal;
 }

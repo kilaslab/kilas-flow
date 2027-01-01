@@ -341,6 +341,40 @@ func TestEmbeddingsExecutorRefusesAPrivateProviderUnderTheDefaultPolicy(t *testi
 // disturb the packages that own it.
 func openVectorPostgres(t *testing.T) (*nodes.PostgresVectorStore, *sql.DB) {
 	t.Helper()
+	handle, raw := throwawayPostgres(t)
+	ctx := context.Background()
+	// The extension is per-database, not per-server. The probe above asks
+	// pg_available_extensions, which only says the server carries pgvector's
+	// binaries; the migration runner gates 000006 on pg_extension, which it
+	// asks of the database being migrated — and this one is a fresh clone of
+	// template1, so it has none. Without this the migration is recorded as
+	// skipped and every table it owns is missing.
+	//
+	// Installed here rather than in the migration on purpose: the migration
+	// keeps failing loudly for a shared database whose owner has not run
+	// CREATE EXTENSION vector, because CREATE EXTENSION needs a privilege a
+	// shared-database role very often does not have. A test harness owns its
+	// throwaway database and can grant itself the extension; an operator's
+	// workflow cannot.
+	if _, err := raw.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`); err != nil {
+		t.Fatalf("install pgvector in the throwaway database: %v", err)
+	}
+	if err := database.Migrate(handle, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("migrate throwaway database: %v", err)
+	}
+	// The migration files are re-runnable, so migrating the same database a
+	// second time is a no-op rather than 42P07 on the tables the first pass
+	// created.
+	if err := database.Migrate(handle, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("migrate throwaway database again: %v", err)
+	}
+	return nodes.NewPostgresVectorStore(raw, "kvtest_"), raw
+}
+
+// throwawayPostgres is that database before its first migration, without the
+// extension, on a server that has it to give.
+func throwawayPostgres(t *testing.T) (*database.DB, *sql.DB) {
+	t.Helper()
 	dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("set KILASFLOW_TEST_POSTGRES_DSN to run the pgvector integration coverage")
@@ -381,32 +415,31 @@ func openVectorPostgres(t *testing.T) (*nodes.PostgresVectorStore, *sql.DB) {
 	if err != nil {
 		t.Fatalf("unwrap sql.DB: %v", err)
 	}
-	// The extension is per-database, not per-server. The probe above asks
-	// pg_available_extensions, which only says the server carries pgvector's
-	// binaries; the migration runner gates 000006 on pg_extension, which it
-	// asks of the database being migrated — and this one is a fresh clone of
-	// template1, so it has none. Without this the migration is recorded as
-	// skipped and every table it owns is missing.
-	//
-	// Installed here rather than in the migration on purpose: the migration
-	// keeps failing loudly for a shared database whose owner has not run
-	// CREATE EXTENSION vector, because CREATE EXTENSION needs a privilege a
-	// shared-database role very often does not have. A test harness owns its
-	// throwaway database and can grant itself the extension; an operator's
-	// workflow cannot.
-	if _, err := raw.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`); err != nil {
-		t.Fatalf("install pgvector in the throwaway database: %v", err)
+	return handle, raw
+}
+
+// Somebody reads that the store needs pgvector, installs it and restarts, as the
+// message says. The tables came with a migration that had been passed over by then,
+// so they never did. The closest test, TestVectorSkipRecordsVersionWithoutRunningDDL,
+// has no extension to add.
+func TestVectorTablesComeWithAnExtensionInstalledLater(t *testing.T) {
+	handle, raw := throwawayPostgres(t)
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := database.Migrate(handle, quiet); err != nil {
+		t.Fatal(err)
 	}
-	if err := database.Migrate(handle, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("migrate throwaway database: %v", err)
+	if handle.Migrator().HasTable("kvtest_vector_collections") {
+		t.Fatal("the vector tables are there without the extension")
 	}
-	// The migration files are re-runnable, so migrating the same database a
-	// second time is a no-op rather than 42P07 on the tables the first pass
-	// created.
-	if err := database.Migrate(handle, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("migrate throwaway database again: %v", err)
+	if _, err := raw.Exec(`CREATE EXTENSION vector`); err != nil {
+		t.Fatal(err)
 	}
-	return nodes.NewPostgresVectorStore(raw, "kvtest_"), raw
+	for range 2 {
+		if err := database.Migrate(handle, quiet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vectorStoreRoundTrip(t, nodes.NewPostgresVectorStore(raw, "kvtest_"))
 }
 
 func TestVectorStoreRoundTripOnPostgres(t *testing.T) {
@@ -495,6 +528,30 @@ func vectorStoreRoundTrip(t *testing.T, store clearableVectorStore) {
 		t.Fatalf("Search with the wrong width = %v, want both dimensions named", err)
 	}
 
+	// An ID belongs to its collection. On PostgreSQL a document of that ID in
+	// any collection, of any workspace, kept every other from storing one.
+	for _, other := range []struct{ tenant, collection string }{{"tenant-other", "handbook"}, {tenant, "second"}} {
+		if _, err := store.EnsureCollection(ctx, other.tenant, other.collection, 384, "cosine", "hnsw"); err != nil {
+			t.Fatal(err)
+		}
+		long := strings.Repeat("long-", 40)
+		if err := store.Insert(ctx, other.tenant, other.collection, []nodes.VectorDocument{
+			{ID: "doc-handbook", Content: "another handbook", Embedding: handbook}, {ID: long, Content: "a long id", Embedding: unitVector(384, 2)},
+		}); err != nil {
+			t.Fatalf("Insert of the same id into %v = %v", other, err)
+		}
+		theirs, err := store.Search(ctx, other.tenant, other.collection, handbook, 4, nil)
+		if err != nil || len(theirs) != 2 || theirs[0].Content != "another handbook" || theirs[1].ID != long {
+			t.Fatalf("Search in %v = %+v, %v, want its own two documents", other, theirs, err)
+		}
+		if deleted, err := store.Delete(ctx, other.tenant, other.collection, []string{"doc-handbook", "doc-other"}); err != nil || deleted != 1 {
+			t.Fatalf("Delete in %v removed %d rows, %v, want its own one", other, deleted, err)
+		}
+	}
+	if ours, err := store.Search(ctx, tenant, "handbook", handbook, 4, nil); err != nil || len(ours) != 2 || ours[0].Content != "the handbook" {
+		t.Fatalf("Search after all that = %+v, %v, want the first two documents", ours, err)
+	}
+
 	deleted, err := store.Delete(ctx, tenant, "handbook", []string{"doc-other"})
 	if err != nil {
 		t.Fatalf("Delete = %v", err)
@@ -564,9 +621,9 @@ func TestVectorSearchUsesTheANNIndex(t *testing.T) {
 	joined := strings.Join(plan, "\n")
 	// Either ANN index built for the collection's distance counts: the
 	// planner owns the choice between the HNSW and IVFFlat indexes the
-	// migration created, and both serve the cosine query. The tenant btree
-	// (idx_vdocs384_lookup) does not count, which is why the names are
-	// matched rather than any index scan.
+	// migration created, and both serve the cosine query. The primary key,
+	// which begins with the tenant, does not count, which is why the names
+	// are matched rather than any index scan.
 	if !strings.Contains(joined, "hnsw_cos") && !strings.Contains(joined, "ivf_cos") {
 		t.Fatalf("query plan uses no cosine ANN index:\n%s", joined)
 	}
