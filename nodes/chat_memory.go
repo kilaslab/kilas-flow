@@ -85,8 +85,9 @@ const maxChatMemoryWindow = managerReadCeiling / 2
 
 // sessionKeyDescription is the Session key's text in every memory node.
 const sessionKeyDescription = "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. " +
-	"For a text in front, write one expression: {{ $json.phone && 'wa-' + $json.phone }}. It fails when the phone is missing. " +
-	"With the text outside the expression, everyone without a phone would share one conversation."
+	"It can have a text in front: wa-{{ $json.phone }}. The step fails when the phone is missing, so that people without one don't share a conversation."
+
+const sharedSessionBefore = "With a text in front of an expression that comes to nothing, everyone without a value shares one conversation."
 
 // memorySessionParameters are the session-key fields every memory shares, in
 // n8n's names, so a key travels across an import unchanged.
@@ -135,7 +136,7 @@ func memoryPostgresChatNode() node.Definition {
 		Credentials:    []node.CredentialRequirement{{Type: "postgres", Required: true}},
 		Outputs:        []workflow.Port{{Name: "memory", Kind: workflow.ConnectionMemory}},
 		Parameters:     parameters,
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryPostgresChatExecutorID,
 		Validate:       validateMemoryPostgresChat,
 		Codex:          memoryCodex(),
@@ -146,8 +147,8 @@ func memoryRedisChatNode() node.Definition {
 	session := memorySessionParameters()
 	// The key is the Redis key itself, as n8n and LangChain write it, so the
 	// only place a namespace can go is the key's own expression.
-	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, inside the expression: {{ $json.sessionId && 'myapp:chat:' + $json.sessionId }}. " +
-		"Outside it, everyone without a session ID would share one conversation."
+	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here: myapp:chat:{{ $json.sessionId }}. " +
+		"The step fails when the session ID is missing, so that people without one don't share a conversation."
 	parameters := append(session,
 		node.PropertyDefinition{
 			Key: "sessionTTL", Label: "Session time to live (seconds)", Kind: node.PropertyNumber, Default: float64(0),
@@ -167,7 +168,7 @@ func memoryRedisChatNode() node.Definition {
 		Credentials:    []node.CredentialRequirement{{Type: RedisCredentialType, Required: true}},
 		Outputs:        []workflow.Port{{Name: "memory", Kind: workflow.ConnectionMemory}},
 		Parameters:     parameters,
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryRedisChatExecutorID,
 		Validate:       validateMemoryRedisChat,
 		Codex:          memoryCodex(),
@@ -352,8 +353,21 @@ func executeExternalMemory(backend, credentialType string) engine.ExecutorFunc {
 			"nodeName":     ir.Name,
 			"parameters":   parameters,
 			"credentialId": strings.TrimSpace(ir.Credentials[credentialType]),
+			sharedKeyKey:   workflow.KeepsOldResults(ir.Settings),
 		}}}}}, nil
 	}
+}
+
+// sharedKeyKey marks the descriptor of a memory node that was saved when a session key whose
+// expression came to nothing was still taken.
+const sharedKeyKey = "sharedKey"
+
+// refuseSharedSession is refuseSharedKey for the session key of a memory node.
+func refuseSharedSession(descriptor, raw, resolved map[string]any, context expression.Context) error {
+	if kept, _ := descriptor[sharedKeyKey].(bool); kept {
+		return nil
+	}
+	return refuseSharedKey(raw["sessionKey"], strings.TrimSpace(textValue(resolved["sessionKey"], "")), "Session key", context)
 }
 
 // memorySources is what turning a memory descriptor into a store needs: the
@@ -392,11 +406,15 @@ func (sources memorySources) bind(owner string, descriptor map[string]any, item 
 	}
 
 	raw, _ := descriptor["parameters"].(map[string]any)
-	resolved, err := expression.Resolve(raw, expressionContext(item, input, request, index))
+	context := expressionContext(item, input, request, index)
+	resolved, err := expression.Resolve(raw, context)
 	if err != nil {
 		return memoryBinding{}, false, err
 	}
 	memoryNode := textValue(descriptor["nodeName"], owner)
+	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
+		return memoryBinding{}, false, fmt.Errorf("memory node %q: %w", memoryNode, err)
+	}
 	key := strings.TrimSpace(textValue(resolved["sessionKey"], ""))
 	if key == "" && textValue(resolved["sessionIdType"], sessionIDTypeFromInput) == sessionIDTypeFromInput {
 		// n8n's fromInput reads the chat trigger's sessionId; a workflow
@@ -966,7 +984,14 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))}, nil
+	produced := managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))
+	// The conversation is the first item's, and so is every message of it.
+	ends := make([]int, len(items))
+	for index := range ends {
+		ends[index] = len(produced)
+	}
+	workflow.PairMade(ir.ID, items, produced, ends)
+	return workflow.NodeOutput{produced}, nil
 }
 
 // managerGroups reads options.groupMessages, on by default as in n8n.
@@ -1056,7 +1081,7 @@ func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item 
 		for _, value := range values {
 			list = append(list, value)
 		}
-		return []workflow.Item{{JSON: map[string]any{"messages": list}}}
+		return []workflow.Item{{JSON: map[string]any{"messages": list, "messagesCount": float64(len(list))}}}
 	}
 	items := make([]workflow.Item, 0, len(values))
 	for _, value := range values {

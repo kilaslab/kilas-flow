@@ -39,14 +39,19 @@ func TestALongTextGrowsOnce(t *testing.T) {
 	for index := range numbers {
 		numbers[index] = 1 / float64(index+3)
 	}
+	rows := make([]any, 400_000)
+	for index := range rows {
+		rows[index] = map[string]any{"id": float64(index), "done": true}
+	}
 	for name, test := range map[string]struct {
 		items int
 		value any
 		most  int64
 	}{
-		"small texts": {5000, strings.Repeat("x", 1000), 12},
-		"escaped":     {1, strings.Repeat("\x01", 2*megabyte), 22},
-		"numbers":     {300, numbers, 80},
+		"small rows after a long text": {1, []any{strings.Repeat("x", megabyte/2), rows}, 28},
+		"small texts":                  {5000, strings.Repeat("x", 1000), 12},
+		"escaped":                      {1, strings.Repeat("\x01", 2*megabyte), 22},
+		"numbers":                      {300, numbers, 80},
 	} {
 		items := make([]workflow.Item, test.items)
 		for index := range items {

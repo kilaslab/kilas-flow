@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
@@ -85,7 +86,8 @@ func TestEveryBuiltinCanAlwaysOutputData(t *testing.T) {
 		// A transaction whose steps hand nothing back saves nothing and says
 		// so; there is no empty result for the setting to replace.
 		if definition.Type == nodes.TransactionNodeType {
-			if len(definition.SharedSettings) != 1 || definition.SharedSettings[0].Key != "onError" {
+			// The second shows on a step from before 0.2.0 only.
+			if len(definition.SharedSettings) != 2 || definition.SharedSettings[0].Key != "onError" || definition.SharedSettings[1].Key != workflow.OldResultsSetting {
 				t.Errorf("%s offers %v, want On error alone", definition.Type, definition.SharedSettings)
 			}
 			continue

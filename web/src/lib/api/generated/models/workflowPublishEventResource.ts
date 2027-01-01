@@ -9,6 +9,7 @@ import type { WorkflowPublishEventResourceAction } from './workflowPublishEventR
 import type { WorkflowPublishEventResourceActorKind } from './workflowPublishEventResourceActorKind';
 
 export interface WorkflowPublishEventResource {
+  /** staged and unstaged are changes to the workflow's staging side, which leave production as it is */
   action: WorkflowPublishEventResourceAction;
   /** Who acted, where the actor is known */
   actor?: string;

@@ -179,13 +179,11 @@ func postgresV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
-			sqlJSONColumnsProperty("How json, jsonb and array columns come. As text: as the database writes them. " +
-				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and json and array columns are text. A {{ new Date() }} in a DATE column is the day in UTC."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -353,7 +351,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	columns := executor.newColumns(ir, resolved, guard, batching, request)
 	defer columns.warn()
 	for index, item := range items {
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		context := expressionContext(item, input, request, index)
+		context.KeepJSDate = !workflow.KeepsOldResults(ir.Settings)
+		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
 			if mode != BatchingIndependently {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -365,7 +365,6 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			continue
 		}
 		options := readSQLOptions(parameters["options"])
-		options.JSONValues = parameters["jsonColumns"] == SQLJSONColumnsValues
 		if index == 0 {
 			batching = options
 			limits, clamped = executor.ceiling.Apply(sqlnode.Limits{
@@ -378,6 +377,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
+		for at, value := range statement.Parameters {
+			statement.Parameters[at] = jsDateText(value)
+		}
 		if unopened := (*notOpened)(nil); errors.As(columns.undated, &unopened) {
 			// The statement would wait for the same server once more.
 			return nil, unopened.error
@@ -394,6 +396,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 		statements = append(statements, built{statement: statement, err: err})
 	}
+
+	limits.Nested = !workflow.KeepsOldResults(ir.Settings)
 
 	// Bounded separately from the statement timeout, and deliberately: Open
 	// pings, so this is a real deadline on reaching the server, and a database
@@ -437,7 +441,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 	}
 
-	out := make([]workflow.Item, 0, len(statements))
+	// ends is where the items of each input item end in out.
+	out, ends := make([]workflow.Item, 0, len(statements)), make([]int, 0, len(statements))
 	// Another operation without a row did its work, and the next step goes on.
 	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
 	cutAt := 0 // the rows read of a result that had more
@@ -446,8 +451,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			cutAt = len(result.Rows)
 		}
 		out = appendResultItems(out, result, batching, endsBranch)
+		ends = append(ends, len(out))
 	}
-	failed := func(index int, cause error) workflow.Item {
+	failed := func(index int, cause error) {
 		// The failure takes the failing item's place, so the output still
 		// lines up one-to-one with the input and a downstream node can tell
 		// which item did not go through.
@@ -458,7 +464,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			maps.Copy(said, answer.ItemErrorFields())
 		}
 		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(request.ItemOffset+index+1)
-		return workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}}
+		out = append(out, workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}})
+		ends = append(ends, len(out))
 	}
 	switch mode {
 	case BatchingTransaction:
@@ -485,7 +492,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// An item whose parameters would not build never reaches the
 				// database, and is still that item's failure rather than the
 				// run's.
-				out = append(out, failed(index, entry.err))
+				failed(index, entry.err)
 				continue
 			}
 			result, err := run(ctx, connection, entry.statement, limits)
@@ -493,7 +500,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				return nil, fmt.Errorf("node %q: %w", ir.Name, notStored)
 			}
 			if err != nil {
-				out = append(out, failed(index, err))
+				failed(index, err)
 				continue
 			}
 			answered(result)
@@ -517,7 +524,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	if cutAt > 0 {
 		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", cutAt))
 	}
-	return workflow.NodeOutput{appendClamped(out, clamped)}, nil
+	out = appendClamped(out, clamped)
+	workflow.PairMade(ir.ID, items, out, ends)
+	return workflow.NodeOutput{out}, nil
 }
 
 // open connects within the time that the step gives it.
@@ -582,6 +591,34 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 
 // buildSQLStatement turns one item's resolved parameters into SQL.
 func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+	statement, err := buildStatement(dialect, parameters, authored, item, options)
+	if err != nil || dialect.Name() != sqlbuild.MySQL.Name() {
+		return statement, err
+	}
+	// MySQL's driver takes no object and no list, and a json column takes the text.
+	query := textValue(parameters["operation"], PostgresOperationExecuteQuery) == PostgresOperationExecuteQuery
+	for index, value := range statement.Parameters {
+		switch value.(type) {
+		case []any:
+			if query {
+				// It could as well be meant for an IN, which would then find nothing.
+				return sqlnode.Statement{}, fmt.Errorf("query parameter %d is a list, which MySQL takes as JSON text only: "+
+					"write JSON.stringify(...) around it. For an IN, give each value a parameter and a ? of its own", index+1)
+			}
+		case map[string]any:
+		default:
+			continue
+		}
+		text, err := json.Marshal(value)
+		if err != nil {
+			return sqlnode.Statement{}, fmt.Errorf("value %d: %w", index+1, err)
+		}
+		statement.Parameters[index] = string(text)
+	}
+	return statement, nil
+}
+
+func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
 	whereTemplate := authored["where"]
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
@@ -702,19 +739,6 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 			for column, value := range values {
 				if text, isText := value.(string); isText && text == "" {
 					values[column] = nil
-				}
-			}
-		}
-		if dialect.Name() == sqlbuild.MySQL.Name() {
-			// Its driver takes no object and no list, and a json column takes the text.
-			for column, value := range values {
-				switch value.(type) {
-				case map[string]any, []any:
-					text, err := json.Marshal(value)
-					if err != nil {
-						return sqlnode.Statement{}, fmt.Errorf("column %q: %w", column, err)
-					}
-					values[column] = string(text)
 				}
 			}
 		}

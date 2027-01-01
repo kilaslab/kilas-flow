@@ -100,7 +100,7 @@ func (backend *modelBackend) resolveWrittenModel(ctx context.Context, nodeName s
 			return resolvedModel{}, fmt.Errorf("node %q: the expression in Model gave nothing for this item", modelNode)
 		}
 		parameters = cloneMap(parameters)
-		if err := numericModelSettings(parameters); err != nil {
+		if err := numericSettings(modelNumbers, parameters, mapValue(parameters[modelOptionsKey])); err != nil {
 			return resolvedModel{}, fmt.Errorf("node %q: %w", modelNode, err)
 		}
 		output, err := describe(ctx, workflow.IRNode{
@@ -117,17 +117,22 @@ func (backend *modelBackend) resolveWrittenModel(ctx context.Context, nodeName s
 	}}, nil
 }
 
-// numericModelSettings makes numbers of the settings an expression gave as
-// text, as data from a form or a sheet is. Text that is no number is refused:
-// the node would read it as 0, which is a temperature nobody asked for.
-func numericModelSettings(parameters map[string]any) error {
-	numeric := append([]string{
-		ModelOptionTimeout, ModelOptionMaxRetries, AnthropicOptionMaxTokens, AnthropicOptionThinkingBudget, AnthropicOptionTopK,
-	}, samplingOptionKeys...)
-	for _, holder := range []map[string]any{parameters, mapValue(parameters[modelOptionsKey])} {
-		for _, key := range numeric {
+// modelNumbers are a chat model's settings that are numbers.
+var modelNumbers = append([]string{
+	ModelOptionTimeout, ModelOptionMaxRetries, AnthropicOptionMaxTokens, AnthropicOptionThinkingBudget, AnthropicOptionTopK,
+}, samplingOptionKeys...)
+
+// numericSettings makes numbers of the settings an expression gave as text, as
+// data from a form or a sheet is. Text that is no number is refused: the node
+// would read it as 0, which is a temperature nobody asked for.
+func numericSettings(keys []string, holders ...map[string]any) error {
+	for _, holder := range holders {
+		for _, key := range keys {
 			text, isText := holder[key].(string)
 			if !isText {
+				if number, counted := holder[key].(int64); counted {
+					holder[key] = float64(number)
+				}
 				continue
 			}
 			if text = strings.TrimSpace(text); text == "" {

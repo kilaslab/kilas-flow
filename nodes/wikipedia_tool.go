@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -250,7 +251,7 @@ func (tool *wikipediaTool) get(ctx context.Context, query url.Values, into any) 
 	}
 	request.Header.Set("User-Agent", wikipediaUserAgent)
 	request.Header.Set("Accept", "application/json")
-	response, err := tool.client.Do(request)
+	response, err := awaiting.Do(tool.client, request)
 	if err != nil {
 		return fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, safehttp.RedactError(err))
 	}

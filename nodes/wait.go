@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
@@ -28,6 +31,10 @@ const (
 	waitResumeWebhook      = "webhook"
 	waitResumeForm         = "form"
 )
+
+// waitMethodKey is the method that a call has to have. A step without it takes a POST, as
+// all did before it.
+const waitMethodKey = "httpMethod"
 
 // Wait limit types: the two shapes a call-resumed wait's limit takes, named
 // after n8n's own limitType values so an imported node reads the same here.
@@ -102,12 +109,27 @@ func waitNode() node.Definition {
 					{Label: "On webhook call", Value: waitResumeWebhook},
 					{Label: "On form submitted", Value: waitResumeForm},
 				},
-				Description: "How the wait ends. A webhook call resumes when something posts to the run's " +
-					"$execution.resumeUrl, and the call becomes one item of headers, params, query and body; " +
-					"the body is whatever was posted. A form submission resumes when someone submits the form at " +
+				Description: "How the wait ends. A webhook call resumes when something calls the run's " +
+					"$execution.resumeUrl with the HTTP method below, and the call becomes one item of headers, params, query and body; " +
+					"the body is whatever was sent, and empty for a GET. A form submission resumes when someone submits the form at " +
 					"$execution.resumeFormUrl, and its fields become the items; a form with no fields resumes " +
 					"from this installation's approval page instead, where a human approves or rejects. All of " +
 					"them park the execution in storage, so nothing holds a worker while they wait.",
+			},
+			{
+				Key: waitMethodKey, Label: "HTTP method", Kind: node.PropertyOptions, Default: http.MethodPost,
+				Options: []node.PropertyOption{
+					{Label: "POST", Value: http.MethodPost},
+					{Label: "GET", Value: http.MethodGet},
+					{Label: "PUT", Value: http.MethodPut},
+					{Label: "PATCH", Value: http.MethodPatch},
+					{Label: "DELETE", Value: http.MethodDelete},
+					{Label: "Any", Value: engine.ResumeAnyMethod},
+				},
+				Description: "The method that the call to $execution.resumeUrl has to have; another one is refused, and the run waits on. " +
+					"GET lets a link that someone clicks end the wait. Mail programs, chat apps and virus scanners open such links by themselves, " +
+					"which ends it too, so for a person's answer choose On form submitted instead.",
+				VisibleWhen: shownFor(waitResumeWebhook),
 			},
 			{
 				Key: "formTitle", Label: "Form title", Kind: node.PropertyString, Default: "Form",
@@ -212,6 +234,9 @@ func validateWaitConfiguration(n workflow.Node) error {
 			return fmt.Errorf("waiting until a specified time needs that time")
 		}
 	case waitResumeWebhook, waitResumeForm:
+		if _, err := waitMethod(n.Parameters[waitMethodKey]); err != nil && mode == waitResumeWebhook && !expression.IsExpression(n.Parameters[waitMethodKey]) {
+			return err
+		}
 		// Both are durable suspensions the engine already knows how to hold
 		// and resume, so there is nothing to refuse here beyond the limit the
 		// author may have asked for. A wait with no limit is not refused
@@ -316,9 +341,14 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 		return &engine.SuspendError{Mode: mode, ExpiresAt: now.Add(pause)}, nil
 
 	case waitResumeWebhook, waitResumeForm:
-		waitMode := engine.WaitModeWebhook
+		waitMode, method := engine.WaitModeWebhook, ""
 		var page json.RawMessage
-		if resume == waitResumeForm {
+		if resume == waitResumeWebhook {
+			var err error
+			if method, err = waitMethod(parameters[waitMethodKey]); err != nil {
+				return nil, err
+			}
+		} else {
 			// A form that declares fields is served as that form, at
 			// $execution.resumeFormUrl, and its submission is the output. One
 			// that declares none keeps the approval page, where a human
@@ -348,7 +378,7 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 			// No deadline of its own: the service applies the execution's wait
 			// lifetime, and the sweeper fails the run by name when it passes
 			// rather than leaving it suspended forever.
-			return &engine.SuspendError{Mode: waitMode, Page: page}, nil
+			return &engine.SuspendError{Mode: waitMode, Page: page, ResumeMethod: method}, nil
 		}
 		if !limit.After(now) {
 			return nil, nil
@@ -366,11 +396,23 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 		// Held as a timer like any limited wait; the page goes with it, so the
 		// form is still served until the limit, and a submission ends the wait
 		// early with the fields as its output.
-		return &engine.SuspendError{Mode: limitMode, ExpiresAt: limit, Page: page}, nil
+		return &engine.SuspendError{Mode: limitMode, ExpiresAt: limit, Page: page, ResumeMethod: method}, nil
 
 	default:
 		return nil, fmt.Errorf("resume mode %q is not supported", resume)
 	}
+}
+
+// waitMethod is the method that a wait for a call asks for.
+func waitMethod(value any) (string, error) {
+	method := strings.ToUpper(strings.TrimSpace(textValue(value, "")))
+	if method == "" {
+		return http.MethodPost, nil
+	}
+	if method != engine.ResumeAnyMethod && !slices.Contains(engine.ResumeMethods, method) {
+		return "", fmt.Errorf("the HTTP method of a wait must be %s or %s, not %q", strings.Join(engine.ResumeMethods, ", "), engine.ResumeAnyMethod, method)
+	}
+	return method, nil
 }
 
 // waitLimit reads the limit a call-resumed wait resumes on when nothing calls

@@ -82,12 +82,12 @@ func TestWaitTakesItsAmountAsText(t *testing.T) {
 
 func TestOtherSettingsTakeANumberAsText(t *testing.T) {
 	for duration, want := range map[any]string{"3": "2026-02-03", 3.0: "2026-02-03", " -1 ": "2026-01-30", "": "2026-01-31", nil: "2026-01-31"} {
-		got, err := applyDateOperation(map[string]any{"operation": dateOperationAdd, "date": "2026-01-31", "duration": duration, "unit": "days"}, time.Time{})
+		got, err := applyDateOperation(map[string]any{"operation": dateOperationAdd, "date": "2026-01-31", "duration": duration, "unit": "days"}, time.Time{}, false)
 		if text, _ := got.(string); err != nil || !strings.HasPrefix(text, want) {
 			t.Errorf("add %#v days = %v, %v, want %s", duration, got, err, want)
 		}
 	}
-	if got, err := applyDateOperation(map[string]any{"operation": dateOperationSubtract, "date": "2026-01-31", "duration": "1.000", "unit": "days"}, time.Time{}); err == nil || !strings.Contains(err.Error(), "can be 1 or 1000") {
+	if got, err := applyDateOperation(map[string]any{"operation": dateOperationSubtract, "date": "2026-01-31", "duration": "1.000", "unit": "days"}, time.Time{}, false); err == nil || !strings.Contains(err.Error(), "can be 1 or 1000") {
 		t.Errorf("subtract 1.000 days = %v, %v, want it refused, and why", got, err)
 	}
 	for value, want := range map[any]float64{"-6.200": -6.2, " 106.816 ": 106.816, 3.0: 3, "0": 0} {

@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { CreatedEndpointKeyResourceEnvironment } from './createdEndpointKeyResourceEnvironment';
 
 export interface CreatedEndpointKeyResource {
   /** A URL to the JSON Schema for this object. */
@@ -15,6 +16,8 @@ export interface CreatedEndpointKeyResource {
      * @nullable
      */
   endpoints: string[] | null;
+  /** The side of the API the key opens. No key opens both. */
+  environment: CreatedEndpointKeyResourceEnvironment;
   id: string;
   /** A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. */
   name: string;

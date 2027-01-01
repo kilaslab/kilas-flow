@@ -325,8 +325,8 @@ func TestHungNodeHonoursTheNodeTimeoutAndTheHostSurvives(t *testing.T) {
 	}
 	if run := engineNodeRun(t, result, "hostile"); run.Error == nil {
 		t.Fatal("the hanging node's trace row carries no diagnostic")
-	} else if !strings.Contains(run.Error.Error(), "deadline") {
-		t.Errorf("diagnostic = %v, want the deadline the node set", run.Error)
+	} else if !strings.Contains(run.Error.Error(), "its Timeout of 2 seconds") {
+		t.Errorf("diagnostic = %v, want the Timeout the node set", run.Error)
 	}
 
 	// Then with the engine's default: the node's timeout fails the execution,
@@ -337,8 +337,8 @@ func TestHungNodeHonoursTheNodeTimeoutAndTheHostSurvives(t *testing.T) {
 	if err == nil {
 		t.Fatal("Run() error = nil, want the hang to fail the execution by default")
 	}
-	if !strings.Contains(err.Error(), "deadline") {
-		t.Errorf("error = %v, want it to name the deadline", err)
+	if !strings.Contains(err.Error(), "its Timeout of 2 seconds") {
+		t.Errorf("error = %v, want it to name the Timeout", err)
 	}
 
 	// The host survived both, and its other tenants are unaffected.

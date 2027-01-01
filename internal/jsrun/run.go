@@ -131,7 +131,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	}
 	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
 	v.clock = clock
-	answer := host{node: clock.node(answers), pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
+	answer := host{node: clock.node(answers), pair: answers.Pair, previous: answers.Previous, staticData: answers.StaticData, call: answers.Call, console: printed.write}
 	if err := v.install(string(state), parsed, mode, answer); err != nil {
 		return Executed{}, err
 	}
@@ -347,28 +347,37 @@ func bounded(err error) error {
 	return err
 }
 
+// noPreviousNode is an object whose fields read as undefined, as an expression's.
+const noPreviousNode = "{}"
+
 // hostFor answers what the code asks of the server, from the roots,
 // recording in the job's ledger what the helpers hand out.
 func hostFor(roots Roots, handedOut *ledger) Host {
 	return Host{
 		StaticData: handedOut.staticData(roots.Helpers),
 		Call:       handedOut.call(roots.Helpers),
-		Node: func(name string) (string, bool) {
+		Node: func(name string) (string, []string, bool) {
 			if roots.Node == nil {
-				return "", false
+				return "", nil, false
 			}
 			view, ok := roots.Node(name)
 			if !ok {
-				return "", false
+				return "", nil, false
 			}
 			if view.Items == nil {
 				view.Items = []map[string]any{}
 			}
-			encoded, err := json.Marshal(view)
+			files, filesOf, shown := filesOfView(view.Files)
+			encoded, err := json.Marshal(struct {
+				NodeView
+				Files   []map[string]wireBinary `json:"files,omitempty"`
+				FilesOf []int                   `json:"filesOf,omitempty"`
+			}{view, files, filesOf})
 			if err != nil {
-				return "", false
+				return "", nil, false
 			}
-			return string(encoded), true
+			handedOut.showed(shown)
+			return string(encoded), sortedKeys(shown), true
 		},
 		Weigh: func(name string) (memory int64) {
 			if roots.Node == nil {
@@ -378,6 +387,11 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 			for _, item := range view.Items {
 				memory += runmemory.InScript(item)
 			}
+			files, filesOf, _ := filesOfView(view.Files)
+			for _, entry := range files {
+				memory += runmemory.FilesInScript(len(entry))
+			}
+			memory += runmemory.FilesInScript(0) * int64(len(filesOf))
 			return memory
 		},
 		Pair: func(name string, index int) (int, string) {
@@ -385,6 +399,20 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 				return -1, "item lineage is not available here"
 			}
 			return roots.Pair(name, index)
+		},
+		Previous: func(index int) string {
+			if roots.Previous == nil {
+				return noPreviousNode
+			}
+			previous := roots.Previous(index)
+			if previous == nil {
+				return noPreviousNode
+			}
+			encoded, err := json.Marshal(previous)
+			if err != nil {
+				return noPreviousNode
+			}
+			return string(encoded)
 		},
 	}
 }

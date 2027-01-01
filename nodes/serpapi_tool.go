@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -271,7 +272,7 @@ func (tool *serpAPITool) Invoke(ctx context.Context, arguments json.RawMessage) 
 		return "", tool.fail("the SerpAPI request could not be built")
 	}
 	request.Header.Set("Accept", "application/json")
-	response, err := tool.client.Do(request)
+	response, err := awaiting.Do(tool.client, request)
 	if err != nil {
 		// The key is in the URL, so the transport error is redacted and
 		// the key scrubbed from whatever is left.

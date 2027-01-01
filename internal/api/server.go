@@ -346,6 +346,7 @@ func NewServer(deps Deps) *Server {
 		Sessions:  deps.AuthIssuer,
 		Users:     deps.AuthStore,
 		Cookies:   sessionCookies(deps.Config),
+		Names:     middleware.NewNames(deps.SignIn.NewDefaults, deps.Config.Server.PublicURL),
 		APIPrefix: APIPrefix,
 	}))
 	// Mounted for every request, but inert unless a request carries an embed
@@ -369,6 +370,7 @@ func NewServer(deps Deps) *Server {
 	// workflow binding, while a session, a tenant-wide key and an
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
+	router.Use(middleware.RefuseStagingIDs)
 
 	documentsSignIn := deps.SignIn.On(context.Background())
 	if !documentsSignIn {

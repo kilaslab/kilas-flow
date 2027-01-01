@@ -134,14 +134,16 @@ func TestAnIntervalOutOfRangeIsRefusedTheWayN8NRefusesIt(t *testing.T) {
 func TestAnIntervalCronCannotAnchorSaysSo(t *testing.T) {
 	t.Parallel()
 
-	// Cron counts from the calendar and n8n counts from activation. For an
-	// interval of one they agree exactly and there is nothing to report, and
-	// weeks are counted from the last run here too.
+	// n8n counts from the last run, and so do we, but for months that go evenly into
+	// a year: those begin in January.
 	for _, quiet := range []map[string]any{
 		{"field": "days", "daysInterval": float64(1)},
 		{"field": "weeks", "weeksInterval": float64(1)},
 		{"field": "weeks", "weeksInterval": float64(2)},
 		{"field": "months", "monthsInterval": float64(1)},
+		{"field": "months", "monthsInterval": float64(5)},
+		{"field": "days", "daysInterval": float64(3)},
+		{"field": "hours", "hoursInterval": float64(5)},
 		{"field": "minutes", "minutesInterval": float64(5)},
 	} {
 		intervals := scheduler.ReadRule(map[string]any{"interval": []any{quiet}})
@@ -151,7 +153,6 @@ func TestAnIntervalCronCannotAnchorSaysSo(t *testing.T) {
 	}
 
 	for name, stored := range map[string]map[string]any{
-		"every 3 days":   {"field": "days", "daysInterval": float64(3)},
 		"every 6 months": {"field": "months", "monthsInterval": float64(6)},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -217,6 +218,12 @@ func TestASchedulePinnedToAnHourFiresTheNightTheClocksGoForward(t *testing.T) {
 			[]string{"2026-03-08 03:00 EDT", "2026-03-08 04:00 EDT", "2026-03-09 02:00 EDT"}},
 		"half an hour of change": {"TZ=Australia/Lord_Howe 15 2 * * *", "2026-10-03T06:00:00Z",
 			[]string{"2026-10-04 02:30 +11", "2026-10-05 02:15 +11"}},
+		"a weekly run on the day of a change at midnight": {"TZ=Asia/Beirut 30 2 * * 0", "2026-03-22T01:00:00Z",
+			[]string{"2026-03-29 02:30 EEST", "2026-04-05 02:30 EEST"}},
+		"the day after half an hour back": {"TZ=Australia/Lord_Howe 0 0 * * *", "2026-04-04T12:30:00Z",
+			[]string{"2026-04-05 00:00 +11", "2026-04-06 00:00 +1030", "2026-04-07 00:00 +1030"}},
+		"two hours back, each time once": {"TZ=Antarctica/Troll 30 1,2,3 * * *", "2026-10-24T22:00:00Z",
+			[]string{"2026-10-25 01:30 +02", "2026-10-25 02:30 +02", "2026-10-25 03:30 +00"}},
 		"another day": {"TZ=America/New_York 30 2 * * 1", "2026-03-07T12:00:00Z",
 			[]string{"2026-03-09 02:30 EDT"}},
 		"a schedule that runs through the hours": {"TZ=America/New_York */30 * * * *", "2026-03-08T06:30:00Z",

@@ -17,6 +17,7 @@ import "sort"
 // is told about both at once, not about the cycle only after the credential
 // is fixed.
 func IllegalCycles(document Document, catalog Catalog) [][]string {
+	document = ReadTexts(document, catalog)
 	nodes := make(map[string]Node, len(document.Nodes))
 	definitions := make(map[string]NodeDefinition, len(document.Nodes))
 	order := make([]string, 0, len(document.Nodes))

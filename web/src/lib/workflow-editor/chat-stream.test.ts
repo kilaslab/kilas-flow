@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ExecutionEvent } from './event-stream.svelte';
-import { reduceChatStream } from './chat-stream';
+import { reduceChatStream, settledTools } from './chat-stream';
 
 let id = 0;
 function ai(kind: string, data: Record<string, unknown> = {}): ExecutionEvent {
@@ -63,8 +63,8 @@ describe('reduceChatStream', () => {
 			ai('ai.tool.failed', { tool: 'lookup', error: 'no second', call: { id: 'c2' } })
 		]);
 		expect(state.tools).toEqual([
-			{ key: 'lookup#1', name: 'lookup', status: 'done', input: { id: 1 }, output: 'first' },
-			{ key: 'lookup#2', name: 'lookup', status: 'failed', input: { id: 2 }, error: 'no second' }
+			{ key: 'lookup#1', call: 'c1', name: 'lookup', status: 'done', input: { id: 1 }, output: 'first' },
+			{ key: 'lookup#2', call: 'c2', name: 'lookup', status: 'failed', input: { id: 2 }, error: 'no second' }
 		]);
 	});
 
@@ -91,5 +91,25 @@ describe('reduceChatStream', () => {
 	it('reads an event forwarded under the generic name by its type', () => {
 		const state = reduceChatStream([{ ...ai('ai.model.delta', { delta: 'x' }), type: 'ai.model.delta' }]);
 		expect(state.text).toBe('x');
+	});
+});
+
+describe('settledTools', () => {
+	const started = (tool: string, id: string) => ai('ai.tool.started', { tool, call: { id } });
+	const run = (status: string, calls: object[] = []) => ({ status, nodeRuns: [{ nodeId: 'agent', aiLog: { entries: calls } }] }) as unknown as Parameters<typeof settledTools>[1];
+	const statuses = (tools: ReturnType<typeof settledTools>) => tools.map((tool) => tool.status);
+
+	it('gives a tool whose end the stream lost the outcome that the run recorded', () => {
+		const { tools } = reduceChatStream([started('search', 'a'), started('search', 'b'), started('lookup', 'c'), ai('ai.tool.completed', { tool: 'lookup', call: { id: 'c' }, detail: 'kept' })]);
+		const settled = settledTools(tools, run('succeeded', [{ id: 'a', status: 'completed', output: '3 rows' }, { id: 'b', status: 'failed', error: 'no answer' }]));
+		expect(settled).toMatchObject([{ status: 'done', output: '3 rows' }, { status: 'failed', error: 'no answer' }, { status: 'done', output: 'kept' }]);
+	});
+
+	it('leaves none running once the run is over, and one of a run that waits as it is', () => {
+		const { tools } = reduceChatStream([started('search', 'a')]);
+		expect(statuses(settledTools(tools, run('succeeded')))).toEqual(['done']);
+		expect(statuses(settledTools(tools, run('failed')))).toEqual(['failed']);
+		expect(statuses(settledTools(tools, run('cancelled')))).toEqual(['failed']);
+		expect(statuses(settledTools(tools, run('waiting')))).toEqual(['running']);
 	});
 });

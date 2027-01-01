@@ -19,6 +19,8 @@
 		workflowId: string;
 		nodeId: string;
 		mode: string;
+		/** Set where a call ends the wait, and not a decision. */
+		resumeMethod?: string;
 		expiresAt: string;
 	};
 
@@ -67,7 +69,8 @@
 		problem = null;
 		decided = null;
 		try {
-			const response = await fetch(`/resume/${encodeURIComponent(activeToken)}`, { headers: { Accept: 'application/json' } });
+			// Without /info, a GET is the call that some waits go on with.
+			const response = await fetch(`/resume/${encodeURIComponent(activeToken)}/info`, { headers: { Accept: 'application/json' } });
 			const body: unknown = await response.json().catch(() => null);
 			if (response.ok && typeof body === 'object' && body !== null && 'executionId' in body) info = body as WaitInfo;
 			else refusal = refusalOf(body);
@@ -129,6 +132,7 @@
 		info ? new Date(info.expiresAt).toLocaleString(currentLocale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''
 	);
 	const isApproval = $derived(info !== null && (info.mode === 'approval' || info.mode === ''));
+	const waitsForCall = $derived(info !== null && (Boolean(info.resumeMethod) || info.mode === 'webhook' || info.mode === 'callback'));
 	const field = 'rounded-md border border-input bg-background px-2 text-sm pointer-coarse:text-base text-foreground placeholder:text-muted-foreground';
 </script>
 
@@ -158,9 +162,9 @@
 				<Button class="mt-4" variant="outline" onclick={() => void load(token)}>{m.common_try_again()}</Button>
 			{/if}
 		{:else if info && !isApproval}
-			<!-- A timer or webhook wait has no decision to record: Approve and
+			<!-- A wait for a time or a call has no decision to record: Approve and
 			     Reject here would post a decision the resume URL cannot read. -->
-			{@render outcome(m.auth_not_an_approval(), m.auth_waiting_elsewhere_body())}
+			{@render outcome(m.auth_not_an_approval(), waitsForCall ? m.auth_waiting_for_call_body() : m.auth_waiting_elsewhere_body())}
 		{:else if info}
 			{@render outcome(m.auth_approval_requested(), m.auth_approval_body())}
 			<p class="mt-1 text-sm leading-6 text-muted-foreground">{m.auth_approval_deadline({ date: deadline })}</p>

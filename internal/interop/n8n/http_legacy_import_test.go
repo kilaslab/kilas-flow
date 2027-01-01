@@ -80,13 +80,13 @@ func TestAVersion1HTTPRequestKeepsItsResponseAndOptions(t *testing.T) {
 		"responseFormat": "file", "outputPropertyName": "invoice", "fullResponse": true, "neverError": true,
 		"requestTimeoutSeconds": 5.0, "genericAuthType": "httpHeaderAuth",
 		// POST follows a redirect only under Follow All Redirects.
-		"followRedirects": false,
+		"followRedirects": false, "batchSize": 2.0, "batchIntervalMs": 100.0,
 	} {
 		if parameters[key] != want {
 			t.Errorf("%s = %#v, want %#v", key, parameters[key], want)
 		}
 	}
-	for _, field := range []string{"options.allowUnauthorizedCerts", "options.batching", "options.proxy", "authentication"} {
+	for _, field := range []string{"options.allowUnauthorizedCerts", "options.proxy", "authentication"} {
 		if _, found := issueOn(result, field); !found {
 			t.Errorf("nothing is said about %s: %+v", field, result.Unsupported)
 		}

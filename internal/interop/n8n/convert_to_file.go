@@ -1,9 +1,11 @@
 package n8n
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // --- Convert to File -----------------------------------------------------------
@@ -80,10 +82,23 @@ func convertToFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := copyToN8N(node.Parameters, "operation", "mode", "sourceProperty", "binaryPropertyName")
 	if source, ok := node.Parameters["options"].(map[string]any); ok && len(source) > 0 {
 		options := map[string]any{}
+		var own []string
 		for key, value := range source {
-			options[key] = toN8NValue(value)
+			if key != nodes.ConvertToFileColumns && key != nodes.ConvertToFileOnlyColumns {
+				options[key] = toN8NValue(value)
+			} else if value != nil && value != "" && value != false {
+				own = append(own, key)
+			}
 		}
 		written["options"] = options
+		if len(own) > 0 {
+			slices.Sort(own)
+			return written, []Lossy{{
+				Severity: SeverityLossy, Field: "options." + own[0],
+				Reason: "this step orders or chooses the columns of its file, and n8n writes every field in the order the items have them; " +
+					"put an Edit Fields step that sets the fields in that order before it in n8n",
+			}}
+		}
 	}
 	return written, nil
 }

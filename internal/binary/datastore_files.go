@@ -1,6 +1,7 @@
 package binary
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -50,23 +51,12 @@ func (store *FileStore) PutDatastoreFile(tenantID, datastoreID string, body io.R
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", 0, fmt.Errorf("create data table file directory: %w", err)
 	}
-	path := filepath.Join(directory, id)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	written, err := store.put(tenantID, filepath.Join(directory, id), body, limit)
+	if errors.Is(err, ErrTooLarge) {
+		return "", 0, err
+	}
 	if err != nil {
-		return "", 0, fmt.Errorf("create data table file: %w", err)
-	}
-	written, copyErr := store.write(file, io.LimitReader(body, limit+1))
-	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil {
-		_ = os.Remove(path)
-		if copyErr != nil {
-			return "", 0, fmt.Errorf("write data table file: %w", copyErr)
-		}
-		return "", 0, fmt.Errorf("write data table file: %w", closeErr)
-	}
-	if written > limit {
-		_ = os.Remove(path)
-		return "", 0, fmt.Errorf("%w of %d bytes", ErrTooLarge, limit)
+		return "", 0, fmt.Errorf("write data table file: %w", err)
 	}
 	return id, written, nil
 }

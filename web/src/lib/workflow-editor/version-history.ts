@@ -167,6 +167,10 @@ export function publishEventSentence(event: Pick<WorkflowPublishEventResource, '
 			return m.versions_event_unpublished({ revision: revisionLabel });
 		case 'restored':
 			return m.versions_event_restored({ revision: revisionLabel });
+		case 'staged':
+			return m.versions_event_staged({ revision: revisionLabel });
+		case 'unstaged':
+			return m.versions_event_unstaged({ revision: revisionLabel });
 		default:
 			return m.versions_event_changed({ revision: revisionLabel });
 	}
@@ -186,6 +190,10 @@ export function publishEventActionLabel(event: Pick<WorkflowPublishEventResource
 			return m.versions_action_unpublished();
 		case 'restored':
 			return m.versions_action_restored();
+		case 'staged':
+			return m.versions_action_staged();
+		case 'unstaged':
+			return m.versions_action_unstaged();
 	}
 }
 

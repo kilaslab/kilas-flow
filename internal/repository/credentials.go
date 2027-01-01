@@ -143,13 +143,18 @@ func (store *GORMCredentialStore) Create(ctx context.Context, tenant TenantScope
 // host to another server, a wider scope — must send them again, or clear them;
 // see credentials.RequireSecretsOnNewTarget.
 //
+// A credential whose secrets cannot be read any more, because the server runs with
+// another encryption key, is updated too, when every secret is sent again. Nothing of
+// the old ones is carried over then, and its id stays, so the workflows that use it go
+// on. See credentials.RequireEverySecret.
+//
 // What is written was merged from the row as it was read, so it is written only
 // over that same row. One that changed in between (a token refresh stored a
 // new refresh token, a Connect finished) is read and merged again: written
 // over, the change would be lost, and a lost refresh token is a credential
 // that has to be connected again.
 func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record) (credentials.Record, error) {
-	updated, _, err := store.update(ctx, tenant, credentialID, func(credentials.Record, map[string]string) (credentials.Record, bool) {
+	updated, _, err := store.update(ctx, tenant, credentialID, true, func(credentials.Record, map[string]string) (credentials.Record, bool) {
 		return record, true
 	})
 	return updated, err
@@ -203,7 +208,7 @@ func (store *GORMCredentialStore) updateFrom(ctx context.Context, tenant TenantS
 	}
 	before.Fields = fields
 	var refused error
-	record, written, err := store.update(ctx, tenant, credentialID, func(now credentials.Record, fields map[string]string) (credentials.Record, bool) {
+	record, written, err := store.update(ctx, tenant, credentialID, false, func(now credentials.Record, fields map[string]string) (credentials.Record, bool) {
 		var chosen map[string]string
 		name := now.Name
 		now.Fields = fields
@@ -224,7 +229,11 @@ const credentialUpdateAttempts = 20
 // update writes the change that change makes of the stored credential and its
 // whole payload, references unresolved. change is asked again when the row changed
 // before the write, and a change it refuses writes nothing.
-func (store *GORMCredentialStore) update(ctx context.Context, tenant TenantScope, credentialID string, change func(credentials.Record, map[string]string) (credentials.Record, bool)) (credentials.Record, bool, error) {
+//
+// replaces says that the change may stand in for secrets that cannot be read any more,
+// because the key they were saved with is lost: it is then asked with the fields that
+// were stored in the clear, and has to bring every secret again.
+func (store *GORMCredentialStore) update(ctx context.Context, tenant TenantScope, credentialID string, replaces bool, change func(credentials.Record, map[string]string) (credentials.Record, bool)) (credentials.Record, bool, error) {
 	if err := store.ready(tenant); err != nil {
 		return credentials.Record{}, false, err
 	}
@@ -234,12 +243,22 @@ func (store *GORMCredentialStore) update(ctx context.Context, tenant TenantScope
 			return credentials.Record{}, false, mapNotFound(err, "credential")
 		}
 		previous, stored, err := store.openStored(model)
+		lost := replaces && credentials.Undecryptable(err)
+		if lost {
+			previous, err = credentialFromModel(model)
+			stored = credentials.ReadableFields(previous)
+		}
 		if err != nil {
 			return credentials.Record{}, false, err
 		}
 		record, wanted := change(previous, stored)
 		if !wanted {
 			return previous, false, nil
+		}
+		if lost {
+			if err := credentials.RequireEverySecret(previous, record.Fields); err != nil {
+				return credentials.Record{}, false, err
+			}
 		}
 		read := model.Payload
 		if err := store.apply(&model, previous, stored, record); err != nil {

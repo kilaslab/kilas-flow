@@ -8,9 +8,11 @@ package engine_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -137,6 +139,86 @@ func TestAWebhookWaitResumesWithTheCallAsOneItem(t *testing.T) {
 			}
 			if len(item) != 4 {
 				t.Errorf("item keys = %v, want headers, params, query and body", item)
+			}
+		})
+	}
+}
+
+// A Wait goes on with the method its step asks for, so a link in a mail can end one. Any
+// other method, and a program that only looks at the link, leaves it waiting.
+func TestAWebhookWaitGoesOnWithTheMethodItAsksFor(t *testing.T) {
+	all := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	for _, test := range []struct {
+		name       string
+		parameters map[string]any
+		takes      []string
+		shown      string
+	}{
+		{"without the setting", nil, []string{"POST"}, "POST"},
+		{"GET", map[string]any{"httpMethod": "GET"}, []string{"GET"}, "GET"},
+		{"DELETE", map[string]any{"httpMethod": "DELETE"}, []string{"DELETE"}, "DELETE"},
+		{"any", map[string]any{"httpMethod": "ANY"}, all, "ANY"},
+		{"from an expression", map[string]any{"httpMethod": map[string]any{"mode": "expression", "value": "{{ 'ge' + 't' }}"}}, []string{"GET"}, "GET"},
+		{"GET with a limit", map[string]any{"httpMethod": "GET", "limitWaitTime": true, "limitAmount": float64(1)}, []string{"GET"}, "GET"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+			var passCalls int
+			var passInputs []workflow.NodeInput
+			waitRegisterFakes(t, executors, &waitSuspender{}, &passCalls, &passInputs)
+			document := webhookWaitWorkflow()
+			maps.Copy(document.Nodes[1].Parameters, test.parameters)
+			saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := waitTestService(t, store, catalog, executors, "worker-1")
+			if worked, err := service.RunOnce(ctx); err != nil || !worked {
+				t.Fatalf("RunOnce(suspend) = (%v, %v)", worked, err)
+			}
+			wait, err := store.FindActiveWait(ctx, tenant, queued.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if links, found := service.WaitingLinks(ctx, tenant, queued.ID); !found || links.ResumeMethod != test.shown {
+				t.Errorf("links = %+v, want the method %s", links, test.shown)
+			}
+			call := func(method string) *httptest.ResponseRecorder {
+				recorder := httptest.NewRecorder()
+				handlers.NewResume(service, fixedTenant(tenant)).Handler().ServeHTTP(recorder, httptest.NewRequest(method, "/resume/"+wait.ResumeToken+"?ok=yes", nil))
+				return recorder
+			}
+			for _, method := range append([]string{http.MethodHead, http.MethodOptions}, all...) {
+				if slices.Contains(test.takes, method) {
+					continue
+				}
+				if refused := call(method); refused.Code != http.StatusMethodNotAllowed || !strings.Contains(refused.Body.String(), "this wait") || !strings.Contains(refused.Header().Get("Allow"), test.takes[0]) {
+					t.Errorf("%s = %d %s, Allow %q, want 405 with the method it takes", method, refused.Code, refused.Body, refused.Header().Get("Allow"))
+				}
+			}
+			if _, err := store.FindActiveWait(ctx, tenant, queued.ID); err != nil {
+				t.Fatalf("a refused call ended the wait: %v", err)
+			}
+			if answer := call(test.takes[0]); answer.Code != http.StatusOK || answer.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("%s = %d %s, want it resumed", test.takes[0], answer.Code, answer.Body)
+			}
+			if again := call(test.takes[0]); again.Code != http.StatusConflict {
+				t.Errorf("a second call = %d %s, want 409", again.Code, again.Body)
+			}
+			if worked, err := service.RunOnce(ctx); err != nil || !worked {
+				t.Fatalf("RunOnce(resume) = (%v, %v)", worked, err)
+			}
+			if len(passInputs) != 1 || len(passInputs[0]["main"]) != 1 {
+				t.Fatalf("done inputs = %+v, want one item", passInputs)
+			}
+			item := passInputs[0]["main"][0].JSON
+			if _, headers := item["headers"].(map[string]any); !headers || !reflect.DeepEqual(item["query"], map[string]any{"ok": "yes"}) ||
+				!reflect.DeepEqual(item["params"], map[string]any{}) || !reflect.DeepEqual(item["body"], map[string]any{}) {
+				t.Errorf("item = %#v, want the call with an empty body", item)
 			}
 		})
 	}

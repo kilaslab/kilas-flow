@@ -748,6 +748,25 @@ their stored binary payloads. Set it beside retention, which goes by age
 alone, so that many calls in a short time can't fill the disk. The runs of
 one workspace never push out those of another, and a run that waits stays.
 
+### execution.make_room
+
+`KILASFLOW_EXECUTION_MAKE_ROOM` (string). Default: `auto`.
+
+Deletes the oldest finished runs, with their stored binary
+payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+as there is that much room again. Each workspace keeps its newest 100 runs,
+and a run that is queued, at work or waiting always stays. If the disk fills
+up all the same, webhooks, forms, chats and API endpoints get a 503 until
+there is room. After a minute of that, where the runs are what fills it, newer
+ones go too, down to the last one of each workspace.
+
+auto switches this on for a new server and leaves it off where a database
+from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+Such a server only says in its log that the disk runs low.
+
+It can't see the disk of a PostgreSQL server: set retention_runs there.
+
 ### execution.wait_sweep_interval
 
 `KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL` (duration). Default: `10s`.
@@ -1071,7 +1090,8 @@ nobody can act on.
 Every process of one installation shares it, and nothing else may: a
 server deletes files whose execution its own database does not have,
 so an installation with another database, a staging copy included,
-needs a directory of its own.
+needs a directory of its own. A file that was being written when a server
+was killed is deleted a day later.
 
 ### binary.max_bytes
 

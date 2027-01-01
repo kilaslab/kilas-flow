@@ -47,7 +47,7 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 			ID: "exec-timer", WorkflowID: "wf-1", WorkflowVersionID: "wfv-1",
 			Status: execution.StatusWaiting, Trigger: execution.TriggerManual,
 		},
-		links: engine.ResumeLinks{ResumeURL: "/resume/tok", ResumeAt: &resumeAt},
+		links: engine.ResumeLinks{ResumeURL: "/resume/tok", ResumeMethod: "POST", ResumeAt: &resumeAt},
 	}
 	handler := NewExecutions(controller, nil, nil, nil, nil)
 	output, err := handler.Get(context.Background(), &getExecutionInput{Data: true, ID: "exec-timer"})
@@ -70,6 +70,9 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 	}
 	if got := strings.Trim(string(body["resumeUrl"]), `"`); got != "/resume/tok" {
 		t.Errorf("resumeUrl = %s, want the machine resume link", body["resumeUrl"])
+	}
+	if got := strings.Trim(string(body["resumeMethod"]), `"`); got != "POST" {
+		t.Errorf("resumeMethod = %s, want the method the link takes", body["resumeMethod"])
 	}
 
 	// An approval wait links its page and has no resume time of its own.

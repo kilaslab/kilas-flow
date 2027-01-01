@@ -100,13 +100,16 @@ In Claude Code the plugin also connects: skip the command above, type
 > Build it in KilasFlow and test it.
 
 The agent looks up the nodes, saves the workflow, runs it and reads what each step did.
-It then gives you a link to the workflow. Two things are yours to do there:
+It then gives you a link to the workflow. Three things are yours to do there:
 
 - **Add the credentials.** The agent can use the ones you have saved, but can't read or
   add any.
 - **Switch it on.** Until then its schedule doesn't start it. To let the agent do this
   for the workflows it makes itself, tick **Switch on the workflows it makes itself** when
   you make its key. Yours stay out of its reach.
+- **Staging.** The agent sees what is on [staging](/concepts/api-endpoints/#staging) and its
+  runs. You put a version there and promote it, or give the agent a key for the whole
+  workspace.
 
 ## Claude, ChatGPT and OpenAI Dots
 

@@ -17,7 +17,7 @@
 //	binaries       the tenant's payload directory
 //	runs           node runs, waits, executions
 //	definitions    secret bindings, credentials, versions, publish events, workflows
-//	sessions       the in-process conversation memory
+//	sessions       the in-process conversation memory, and the process of its community nodes
 //	datastores     the catalogue rows and the physical tables
 //	vectors        vector collections and their documents
 //	identity       api keys, users, then the tenant row itself

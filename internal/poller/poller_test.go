@@ -41,6 +41,11 @@ func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, 
 	return nil
 }
 
+func (store *memoryCursors) Defer(_ context.Context, due repository.DuePoll, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+" deferred")
+	return nil
+}
+
 func (store *memoryCursors) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
 	return true, nil
 }
@@ -90,7 +95,7 @@ func TestTickQueuesOneExecutionPerItemAndAdvancesTheCursor(t *testing.T) {
 				{JSON: map[string]any{"id": "m2"}},
 			}},
 		},
-		Queue: func(context.Context, string, string, string, string, json.RawMessage) error {
+		Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error {
 			queued++
 			return nil
 		},
@@ -133,7 +138,7 @@ func TestTickKeepsTheOldCursorWhenQueueFails(t *testing.T) {
 				{JSON: map[string]any{"id": "m1"}},
 			}},
 		},
-		Queue: func(context.Context, string, string, string, string, json.RawMessage) error {
+		Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error {
 			return errors.New("queue down")
 		},
 		Request:  func(string) engine.Request { return engine.Request{} },
@@ -173,7 +178,10 @@ func TestAPanicInAPollFailsThatPollAlone(t *testing.T) {
 	service, err := poller.New(poller.Options{
 		Cursors: cursors, Versions: memoryVersions{document: document}, WorkerID: "test", Logger: slog.New(slog.DiscardHandler),
 		Handlers: map[string]poller.Handler{"test.bad": panickingHandler{}, "test.good": onceHandler{items: []workflow.Item{{JSON: map[string]any{}}}}},
-		Queue:    func(context.Context, string, string, string, string, json.RawMessage) error { queued++; return nil },
+		Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error {
+			queued++
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +255,7 @@ func TestASlowPollDoesNotHoldUpTheOthers(t *testing.T) {
 				return nil, "read", nil
 			}),
 		},
-		Queue: func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+		Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error { return nil },
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

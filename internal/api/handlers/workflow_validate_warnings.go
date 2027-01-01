@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -23,50 +22,6 @@ import (
 // expression out of `{{` as it is typed, and shows on the node that its
 // credential is gone or not connected. Whoever writes the document elsewhere, an
 // agent above all, gets a run that sends the braces as they are, or stops.
-
-// literalTemplate is an expression's braces around something only an expression
-// reads. Braces alone are common in text that is sent on: a message template of
-// another service has its own.
-var literalTemplate = regexp.MustCompile(`\{\{[^{}]*\$(?:json|node|input|items|binary|now|today|vars|workflow|execution|runIndex|itemIndex|\()`)
-
-// literalTemplateWarnings names the fixed texts that hold an expression, which
-// is sent as it is written. Code is left alone: it may build such a text.
-func literalTemplateWarnings(document workflow.Document) []ValidationWarning {
-	var warnings []ValidationWarning
-	for index, candidate := range document.Nodes {
-		if candidate.Disabled || candidate.Type == nodes.StickyNoteNodeType {
-			continue
-		}
-		var walk func(value any, path []any)
-		walk = func(value any, path []any) {
-			if expression.IsExpression(value) {
-				return
-			}
-			switch typed := value.(type) {
-			case map[string]any:
-				for _, key := range slices.Sorted(maps.Keys(typed)) {
-					if !strings.HasSuffix(strings.ToLower(key), "code") {
-						walk(typed[key], append(slices.Clone(path), key))
-					}
-				}
-			case []any:
-				for position, entry := range typed {
-					walk(entry, append(slices.Clone(path), position))
-				}
-			case string:
-				if literalTemplate.MatchString(typed) {
-					warnings = append(warnings, ValidationWarning{
-						NodeID: candidate.ID, Field: parameterPointer(index, path),
-						Reason: fmt.Sprintf(`node %q: parameter %q holds an expression as plain text, so it is used as it is written. To have it worked out, store {"mode":"expression","value":"…"} there`,
-							candidate.Name, expression.PathString(path)),
-					})
-				}
-			}
-		}
-		walk(candidate.Parameters, nil)
-	}
-	return warnings
-}
 
 // readThoughNotOffered are parameters a node reads in a document from before, or
 // from an import, and doesn't show.

@@ -119,7 +119,7 @@ function firstErrorOffset(body: string): number | null {
 type Token = { kind: 'number' | 'string' | 'template' | 'ident' | 'punct'; text: string; at: number };
 
 /** Ordered longest first, as the server's multiCharacterOperators. */
-const OPERATORS = ['...', '===', '!==', '?.', '??', '=>', '==', '!=', '<=', '>=', '&&', '||'];
+const OPERATORS = ['...', '===', '!==', '?.', '??', '=>', '==', '!=', '<=', '>=', '&&', '||', '**'];
 const SINGLE = '+-*/%!<>()[]{}.?:,;=';
 
 /**

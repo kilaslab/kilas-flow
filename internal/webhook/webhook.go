@@ -105,6 +105,8 @@ type Handler struct {
 	runner      Runner
 	credentials repository.CredentialRepository
 	events      *events.Broker
+	// full says that the disk has no room for another run. Nil never does.
+	full func() bool
 	// streams holds the connections a Respond to Webhook node answered with
 	// an event stream. Nil answers such a response with a 503.
 	streams     *eventstream.Hub
@@ -169,13 +171,13 @@ type Handler struct {
 	formFollow *FormFollow
 }
 
-// TimezoneReader answers the zone a workflow version's runs read the clock in.
+// TriggerContextReader answers what a workflow version's runs know of their workflow.
 // The engine's Service implements it.
-type TimezoneReader interface {
-	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
+type TriggerContextReader interface {
+	TriggerContext(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (expression.WorkflowContext, error)
 }
 
-var _ TimezoneReader = (*engine.Service)(nil)
+var _ TriggerContextReader = (*engine.Service)(nil)
 
 // filterClock is the clock of a trigger's own filter: the one the run would
 // read. A runner that cannot tell the zone leaves it UTC.
@@ -184,9 +186,9 @@ func (handler *Handler) filterClock(ctx context.Context, binding repository.Webh
 	if handler.now != nil {
 		clock.Now = handler.now()
 	}
-	if reader, ok := handler.runner.(TimezoneReader); ok {
-		clock.Timezone = func() (string, error) {
-			return reader.WorkflowTimezone(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
+	if reader, ok := handler.runner.(TriggerContextReader); ok {
+		clock.Workflow = func() (expression.WorkflowContext, error) {
+			return reader.TriggerContext(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
 		}
 	}
 	return clock
@@ -272,6 +274,28 @@ func (handler *Handler) count(tenant, outcome string) {
 		handler.metrics.WebhookRequest(tenant, outcome)
 	}
 }
+
+// WithRoom has new deliveries turned away while full says that the disk is. What is
+// running needs the last of it to end, and a run that could not be stored would be
+// lost after the sender was told that it was taken.
+func (handler *Handler) WithRoom(full func() bool) *Handler {
+	handler.full = full
+	return handler
+}
+
+// refuseFull answers a delivery there is no room for.
+func (handler *Handler) refuseFull(w http.ResponseWriter, binding repository.WebhookBinding) bool {
+	if handler.full == nil || !handler.full() {
+		return false
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	w.Header().Set("Retry-After", strconv.Itoa(fullRetryAfter))
+	problem(w, http.StatusServiceUnavailable, "This server's disk is almost full. Nothing was run. Try again later.")
+	return true
+}
+
+// fullRetryAfter is how many seconds a sender waits before it asks a full server again.
+const fullRetryAfter = 10
 
 // WithLogger replaces the handler's logger. A filtered delivery is the only
 // thing this writes: it is the difference between "the workflow ignored my
@@ -541,6 +565,9 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	defer func() { BodyOf(r).Done() }()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		return
+	}
+	if handler.refuseFull(w, binding) {
 		return
 	}
 	if !handler.allowCaller(w, r, binding, countedFirst) {

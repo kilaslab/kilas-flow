@@ -1,11 +1,17 @@
 package n8n_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // TestWaitDefaultsFollowTheNodeVersion covers the defaults n8n omits.
@@ -234,46 +240,85 @@ func splitInBatchesV1Fixture(version, exit string) string {
 	}`
 }
 
-// A v1/v2 loop whose context another node reads is blocked, on the loop, with
-// the reader named: n8n's If on noItemsLeft hands its true branch the last
-// batch's output, and the native loop's done output carries every batch's, so
-// no rewiring of the import is the same run.
-func TestSplitInBatchesV1WhoseContextIsReadIsBlocked(t *testing.T) {
+// An older loop is left through an If on its context, whose true branch gets what the
+// body made of the last batch. It runs here as it was drawn, and nothing is reported.
+func TestSplitInBatchesV1LeavesItsLoopOnNoItemsLeft(t *testing.T) {
 	t.Parallel()
-
-	for name, exit := range map[string]string{
-		"the classic exit":         `={{$node[\"Split In Batches\"].context[\"noItemsLeft\"]}}`,
-		"the batch counter":        `={{ $node[\"Split In Batches\"].context[\"currentRunIndex\"] >= 3 }}`,
-		"the new selector":         `={{ $('Split In Batches').context.noItemsLeft }}`,
-		"a key with no node named": `={{ $node[$json.loopName].context.noItemsLeft }}`,
+	for name, test := range map[string]struct{ exit, want string }{
+		"the classic exit":  {`={{$node[\"Split In Batches\"].context[\"noItemsLeft\"]}}`, "[5]"},
+		"the new selector":  {`={{ $('Split In Batches').context.noItemsLeft }}`, "[5]"},
+		"the batch counter": {`={{ $node[\"Split In Batches\"].context[\"currentRunIndex\"] >= 1 }}`, "[3 4]"},
+		"the last batch":    {`={{ $('Split In Batches').context.currentRunIndex + 1 === $('Split In Batches').context.maxRunIndex }}`, "[5]"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			for _, version := range []string{"1", "2"} {
-				result := importFixture(t, splitInBatchesV1Fixture(version, exit))
-				var found []n8n.ImportIssue
-				for _, issue := range result.Unsupported {
-					if issue.Severity == n8n.SeverityBlocking && issue.Field == "typeVersion" {
-						found = append(found, issue)
-					}
-				}
-				if len(found) != 1 || found[0].NodeName != "Split In Batches" ||
-					!strings.Contains(found[0].Reason, `"Done?"`) || !strings.Contains(found[0].Reason, "`done`") ||
-					!strings.Contains(found[0].Reason, "last batch") {
-					t.Errorf("typeVersion %s: issues = %+v, want one on the loop naming the If, done and the last batch", version, result.Unsupported)
-				}
+		for _, version := range []string{"1", "2"} {
+			result := importFixture(t, splitInBatchesV1Fixture(version, test.exit))
+			if len(result.Unsupported) != 0 {
+				t.Errorf("%s, version %s: issues = %+v, want none", name, version, result.Unsupported)
 			}
-		})
+			if got := finishedWith(t, result.Document); got != test.want {
+				t.Errorf("%s, version %s: Finished got %s, want %s", name, version, got, test.want)
+			}
+		}
 	}
+}
 
-	// v3 keeps no such context either, but its exit is the done output, which
-	// the import wires; only v1 and v2 are checked.
-	result := importFixture(t, strings.Replace(splitInBatchesV1Fixture("1", `={{$node[\"Other Loop\"].context[\"noItemsLeft\"]}}`),
-		`{"id":"a","name":"Manual"`, `{"id":"o","name":"Other Loop","type":"n8n-nodes-base.splitInBatches","typeVersion":3,"position":[0,200],"parameters":{}},
-		{"id":"a","name":"Manual"`, 1))
-	for _, issue := range result.Unsupported {
-		if issue.Severity == n8n.SeverityBlocking && issue.Field == "typeVersion" && issue.NodeName == "Split In Batches" {
-			t.Errorf("issue %+v, want none: the If reads another loop's context", issue)
+// finishedWith runs an imported loop on the numbers 1 to 5, and is what its Finished got.
+func finishedWith(t *testing.T, document workflow.Document) string {
+	t.Helper()
+	items := make([]workflow.Item, 5)
+	for index := range items {
+		items[index] = workflow.Item{JSON: map[string]any{"n": float64(index + 1)}}
+	}
+	document.ID, document.PinData = "wf", map[string][]workflow.Item{"Manual": items}
+	ir, err := workflow.Compile(document, registry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.NewRunner(executors).Run(t.Context(), ir, engine.Request{})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	var got []any
+	for _, run := range result.NodeRuns {
+		if run.NodeID == nodeByName(document, "Finished").ID && !run.Skipped {
+			for _, item := range run.Output[0] {
+				got = append(got, item.JSON["n"])
+			}
+		}
+	}
+	return fmt.Sprint(got)
+}
+
+// Code that gathers every batch of an older loop by the number of its run finds the last
+// run only, and would go on with nothing.
+func TestSplitInBatchesV1GatheredRunByRunIsBlocked(t *testing.T) {
+	t.Parallel()
+	const exit = `={{$node[\"Split In Batches\"].context[\"noItemsLeft\"]}}`
+	for source, blocked := range map[string]bool{
+		`const all = []; let run = 0; do { try { all.push(...$items('Process', 0, run).map(i => i.json)) } catch (e) { return [{json: {all}}] } run++ } while (true)`: true,
+		`return $('Process (1, 2)').all(0, counter)`:   true,
+		`return $node['Process'].first(undefined, 0)`:  true,
+		`return $items('Process', 0, -1)`:              false,
+		`return $items('Process', 0, $runIndex)`:       false,
+		`return $('Process').all()`:                    false,
+		`return $('Process').all().concat(items, [0])`: false,
+	} {
+		written, _ := json.Marshal(source)
+		fixture := strings.Replace(splitInBatchesV1Fixture("1", exit), `"name":"Finished","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[880,0],"parameters":{}`,
+			`"name":"Gather","type":"n8n-nodes-base.code","typeVersion":2,"position":[880,0],"parameters":{"jsCode":`+string(written)+`}`, 1)
+		fixture = strings.ReplaceAll(fixture, `"node":"Finished"`, `"node":"Gather"`)
+		var found []n8n.ImportIssue
+		for _, issue := range importFixture(t, fixture).Unsupported {
+			if issue.Severity == n8n.SeverityBlocking && issue.NodeName == "Split In Batches" {
+				found = append(found, issue)
+			}
+		}
+		if !blocked && len(found) > 0 || blocked && (len(found) != 1 || !strings.Contains(found[0].Reason, `the code of "Gather"`) || !strings.Contains(found[0].Reason, "`done`")) {
+			t.Errorf("%s: issues = %+v, want blocked: %v", source, found, blocked)
 		}
 	}
 }
@@ -300,11 +345,8 @@ func splitInBatchesFixture(version string) string {
 	}`
 }
 
-// TestSplitInBatchesKeepsAndNamesItsResetOption is the other half of the loop
-// contract: the value n8n restarts a running loop with is kept so a round trip
-// returns the node as authored, and the diagnostic says what does not happen
-// rather than claiming the value was dropped.
-func TestSplitInBatchesKeepsAndNamesItsResetOption(t *testing.T) {
+// The reset option comes along, both ways, and the loop reads it.
+func TestSplitInBatchesKeepsItsResetOption(t *testing.T) {
 	t.Parallel()
 
 	const fixture = `{
@@ -312,7 +354,7 @@ func TestSplitInBatchesKeepsAndNamesItsResetOption(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"l","name":"Split In Batches","type":"n8n-nodes-base.splitInBatches","typeVersion":3,
-	     "position":[220,0],"parameters":{"batchSize":2,"options":{"reset":"={{ $runIndex > 0 }}"}}}
+	     "position":[220,0],"parameters":{"batchSize":2,"options":{"reset":"={{ $node[\"Split In Batches\"].context[\"done\"] }}"}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Split In Batches","type":"main","index":0}]]}}
 	}`
@@ -320,27 +362,20 @@ func TestSplitInBatchesKeepsAndNamesItsResetOption(t *testing.T) {
 	result := importFixture(t, fixture)
 	loop := nodeByName(result.Document, "Split In Batches")
 	reset, _ := loop.Parameters["reset"].(map[string]any)
-	if reset["value"] != "{{ $runIndex > 0 }}" || reset["mode"] != "expression" {
+	if reset["value"] != `{{ $node["Split In Batches"].context["done"] }}` || reset["mode"] != "expression" {
 		t.Errorf("reset = %#v, want the expression kept (without n8n's marker)", loop.Parameters["reset"])
 	}
-
-	reported := false
-	for _, issue := range result.Unsupported {
-		if issue.Field != "options.reset" {
-			continue
-		}
-		reported = true
-		if issue.Severity != n8n.SeverityLossy {
-			t.Errorf("options.reset severity = %q, want %q: the value is carried, what it does is not",
-				issue.Severity, n8n.SeverityLossy)
-		}
-		if strings.Contains(issue.Reason, "was not carried") {
-			t.Errorf("options.reset reason = %q, want it to say the value is kept and only its effect is missing",
-				issue.Reason)
-		}
+	if len(result.Unsupported) != 0 {
+		t.Errorf("issues = %+v, want none", result.Unsupported)
 	}
-	if !reported {
-		t.Error("options.reset was carried without a diagnostic; the restart semantics are not implemented")
+	exported, err := n8n.Export(result.Document, registry(t))
+	if written, _ := json.Marshal(exported.Document); err != nil || !strings.Contains(string(written), `={{ $node[\"Split In Batches\"].context[\"done\"] }}`) || len(exported.Lossy) != 0 {
+		t.Errorf("exported %s, %+v, %v", written, exported.Lossy, err)
+	}
+	// One that was imported before the loop read it goes on without.
+	workflow.KeepOldResults(&result.Document)
+	if exported, err = n8n.Export(result.Document, registry(t)); err != nil || len(exported.Lossy) != 1 || exported.Lossy[0].Field != "reset" {
+		t.Errorf("exported with %+v, %v; want a line about the reset", exported.Lossy, err)
 	}
 }
 

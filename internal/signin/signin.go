@@ -145,6 +145,13 @@ func (gate *Gate) fresh() *reading {
 	}
 }
 
+// NewDefaults says whether this server was made with the defaults of today. One
+// that was in use before they changed, or cannot be asked, was not.
+func (gate *Gate) NewDefaults(ctx context.Context) bool {
+	state, err := gate.State(ctx)
+	return err == nil && state.DefaultsVersion > 0
+}
+
 // Claimable returns the server's state and whether somebody may still create
 // its owner. A server whose operator switched sign-in off outright has no
 // owner to create.

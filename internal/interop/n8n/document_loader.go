@@ -49,17 +49,24 @@ func documentLoaderToKilas(node Node) (map[string]any, []Unsupported) {
 	case stringParameter(node.Parameters, loaderDataType) == "binary":
 		delete(parameters, loaderDataType)
 		parameters[nodes.LoaderSourceKey] = nodes.LoaderReadsFiles
-		if kind := stringParameter(node.Parameters, loaderFileKind); kind == "docxLoader" || kind == "epubLoader" {
+		kind := stringParameter(node.Parameters, loaderFileKind)
+		if kind == "docxLoader" {
+			// One document of each file, as here.
+			delete(parameters, loaderFileKind)
+			parameters[nodes.LoaderFormatKey] = nodes.ExtractOperationDOCX
+			break
+		}
+		if kind == "epubLoader" {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: loaderFileKind,
-				Reason: "this loader reads Word or EPUB files, which no step here takes the text out of: convert them to PDF or text first",
+				Reason: "this loader reads EPUB files, which no step here takes the text out of: convert them to Word (.docx), PDF or text first",
 			})
 			break
 		}
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: loaderDataType,
 			Reason: "the loader here stores each file as one text. n8n's makes a document of each page of a PDF, each row of a CSV and " +
-				"each value of a JSON file, so the chunks are cut elsewhere. A Word or EPUB file fails the step",
+				"each value of a JSON file, so the chunks are cut elsewhere. An EPUB file fails the step",
 		})
 	case readsJSON && (mode == "" || mode == loaderAllInputData):
 		if parameters == nil {
@@ -104,7 +111,26 @@ func documentLoaderToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// The fields of a loader of text are hidden then, and not read.
 		delete(parameters, "text")
 		parameters[loaderDataType] = "binary"
+		switch kind := parameters[loaderFileKind]; parameters[nodes.LoaderFormatKey] {
+		case nodes.ExtractOperationDOCX:
+			parameters[loaderFileKind] = "docxLoader"
+		case nodes.ExtractOperationPDF:
+			parameters[loaderFileKind] = "pdfLoader"
+		case nodes.ExtractOperationText:
+			if kind != "csvLoader" && kind != "jsonLoader" {
+				parameters[loaderFileKind] = "textLoader"
+			}
+		case "auto":
+			delete(parameters, loaderFileKind)
+		}
+		if expression.IsExpression(node.Parameters[nodes.LoaderFormatKey]) {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: nodes.LoaderFormatKey,
+				Reason: "an expression chooses this loader's File format, and n8n names its formats otherwise; choose the Data Format in n8n",
+			})
+		}
 	}
+	delete(parameters, nodes.LoaderFormatKey)
 	text := parameters["text"]
 	given, isText := text.(string)
 	if _, present := parameters["text"]; present {

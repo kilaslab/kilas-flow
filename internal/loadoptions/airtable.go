@@ -324,3 +324,8 @@ func airtableColumns(policy safehttp.Policy) SchemaLoader {
 		return schema, nil
 	}
 }
+
+// refusedForScope is the status a token that lacks a scope is answered with.
+func refusedForScope(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
+}

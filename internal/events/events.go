@@ -80,6 +80,9 @@ type Event struct {
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
+	// Unasked is set on a WebhookResponse that has no caller, as in a run that was
+	// started by hand.
+	Unasked bool `json:"-"`
 	// taken says that somebody read the event, live or in a replay.
 	taken bool
 }
@@ -218,6 +221,8 @@ type Subscription struct {
 	// truncated is set once, at Subscribe: the retained history no longer
 	// reached back to the requested id, so the replay starts after a gap.
 	truncated bool
+	// blank is set once, at Subscribe: nothing of the execution was held here.
+	blank bool
 }
 
 // NewBroker creates an in-process broker.
@@ -331,9 +336,10 @@ func (broker *Broker) open(key streamKey) *stream {
 // spareData is how much of an event's data its history can do without: all of
 // it, unless it is small. The run's record has it, and an event of another
 // process never had it. The answer to a webhook's caller is kept until somebody
-// took it, because the caller may start to read only after it was given.
+// took it, because the caller may start to read only after it was given. A run without
+// a caller has its answer in the record, as any output.
 func spareData(event Event) int {
-	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken {
+	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken && !event.Unasked {
 		return 0
 	}
 	return len(event.Data)
@@ -477,6 +483,7 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	if !found {
 		current = broker.open(key)
 	}
+	subscription.blank = len(current.history) == 0
 	// IDs count within one process. A resume point past the last one issued
 	// here was issued by an earlier process — the server restarted while the
 	// client held it, as a run paused on a chat question can — so every
@@ -558,6 +565,11 @@ func (subscription *Subscription) Truncated() bool {
 	defer subscription.mu.Unlock()
 	return subscription.truncated
 }
+
+// Blank reports whether nothing of the execution was held here when the subscription
+// opened: it has published nothing yet, or the process started since, or the history
+// of a quiet run was let go.
+func (subscription *Subscription) Blank() bool { return subscription.blank }
 
 // Close detaches the subscription and closes its channel. It is safe to call
 // more than once, which matters because both the reader and Forget may close.

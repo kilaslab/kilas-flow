@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -92,7 +93,9 @@ var errDateRead = errors.New("could not read the date")
 // ownOffset reports that it did. What the pattern leaves out in front of its
 // largest unit is today's, and what it leaves out after is the least there is,
 // so `HH:mm` is a time today and `yyyy` the first of January.
-func readDate(text, pattern string, now time.Time) (at time.Time, ownOffset bool, err error) {
+//
+// in is the language of the names in it, or nil for English.
+func readDate(text, pattern string, now time.Time, in *language) (at time.Time, ownOffset bool, err error) {
 	if len(pattern) > maxReadPattern {
 		return time.Time{}, false, fmt.Errorf("the pattern is longer than %d characters", maxReadPattern)
 	}
@@ -106,6 +109,13 @@ func readDate(text, pattern string, now time.Time) (at time.Time, ownOffset bool
 	expression.WriteString(`(?i)^`)
 	for _, part := range patternParts(pattern) {
 		matches, known := readTokens[part.text]
+		if names := in.monthNames(part.text); names != nil {
+			escaped := make([]string, len(names))
+			for index, name := range names {
+				escaped[index] = regexp.QuoteMeta(name)
+			}
+			matches = strings.Join(escaped, "|")
+		}
 		if part.literal || !known {
 			expression.WriteString(regexp.QuoteMeta(part.text))
 			continue
@@ -141,7 +151,9 @@ func readDate(text, pattern string, now time.Time) (at time.Time, ownOffset bool
 			}
 		case 'M', 'L':
 			set(month, wholeNumber(value))
-			if len(token) > 2 {
+			if names := in.monthNames(token); names != nil {
+				set(month, 1+slices.IndexFunc(names, func(name string) bool { return strings.EqualFold(name, value) }))
+			} else if len(token) > 2 {
 				set(month, 1+strings.Index(strings.ToLower(shortNames(monthNames)), strings.ToLower(value[:3]))/4)
 			}
 		case 'd':

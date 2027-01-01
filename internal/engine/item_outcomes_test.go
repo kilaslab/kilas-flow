@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -199,6 +200,53 @@ func TestDollarItemOnAWholeBatchNodesOutcomesPairsWithTheItemThatFailed(t *testi
 		}
 		if got := fmt.Sprint(onMain.paired); got != wantMain || onMain.refused != 0 {
 			t.Errorf("%s: main paired %s and refused %d, want %s and none refused", onError, got, onMain.refused, wantMain)
+		}
+	}
+}
+
+// Expressions read the same whether a node gets its items together or, going on
+// after errors, one at a time. $itemIndex was 0 for every item there.
+func TestExpressionsReadEveryItemOfANodeThatGoesOn(t *testing.T) {
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.step", "Each"))
+	for _, test := range []struct {
+		onError string
+		old     bool
+		want    string
+	}{
+		{"stopWorkflow", false, "[0 x0 x0 x0 x2 3 1 x1 x1 x0 x2 3 2 x2 x2 x0 x2 3]"},
+		{"continueRegularOutput", false, "[0 x0 x0 x0 x2 3 1 x1 x1 x0 x2 3 2 x2 x2 x0 x2 3]"},
+		{"continueRegularOutput", true, "[0 x0 x0 x0  1 0 x0 x1 x1  1 0 x0 x2 x2  1]"},
+	} {
+		ir := compileDoc(t, catalog, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_reads", Name: "Reads",
+			Nodes: []workflow.Node{
+				{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+				{ID: "each", Name: "Each", Type: "test.step", TypeVersion: workflow.V(1), Settings: map[string]any{"onError": test.onError}},
+			},
+			Connections: []workflow.Connection{mainEdge("c1", "start", "main", "each")},
+			Settings:    map[string]any{workflow.OldResultsSetting: test.old},
+		})
+		var read []any
+		executors := withExecutors(t, map[string]engine.ExecutorFunc{"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			return workflow.NodeOutput{{{JSON: map[string]any{"u": "x0"}}, {JSON: map[string]any{"u": "x1"}}, {JSON: map[string]any{"u": "x2"}}}}, nil
+		}, "test.step": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			for index, item := range input["main"] {
+				for _, text := range []string{"$itemIndex", "$('Start').all()[$itemIndex].json.u", "$input.item.json.u",
+					"$input.first().json.u", "$item(2).$json.u ?? ''", "$input.all().length"} {
+					value, err := expression.Evaluate("{{ "+text+" }}", request.ExpressionContext(item, input, index))
+					if err != nil {
+						value = ""
+					}
+					read = append(read, value)
+				}
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		}})
+		if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(read); got != test.want {
+			t.Errorf("%s, old %v: %s, want %s", test.onError, test.old, got, test.want)
 		}
 	}
 }

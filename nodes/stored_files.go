@@ -24,6 +24,8 @@ type stepMemory struct {
 	// unknown is set for work that only finds out as it goes on how much it takes. When
 	// it starts again it has twice as much, so that it does not do so often.
 	unknown bool
+	// warn tells the run of something in a file that is not read. It may be nil.
+	warn func(text string)
 }
 
 // take asks for the memory of something the step is about to make. Where that has to

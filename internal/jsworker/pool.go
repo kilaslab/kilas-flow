@@ -648,8 +648,12 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	helperCalls, staticQuestions := 0, 0
 	// Nobody has seen anything of a job that made no helper call: what it
 	// printed and its static data come with its result.
+	var broken atomic.Pointer[unreadable]
 	failed := func(cause error) (jsrun.Result, error) {
 		result, err := pool.failed(ctx, w, job, &state, cause)
+		if unread := broken.Load(); unread != nil && ctx.Err() == nil {
+			return result, unread
+		}
 		if errors.Is(err, errKilled) {
 			if err = jsrun.KilledError(); helperCalls == 0 && w.peak.Load() < bystanderMemory {
 				err = errBystander
@@ -665,7 +669,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	// the header holds what it printed, the items that failed and the static
 	// data; a helper call's blob is a file or a request body.
 	headerLimit := 2*job.Limits.MaxOutputBytes + 16*job.Limits.MaxConsoleBytes + 16*jsrun.MaxStaticDataBytes + 1<<20
-	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes)
+	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes, jsrun.MaxQueryBytes)
 	views := map[string]answer{}
 	var borrowed []func()
 	// The runtime gives each item the whole budget in per-item mode, so the
@@ -703,7 +707,17 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				go func(id int64) {
 					defer deadline.release()
 					answer := pool.help(calls, host, request)
-					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}, string(answer.Data))
+					reply := message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}
+					contents := answer.Contents
+					if contents == nil {
+						contents = jsrun.FileOf(answer.Data)
+					}
+					var unread *unreadable
+					if err := pipe.writeFile(reply, contents); errors.As(err, &unread) {
+						// The worker waits for the rest of it, and nothing else can follow.
+						broken.Store(unread)
+						_ = w.cmd.Process.Kill()
+					}
 				}(m.ID)
 				continue
 			case methodStatic:
@@ -717,6 +731,19 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				alarm.set(time.Duration(m.Index)*time.Millisecond, func() {
 					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: m.ID}, "")
 				})
+				continue
+			case methodQuery:
+				if program == nil {
+					return failed(protocolViolation("a query from a worker that answers its own"))
+				}
+				reply, text, err := pool.query(calls, job, m, blob, deadline)
+				if err != nil {
+					w.healthy = false
+					return jsrun.Result{}, err
+				}
+				if err := pipe.write(reply, text); err != nil {
+					return failed(err)
+				}
 				continue
 			}
 			if len(blob) > 0 {
@@ -941,6 +968,7 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 // answer is what the server told a job about one node.
 type answer struct {
 	view  string
+	files []string
 	found bool
 }
 
@@ -972,20 +1000,49 @@ func (pool *Pool) answer(host jsrun.Host, question message, views map[string]ans
 				return reply, "", protocolViolation("questions about more than %d nodes", maxNodeQuestions)
 			}
 			if host.Node != nil {
-				known.view, known.found = host.Node(question.Name)
+				known.view, known.files, known.found = host.Node(question.Name)
 			}
 			views[question.Name] = known
 		}
-		reply.Found, blob = known.found, known.view
+		reply.Found, reply.Files, blob = known.found, known.files, known.view
 	case methodPair:
 		reply.Index, reply.Reason = -1, "item lineage is not available here"
 		if host.Pair != nil {
 			reply.Index, reply.Reason = host.Pair(question.Name, question.Index)
 		}
+	case methodPrevious:
+		blob = "{}"
+		if host.Previous != nil {
+			blob = host.Previous(question.Index)
+		}
 	default:
 		return reply, "", protocolViolation("a question %q", question.Method)
 	}
 	return reply, blob, nil
+}
+
+// query answers $jmespath for a Node.js worker. The code stands still meanwhile, and
+// its time runs on, so an answer that takes longer than that is worth nothing.
+func (pool *Pool) query(ctx context.Context, job jsrun.Job, question message, data []byte, deadline *deadline) (reply message, answer string, err error) {
+	handBack, err := borrow(ctx, func() int64 { return 2*int64(len(data)) + runmemory.Unpacked(data) }, job.Limits.Timeout, deadline)
+	if err != nil {
+		return message{}, "", err
+	}
+	defer handBack()
+	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pool.logger.Error("answering a JavaScript worker panicked", "method", question.Method, "panic", recovered)
+			reply.Reason, answer = "$jmespath is not available here", ""
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, job.Limits.Timeout)
+	defer cancel()
+	answer, failure := jsrun.Query(string(data), question.Name, ctx.Done())
+	if failure != nil {
+		reply.Reason = failure.Error()
+	}
+	return reply, answer, nil
 }
 
 // helperRequest reads a helper call: a helper the runtime has, carrying no
@@ -1037,6 +1094,16 @@ func (pipe *jobPipe) write(m message, blob string) error {
 		return nil
 	}
 	return writeFrame(pipe.w.in, m, blob)
+}
+
+func (pipe *jobPipe) writeFile(m message, file *jsrun.File) error {
+	defer file.Close()
+	pipe.mu.Lock()
+	defer pipe.mu.Unlock()
+	if pipe.closed {
+		return nil
+	}
+	return writeFileFrame(pipe.w.in, m, file)
 }
 
 func (pipe *jobPipe) close() {

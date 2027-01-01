@@ -24,8 +24,8 @@ import (
 // ends the job with done. Every frame of a job carries the job's nonce, so a frame
 // left over from another job is refused rather than taken for this one's.
 //
-// A call carries an ID, which its reply repeats. Calls about other nodes and
-// the static data are answered at once, while the code waits; a helper call
+// A call carries an ID, which its reply repeats. Calls about other nodes, the
+// static data and a query are answered at once, while the code waits; a helper call
 // is answered when the server has done the work, while the code runs on, and
 // several may be outstanding at once, so replies can arrive in any order.
 type message struct {
@@ -58,14 +58,15 @@ type message struct {
 	// asking for the static data of kind Name; methodHelper, asking a helper's
 	// Request, whose data is the blob; or, from a Node.js worker, methodWait,
 	// asking to be written to in Index milliseconds. reply: a node's view is the
-	// blob and Found says there was one; a pairing is Index and Reason; the
+	// blob, Files the IDs of the files in it, and Found says there was one; a pairing is Index and Reason; the
 	// static data is the blob, or Reason says why there is none; a helper's
 	// Answer has its data in the blob.
-	Method string `json:"method,omitempty"`
-	Name   string `json:"name,omitempty"`
-	Index  int    `json:"index"`
-	Found  bool   `json:"found,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Method string   `json:"method,omitempty"`
+	Name   string   `json:"name,omitempty"`
+	Index  int      `json:"index"`
+	Found  bool     `json:"found,omitempty"`
+	Files  []string `json:"files,omitempty"`
+	Reason string   `json:"reason,omitempty"`
 	// Waited is how many milliseconds of a reply's time the server waited for memory.
 	Waited  int64              `json:"waited,omitempty"`
 	Request *jsrun.HostRequest `json:"request,omitempty"`
@@ -92,6 +93,11 @@ const (
 	methodNode   = "node"
 	methodPair   = "pair"
 	methodStatic = "static"
+	// methodPrevious asks for the node that handed over the input item at Index.
+	methodPrevious = "previous"
+	// methodQuery, from a Node.js worker alone, asks for $jmespath's answer: Name
+	// is the query, and the blob its data. The reply is the answer, or Reason.
+	methodQuery  = "query"
 	methodHelper = "helper"
 	methodWait   = "wait"
 )
@@ -108,28 +114,59 @@ func protocolViolation(format string, args ...any) error {
 }
 
 func writeFrame(w *bufio.Writer, m message, blob string) error {
-	var header bytes.Buffer
-	encoder := json.NewEncoder(&header)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(m); err != nil {
-		return fmt.Errorf("jsworker: encoding a %s frame: %w", m.Type, err)
-	}
-	if header.Len() > math.MaxUint32 || len(blob) > math.MaxUint32 {
-		return fmt.Errorf("jsworker: a %s frame is too large to send", m.Type)
-	}
-	var prefix [8]byte
-	binary.BigEndian.PutUint32(prefix[:4], uint32(header.Len()))
-	binary.BigEndian.PutUint32(prefix[4:], uint32(len(blob)))
-	if _, err := w.Write(prefix[:]); err != nil {
-		return err
-	}
-	if _, err := w.Write(header.Bytes()); err != nil {
+	if err := writeHead(w, m, int64(len(blob))); err != nil {
 		return err
 	}
 	if _, err := w.WriteString(blob); err != nil {
 		return err
 	}
 	return w.Flush()
+}
+
+// unreadable is a file that could not be read to its end.
+type unreadable struct{ cause error }
+
+func (err *unreadable) Error() string { return "a file could not be read: " + err.cause.Error() }
+func (err *unreadable) Unwrap() error { return err.cause }
+
+// writeFileFrame is writeFrame for a file, which is never in memory as a whole. After an
+// unreadable one the frame has no end.
+func writeFileFrame(w *bufio.Writer, m message, file *jsrun.File) error {
+	if err := writeHead(w, m, file.Size); err != nil {
+		return err
+	}
+	part := make([]byte, min(file.Size, 64<<10))
+	for left := file.Size; left > 0; {
+		count, err := io.ReadFull(file, part[:min(left, int64(len(part)))])
+		if err != nil {
+			return &unreadable{unexpected(err)}
+		}
+		if _, err := w.Write(part[:count]); err != nil {
+			return err
+		}
+		left -= int64(count)
+	}
+	return w.Flush()
+}
+
+func writeHead(w *bufio.Writer, m message, blob int64) error {
+	var header bytes.Buffer
+	encoder := json.NewEncoder(&header)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(m); err != nil {
+		return fmt.Errorf("jsworker: encoding a %s frame: %w", m.Type, err)
+	}
+	if header.Len() > math.MaxUint32 || blob > math.MaxUint32 {
+		return fmt.Errorf("jsworker: a %s frame is too large to send", m.Type)
+	}
+	var prefix [8]byte
+	binary.BigEndian.PutUint32(prefix[:4], uint32(header.Len()))
+	binary.BigEndian.PutUint32(prefix[4:], uint32(blob))
+	if _, err := w.Write(prefix[:]); err != nil {
+		return err
+	}
+	_, err := w.Write(header.Bytes())
+	return err
 }
 
 // readFrame reads one frame, refusing a header or blob longer than its limit

@@ -12,13 +12,14 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Type | `kilasflow.googleCalendarTrigger` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required) |
+| Credentials | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleCalendarTrigger` |
 
 ## Parameters
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the calendars shared with its address. Give such a calendar by its ID. One of `serviceAccount` or `oAuth2`. |
 | Calendar<br />`calendarId` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |
 | Trigger on<br />`triggerOn` | options, required, default `eventCreated`<br />One of `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted` or `eventUpdated`. |
 | Options<br />`options` | collection |

@@ -438,6 +438,7 @@ describe('waitingNotice', () => {
 
 	it('falls back to a wait that resumes on a call when there is neither', () => {
 		expect(waitingNotice({ resumeUrl: '/resume/tok' })).toEqual({ kind: 'call', url: '/resume/tok' });
+		expect(waitingNotice({ resumeUrl: '/resume/tok', resumeMethod: 'GET' })).toEqual({ kind: 'call', url: '/resume/tok', method: 'GET' });
 		expect(waitingNotice({})).toEqual({ kind: 'call' });
 	});
 });

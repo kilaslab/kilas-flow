@@ -16,8 +16,16 @@ func Pow(x, y float64) float64 {
 	return fdPow(x, y)
 }
 
-// Log10 is Math.log10. math.Log10 is a little off for 1e15.
+// smallestNormal is the smallest number with all its digits. math.Log reads the ones
+// below it wrong on some machines.
+const smallestNormal = 0x1p-1022
+
+// Log10 is Math.log10. math.Log10 is a little off for 1e15, and far off for the numbers
+// next to zero.
 func Log10(x float64) float64 {
+	if x > 0 && x < smallestNormal {
+		return Log10(x*1e200) - 200
+	}
 	log := math.Log10(x)
 	if n := math.Round(log); n != log && math.Abs(n-log) < 1e-9 && math.Pow10(int(n)) == x {
 		return n
