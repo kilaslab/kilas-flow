@@ -281,7 +281,7 @@ func TestHTTPRequestErrorSaysWhichItemAndWhatWasSent(t *testing.T) {
 	}))
 	defer server.Close()
 	for paths, want := range map[string]string{
-		"/ok /ok /bad": "(item 3 of 3; the requests of the items before it were sent)",
+		"/ok /ok /bad": "(item 3 of 3; those before it were sent)",
 		"/bad /ok":     "(item 1 of 2, before any other was sent)",
 		"/bad":         "",
 	} {

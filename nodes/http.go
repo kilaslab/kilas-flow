@@ -516,8 +516,8 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 	return workflow.NodeOutput{results}, nil
 }
 
-// sentBefore adds to the error of one of several items which one it was, and that the
-// requests before it went out: running the step again sends those again.
+// sentBefore adds to the error of one of several items which one it was, and that what
+// the items before it asked for went out: running the step again sends that again.
 func sentBefore(err error, index, count int) error {
 	switch {
 	case count < 2:
@@ -525,7 +525,7 @@ func sentBefore(err error, index, count int) error {
 	case index == 0:
 		return fmt.Errorf("%w (item 1 of %d, before any other was sent)", err, count)
 	default:
-		return fmt.Errorf("%w (item %d of %d; the requests of the items before it were sent)", err, index+1, count)
+		return fmt.Errorf("%w (item %d of %d; those before it were sent)", err, index+1, count)
 	}
 }
 
