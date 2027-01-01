@@ -149,13 +149,22 @@ trigger.
 
 ### Merge
 
-- The SQL Query mode, and version 1's Pass-through and Wait modes, are `blocking`.
+- The SQL Query mode is `blocking`.
+- Where two inputs have a field of the same name, the last input's value stays, as n8n does it
+  by default. Another choice is `lossy`.
 - A join on two fields with different names uses the first name for both inputs. Rename
   one of the fields before the Merge.
 
 ### Switch
 
-Expression mode is `blocking`. Rebuild the node with rules.
+Expression mode becomes one rule for each output: output 0 takes the items for which the
+expression gives 0. It is `blocking` when the number of outputs is an expression too.
+
+### Wait
+
+A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
+an email, and the report says so. For a person's answer, use a form or [a message that waits
+for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
 
 ### Loop Over Items
 
@@ -170,6 +179,7 @@ passed on the last one only, so check the nodes after it.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
 - An ending that returns a file is `blocking`. Show a completion screen.
+- The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 
 Not in the report:
 

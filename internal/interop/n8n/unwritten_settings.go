@@ -187,6 +187,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.DocumentLoaderNodeType + " text":
 		// The whole item, which n8n's loader reads in its default mode.
 		return text("text") == "="+loaderWholeItem
+	case nodes.FormTriggerNodeType + " typedAnswers", nodes.FormNodeType + " options.typedAnswers", nodes.WaitNodeType + " typedAnswers":
+		// n8n's forms always read them so.
+		return true
 	case "kilasflow.webhook multipleMethods", "kilasflow.webhook options.receiveFiles":
 		// It says which of two fields counts, and that one is written. n8n's
 		// webhook always receives files.

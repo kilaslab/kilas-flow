@@ -26,6 +26,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
 | Respond<br />`responseMode` | options, required, default `immediate`<br />One of `immediate`, `lastNode` or `responseNode`. |
 | Append attribution<br />`appendAttribution` | boolean, default `true`<br />Add a line naming KilasFlow under the form. |
+| Read answers by field type<br />`typedAnswers` | boolean, default `false`<br />A number field gives a number, and checkboxes or a multiple-choice dropdown give a list even with one choice. Off, a number is text and one choice is text. |
 | Options<br />`options` | collection |
 | Thank-you text<br />`options.responseData` | string<br />What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
 | Allowed origins (CORS)<br />`options.allowedOrigins` | string, default `*` |
