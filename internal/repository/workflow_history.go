@@ -473,13 +473,15 @@ func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant Tenant
 	doomed, err := doomedVersionIDs(store.db.WithContext(ctx), tenant, workflowID, store.retention)
 	// A pace of its own for every workflow: how long a version takes is a matter of
 	// how large the documents are.
-	pace, total := newSweepPace(store.db, versionPruneBatch), 0
+	pace, total := newDataPace(store.db, versionPruneBatch), 0
 	for len(doomed) > 0 && err == nil {
 		batch := doomed[:min(pace.batch, len(doomed))]
-		doomed = doomed[len(batch):]
-		if err = readAhead(store.db.WithContext(ctx).Model(&workflowVersionModel{}).Where("id IN ?", batch), "created_at"); err != nil {
+		began, taken := time.Now(), 0
+		if taken, err = readAhead(store.db.WithContext(ctx), versionData, batch); err != nil {
 			break
 		}
+		reading := time.Since(began)
+		batch, doomed = batch[:taken], doomed[taken:]
 		var held time.Duration
 		held, err = timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
 			pruned, err := deleteVersionsAlone(tx, tenant, workflowID, batch)
@@ -487,7 +489,7 @@ func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant Tenant
 			return err
 		})
 		if err == nil {
-			err = rest(ctx, pace.took(held))
+			err = rest(ctx, pace.after(taken, held, reading))
 		}
 	}
 	if errors.Is(err, ErrNotFound) {
