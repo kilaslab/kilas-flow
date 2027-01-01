@@ -615,6 +615,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	}
 
 	entries, _ := declared["conditions"].([]any)
+	emptyLists := false
 	if len(entries) == 0 {
 		// n8n v1 grouped conditions by value type instead of listing them.
 		for _, group := range []string{"string", "number", "boolean", "dateTime"} {
@@ -628,6 +629,8 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 					continue
 				}
 				entries = append(entries, legacyCondition(row, group))
+				operation := textOf(row["operation"])
+				emptyLists = emptyLists || group == "string" && (operation == "isEmpty" || operation == "isNotEmpty")
 			}
 		}
 	}
@@ -686,6 +689,9 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		if validation, present := declaredOptions["typeValidation"].(string); present && validation != "" {
 			options["typeValidation"] = validation
 		}
+	}
+	if emptyLists {
+		options["emptyLists"] = true
 	}
 	filter["options"] = options
 	return filter, issues
@@ -778,7 +784,10 @@ func filterToN8N(value any) map[string]any {
 	// Without a word about it this server converts a value before it compares
 	// it, and n8n refuses one of the wrong type.
 	stored, _ := declared["options"].(map[string]any)
-	written["options"] = mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	options := mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	// Of this server's own: the later versions of n8n's node don't have it.
+	delete(options, "emptyLists")
+	written["options"] = options
 	return written
 }
 
@@ -1012,7 +1021,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 		for _, key := range []string{"clashHandling", "multipleMatches"} {
-			if _, present := options[key]; present {
+			if value, present := options[key]; present && !(key == "clashHandling" && mergesAsHere(value)) {
 				issues = append(issues, Unsupported{
 					Field: "options." + key,
 					Reason: fmt.Sprintf("the Merge option %q decides which of several matches is kept; this server "+
@@ -1039,6 +1048,21 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// mergesAsHere is whether a Merge's clash handling is what this server does: the
+// later input wins, and objects that both have are merged.
+func mergesAsHere(clashHandling any) bool {
+	wrapper, _ := clashHandling.(map[string]any)
+	values, _ := wrapper["values"].(map[string]any)
+	for key, value := range values {
+		switch {
+		case value == nil, key == "mergeMode" && value == "deepMerge", key == "resolveClash" && (value == "preferInput2" || value == "preferLast"):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // legacyMergeToKilas carries the modes that only version 1 of n8n's Merge has,
@@ -6468,7 +6492,7 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		written["options"] = options
 	}
-	return written, nil
+	return written, namesCutLossy("fieldsToAggregate", node.Parameters["fieldsToAggregate"])
 }
 
 func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
@@ -6590,11 +6614,13 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	entries := make([]any, 0, 2)
 	for _, key := range namesOf(node.Parameters["sortFieldsUI"]) {
 		name, order := key, "ascending"
-		// The last colon: one inside an expression's {{ }} is part of it.
-		if colon := strings.LastIndex(key, ":"); colon >= 0 && !strings.Contains(key[colon:], "}}") {
-			name = strings.TrimSpace(key[:colon])
-			if strings.EqualFold(strings.TrimSpace(key[colon+1:]), "desc") {
-				order = "descending"
+		// Only a direction is one: a field can be called "Start: time".
+		if colon := strings.LastIndex(key, ":"); colon >= 0 {
+			switch strings.ToLower(strings.TrimSpace(key[colon+1:])) {
+			case "desc":
+				name, order = strings.TrimSpace(key[:colon]), "descending"
+			case "asc":
+				name = strings.TrimSpace(key[:colon])
 			}
 		}
 		entries = append(entries, map[string]any{"fieldName": name, "order": order})
@@ -6602,7 +6628,7 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// n8n's key is `sortFieldsUi` with a lower-case i: writing `sortFieldsUI`
 	// produces a node n8n opens with "No sorting specified".
 	written["sortFieldsUi"] = map[string]any{"sortField": entries}
-	return written, nil
+	return written, namesCutLossy("sortFieldsUI", node.Parameters["sortFieldsUI"])
 }
 
 func summarizeToKilas(node Node) (map[string]any, []Unsupported) {

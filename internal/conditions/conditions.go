@@ -70,6 +70,9 @@ type Options struct {
 	// default would quietly match rows the author did not mean.
 	CaseSensitive  bool       `json:"caseSensitive"`
 	TypeValidation Validation `json:"typeValidation,omitempty"`
+	// EmptyLists takes a list with nothing in it for an empty text, as the first
+	// version of n8n's If and Filter did. An import of one sets it.
+	EmptyLists bool `json:"emptyLists,omitempty"`
 	// Zone is the workflow's time zone, set by whoever evaluates the filter and
 	// never read from a document. A text without an offset is read in it, as in
 	// an expression; nil is UTC. It holds beside a text too, because a date an
@@ -165,6 +168,9 @@ func matchString(condition Condition, options Options) (bool, error) {
 		right = strings.ToLower(right)
 	}
 
+	if list, isList := condition.LeftValue.([]any); isList && len(list) == 0 && options.EmptyLists {
+		left = ""
+	}
 	switch condition.Operator.Operation {
 	case "empty":
 		return left == "", nil

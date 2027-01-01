@@ -524,6 +524,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.html", kilasType: HTMLNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		importVersionFor: htmlImportVersion, exportVersionFor: htmlExportVersion,
 		refuseKilas: refuseUnsupportedHTMLOption,
 	},
 	{
@@ -2259,7 +2260,6 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// the connections to know whether it calls tools at all.
 	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
 	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
-	unsupported = append(unsupported, differentResultIssues(nodes, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept
@@ -3562,7 +3562,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// retry policy. A workflow whose HTTP node retried three times and
 		// continued on failure returned to n8n as one that fails the whole run
 		// on the first error.
-		applyErrorHandling(&exported, node.Settings)
+		applyErrorHandling(&exported, node.Type, node.Settings)
 		applyNotes(&exported, node.Settings)
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
@@ -4323,7 +4323,7 @@ func applyNotes(exported *Node, settings map[string]any) {
 // two read and write the same four keys, and a rename in one that missed the
 // other would lose a retry policy silently — which is the defect this pair
 // exists to close.
-func applyErrorHandling(exported *Node, settings map[string]any) {
+func applyErrorHandling(exported *Node, nodeType string, settings map[string]any) {
 	if settings == nil {
 		return
 	}
@@ -4341,7 +4341,7 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 		}
 	}
 	// The setting nearest to a step from before 0.2.0 that goes on with nothing.
-	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.KeepsOldResults(settings) {
+	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.KeepsEmptyItem(nodeType, settings) {
 		exported.AlwaysOutputData = true
 	}
 	if flag, _ := settings["executeOnce"].(bool); flag {
