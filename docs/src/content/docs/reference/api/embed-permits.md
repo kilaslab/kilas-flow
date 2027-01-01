@@ -110,6 +110,8 @@ No scope opens these.
 | [`GET /api/v1/usage`](/reference/api/usage/) | `403` This embed session cannot read usage. |
 | [`GET /api/v1/endpoints`](/reference/api/endpoints/) | `403` This embed session cannot list the workspace's endpoints. |
 | [`GET /api/v1/endpoints/openapi.json`](/reference/api/endpoints/) | `403` This embed session cannot list the workspace's endpoints. |
+| [`PUT /api/v1/endpoints/host`](/reference/api/endpoints/) | `403` This embed session cannot change the workspace's host. |
+| [`DELETE /api/v1/endpoints/host`](/reference/api/endpoints/) | `403` This embed session cannot change the workspace's host. |
 | [`GET /api/v1/endpoints/stats`](/reference/api/endpoints/) | `403` This embed session cannot list the workspace's endpoints. |
 | [`GET /api/v1/endpoints/requests`](/reference/api/endpoints/) | `403` This embed session cannot list the workspace's endpoints. |
 | [`GET /api/v1/endpoint-keys`](/reference/api/endpoints/) | `403` This embed session cannot manage endpoint keys. |

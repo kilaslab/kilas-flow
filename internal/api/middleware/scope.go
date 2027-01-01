@@ -529,9 +529,10 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/endpoints" || path == "/endpoints/openapi.json" ||
+	case path == "/endpoints" || path == "/endpoints/openapi.json" || path == "/endpoints/docs" ||
 		path == "/endpoints/stats" || path == "/endpoints/requests":
-		// The endpoint list, the OpenAPI document built from it, and the
+		// The endpoint list, the OpenAPI document built from it and its
+		// reference page, and the
 		// request log's stats and listing name every workflow of the tenant
 		// that serves an API endpoint: a tenant-level read like the overview. An embedded
 		// editor learns its own workflow's address from that workflow's
@@ -543,6 +544,13 @@ func permits(subject subject, r *http.Request) (int, string) {
 			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
+	case path == "/endpoints/host":
+		// The workspace's own host is where every caller of its API is sent:
+		// a tenant-level setting that outlives whoever set it, like an
+		// endpoint key. Setting and clearing it stay with a human or the
+		// tenant-wide key; a scoped key reads it in the endpoint list.
+		return http.StatusForbidden, subject.Denial("cannot change the workspace's host")
 
 	case path == "/tools" || strings.HasPrefix(path, "/tools/"):
 		// The list names every workflow of the tenant that publishes a tool,

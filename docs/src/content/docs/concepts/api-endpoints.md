@@ -37,7 +37,45 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 | version | The node's *Version*, `v1` by default. Leave it empty for no version. |
 | path | The node's *Path*: letters, digits, `-._~` and parameters written `:name` |
 
-`GET /api/v1/endpoints` lists the active endpoints of the workspace.
+`GET /api/v1/endpoints` lists the active endpoints of the workspace. The **API** page shows
+the base URL and copies each route's.
+
+### A host for your API
+
+Each workspace can be served at the root of a domain of its own, with no handle:
+
+```
+https://api.acme.com/<version>/<path>
+```
+
+On the **API** page, choose **Use your domain** beside the base URL and enter the domain,
+such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
+
+- Point the name at the server first, with a CNAME or A record, or at the proxy in front,
+  which has to pass the `Host` on and answer with a certificate for it.
+- The domain answers the API only: the dashboard and `/api` stay on the server's own address,
+  and no path reaches another workspace.
+- The API page, the editor and the OpenAPI documents give the domain. The
+  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- The address has the scheme and port of the server's API host below, or of
+  `server.public_url`.
+- A domain is one workspace's. Another workspace's, the server's own and its API host are
+  refused. **Remove domain** frees it, and its callers get no answer from then on.
+- Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
+  cannot.
+
+The server can also give the API a host of its own, which serves the server's own
+workspace, the one made when the server was set up:
+
+```sh
+KILASFLOW_ENDPOINTS_PUBLIC_URL=https://api.example.com
+```
+
+- That workspace is then served at `https://api.example.com/<version>/<path>`, unless it set a
+  domain of its own, which comes first.
+- `make dev` serves it at `http://api.localhost:8080`, which reaches your machine with no
+  DNS setup. A workspace domain such as `acme.localhost` is then at
+  `http://acme.localhost:8080`.
 
 ![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 
@@ -479,6 +517,9 @@ curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 Header and HMAC authentication are described in words, without the header's name. Notes in
 `$comment` and `$id` are left out.
 
+**API reference** on the API page opens `/api/v1/endpoints/docs`, a page to read and try
+the same document. It needs your sign-in, and works whether or not you publish it.
+
 ### Publishing the reference to callers
 
 An operator sets `endpoints.publicDocs` in the workspace's [tenant
@@ -486,6 +527,8 @@ settings](/operate/tenants/). These then answer without a sign-in:
 
 - `GET /endpoints/<handle>/docs`, a reference page people can read and try
 - `GET /endpoints/<handle>/openapi.json`, the document without workflow names
+
+On [the API host](#a-host-for-your-api) they are `/docs` and `/openapi.json`.
 
 Endpoints with an IP allow-list are left out. A change shows within 30 seconds. An endpoint
 of your own at `/docs` or `/openapi.json` takes the place of these.

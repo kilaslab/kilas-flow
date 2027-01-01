@@ -53,6 +53,7 @@ type Config struct {
 	Auth          Auth          `koanf:"auth"`
 	Outbound      OutboundHTTP  `koanf:"outbound"`
 	Webhook       Webhook       `koanf:"webhook"`
+	Endpoints     Endpoints     `koanf:"endpoints"`
 	Metrics       Metrics       `koanf:"metrics"`
 	RateLimit     RateLimit     `koanf:"ratelimit"`
 	Embed         Embed         `koanf:"embed"`
@@ -588,6 +589,45 @@ type OutboundHTTP struct {
 	// Timeout bounds one whole outbound request.
 	// Env: KILASFLOW_OUTBOUND_TIMEOUT. Default: 30s.
 	Timeout time.Duration `koanf:"timeout"`
+}
+
+// Endpoints says where the API that workflows serve is reached.
+type Endpoints struct {
+	// PublicURL is a host of its own for the API, such as
+	// https://api.example.com, without a path. The default workspace
+	// (auth.bootstrap_tenant) is then served at its root, as
+	// https://api.example.com/v1/products, and the API page, the editor and
+	// the OpenAPI documents give that address. The host answers the API and
+	// nothing else: no dashboard and no /api.
+	//
+	// Point the name at this server, or at the proxy in front of it, which has
+	// to pass the Host on. Every workspace also stays at
+	// /endpoints/<handle> on the instance, so addresses given out before keep
+	// working. Empty serves the API at the handle only. A value that is no
+	// http or https origin, or that is the instance's own host, stops the
+	// server from starting.
+	// Env: KILASFLOW_ENDPOINTS_PUBLIC_URL. Default: empty.
+	PublicURL string `koanf:"public_url"`
+}
+
+// validateEndpointsPublicURL refuses an API host the router could not serve
+// at its root: no origin, a path or query under it, or the instance's own
+// host, whose dashboard and /api would then answer as endpoints.
+func (c Config) validateEndpointsPublicURL() error {
+	raw := strings.TrimSpace(c.Endpoints.PublicURL)
+	if raw == "" {
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil ||
+		(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("endpoints.public_url %q must be an http or https origin with no path, such as https://api.example.com", raw)
+	}
+	if instance, err := url.Parse(strings.TrimSpace(c.Server.PublicURL)); err == nil && instance.Host != "" &&
+		strings.EqualFold(instance.Hostname(), parsed.Hostname()) {
+		return fmt.Errorf("endpoints.public_url %q must be a host of its own, not server.public_url's", raw)
+	}
+	return nil
 }
 
 // Webhook bounds one inbound trigger request.
@@ -2384,6 +2424,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.validateMCPOAuth(); err != nil {
+		return err
+	}
+	if err := c.validateEndpointsPublicURL(); err != nil {
 		return err
 	}
 
