@@ -140,6 +140,10 @@ Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-w
 in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
 that mode is not tried again when its own code failed.
 
+With **Stop workflow**, a second try starts at the first item again. An HTTP Request or Send Email
+with five items that fails on the last one sends the first four once more. With one of the
+**Continue** choices each item is tried by itself, and what went out is not sent twice.
+
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
 peer` when the service closes the connection just then. KilasFlow closes an unused connection after
 4 seconds, before most services do. It does not send such a request again by itself, because the

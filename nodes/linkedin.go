@@ -362,7 +362,10 @@ func (executor *LinkedInExecutor) post(ctx context.Context, ir workflow.IRNode, 
 	}
 	switch selected["shareMediaCategory"] {
 	case linkedInMediaImage:
-		property := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
+		property, err := fileField(parameters, "binaryPropertyName")
+		if err != nil {
+			return nil, fail("%w", err)
+		}
 		image, err := call.upload(item, author, property)
 		if err != nil {
 			return nil, err

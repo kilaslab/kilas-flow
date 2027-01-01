@@ -349,6 +349,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
   *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
   now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **A Respond to Webhook node fails when its *Status code* or *Redirect to* is an expression that
+  finds nothing.** It answered `200`, or sent the caller nowhere. The caller gets a `500` now.
 - [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
   ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
@@ -393,6 +395,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   pass on the start of it. Raise the setting if you expect more.
 - [ ] **HTTP Request sends its Raw body, even an empty one, when Body type is Raw text.** It used to
   send the Body fields. Set Body type to JSON or a form to send those.
+- [ ] **HTTP Request fails an item whose *Method* or *Query parameters (JSON)* is an expression that
+  finds nothing.** It sent a `GET`, or the request without its query, such as a `DELETE` of everything.
 - [ ] **A data table write fails if no field matches a column.** It used to write an empty row.
   Rename the fields, or map the columns yourself. Continue on fail goes on with the other items.
 - [ ] **A write whose condition came to nothing fails**: an update or delete in a Data table or Supabase

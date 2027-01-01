@@ -579,9 +579,9 @@ func (call *gitHubCall) fileContent(item workflow.Item) (string, error) {
 	if !gitHubFlag(parameters["binaryData"], false) {
 		return base64.StdEncoding.EncodeToString([]byte(textValue(parameters["fileContent"], ""))), nil
 	}
-	field := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
-	if field == "" {
-		field = "data"
+	field, err := fileField(parameters, "binaryPropertyName")
+	if err != nil {
+		return "", call.fail(err)
 	}
 	reference, found := item.Binary[field]
 	if !found {

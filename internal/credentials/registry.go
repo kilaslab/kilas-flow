@@ -377,7 +377,7 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		if name == "" {
 			return fmt.Errorf("credential query parameter name is empty")
 		}
-		query := request.URL.Query()
+		query := safehttp.Query(request.URL.RawQuery)
 		query.Set(name, expand(descriptor.Value, fields))
 		request.URL.RawQuery = query.Encode()
 	case PlacementCustom:
@@ -419,7 +419,7 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 			request.Header.Set(name, headers[name])
 		}
 		if len(query) > 0 {
-			values := request.URL.Query()
+			values := safehttp.Query(request.URL.RawQuery)
 			for _, name := range sortedKeys(query) {
 				values.Set(name, query[name])
 			}

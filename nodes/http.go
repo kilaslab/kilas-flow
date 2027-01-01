@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
@@ -333,7 +334,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "fullResponse", Label: "Include response headers and status", Kind: node.PropertyBoolean, Default: false,
-				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.",
+				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case, and set-cookie is a list.",
 			},
 			{
 				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false,
@@ -351,6 +352,11 @@ func httpRequestNode() node.Definition {
 		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
+		// A workflow that was active with such a number runs on, with the
+		// server's own limit as before.
+		ValidateNew: func(n workflow.Node) error {
+			return checkTimeoutSeconds(n.Parameters, "requestTimeoutSeconds")
+		},
 	}
 }
 
@@ -366,9 +372,6 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	}
 	if method != "" && !knownHTTPMethod(method) {
 		return fmt.Errorf("method %q is not supported", method)
-	}
-	if err := checkTimeoutSeconds(node.Parameters, "requestTimeoutSeconds"); err != nil {
-		return err
 	}
 	raw, err := stringParameter(node.Parameters, "url")
 	if err != nil {
@@ -495,7 +498,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		}
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, sentBefore(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		if toolCall != nil {
 			// A JSON field is parsed after it renders, so the model's values
@@ -506,11 +509,24 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		}
 		produced, err := executor.sendOne(ctx, ir, resolved, request, item)
 		if err != nil {
-			return nil, err
+			return nil, sentBefore(ir.Name, request, index, len(items), err)
 		}
 		results = append(results, produced...)
 	}
 	return workflow.NodeOutput{results}, nil
+}
+
+// sentBefore names the item that failed, and says whether what the items before it asked
+// for went out: running the step again sends that again.
+func sentBefore(node string, request engine.Request, index, count int, err error) error {
+	switch {
+	case count < 2:
+	case index == 0:
+		err = fmt.Errorf("%w (no other item was sent)", err)
+	default:
+		err = fmt.Errorf("%w (the items before it were sent)", err)
+	}
+	return engine.AtItem(node, request, index, count, err)
 }
 
 // expressionContext is the runtime's shared context builder, kept as a local
@@ -519,7 +535,13 @@ func expressionContext(item workflow.Item, input workflow.NodeInput, request eng
 	return request.ExpressionContext(item, input, index)
 }
 
+// switchText reports a switch that is on, or that holds the text "true".
+func switchText(value any) bool { return textValue(value, "") == "true" }
+
 func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item) ([]workflow.Item, error) {
+	if err := refuseEmptyExpressions(ir, parameters); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	method := strings.ToUpper(textValue(parameters["method"], http.MethodGet))
 	if !knownHTTPMethod(method) {
 		return nil, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
@@ -528,6 +550,11 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	target, err := url.Parse(encodeURL(strings.TrimSpace(textValue(parameters["url"], ""))))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: url is not a valid URL", ir.Name)
+	}
+	if switchText(parameters["sendQuery"]) {
+		// The parameters below are added to a query that is read for it, and what
+		// reads one leaves out a part with a ";" in it.
+		target.RawQuery = strings.ReplaceAll(target.RawQuery, ";", "%3B")
 	}
 	if err := executor.policy.CheckURL(target); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -627,6 +654,19 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, err
 	}
 
+	if host := httpRequest.Header.Get("Host"); host != "" && !workflow.KeepsOldResults(ir.Settings) {
+		// net/http leaves it out, and another site than the one meant may answer.
+		if named, err := url.Parse("//" + host); err != nil || !strings.EqualFold(named.Hostname(), httpRequest.URL.Hostname()) {
+			return nil, fmt.Errorf("node %q: the header Host is %q and the URL's host %q: a request always names the host of its URL, so put %q there or remove the header", ir.Name, host, httpRequest.URL.Host, host)
+		}
+	}
+	if accepted := httpRequest.Header.Get("Accept-Encoding"); accepted != "" && !strings.EqualFold(accepted, "identity") &&
+		(textValue(parameters["responseFormat"], "") != "file" || !workflow.KeepsOldResults(ir.Settings)) {
+		// A header copied from a browser. The transport asks for gzip by itself, and
+		// unpacks the answer only if it did the asking.
+		httpRequest.Header.Del("Accept-Encoding")
+	}
+
 	response, err := awaiting.Do(executor.redirectClient(parameters), httpRequest)
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
@@ -650,6 +690,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, explain(err))
 	}
+	contents = inUTF8(contents, responseType)
 	if failed {
 		// The body read above is what the service said went wrong, so the
 		// error carries it, with the request it answered.
@@ -700,7 +741,7 @@ func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode,
 		// a workflow reading `$json.statusCode` still resolves. The payload is
 		// deliberately absent from it: a stored file's bytes never enter the
 		// item, and n8n leaves `body` out of this shape for the same reason.
-		stored.JSON = responseEnvelope(response, nil, "")
+		stored.JSON = responseEnvelope(ir, response, nil, "")
 	}
 	return []workflow.Item{stored}, nil
 }
@@ -832,7 +873,7 @@ func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, f
 		// arrived as: n8n keeps the parsed object under `body`, and
 		// `$json.body.<field>` is how an imported workflow reads a response.
 		// Stringifying it here broke exactly that expression.
-		return []workflow.Item{{JSON: responseEnvelope(response, body, textValue(parameters["outputPropertyName"], "data"))}}
+		return []workflow.Item{{JSON: responseEnvelope(ir, response, body, textValue(parameters["outputPropertyName"], "data"))}}
 	}
 	if len(bytes.TrimSpace(contents)) == 0 {
 		// A 204, a HEAD response, or an empty body: n8n answers with an empty
@@ -880,9 +921,9 @@ func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, f
 // node's output property name (default `data`) instead, which is where n8n puts
 // it, and a nil body — a stored file, whose bytes live in the binary reference
 // beside the envelope — leaves the key out entirely, as n8n does.
-func responseEnvelope(response *http.Response, body any, outputPropertyName string) map[string]any {
+func responseEnvelope(ir workflow.IRNode, response *http.Response, body any, outputPropertyName string) map[string]any {
 	envelope := map[string]any{
-		"headers":       lowerCaseHeaders(response),
+		"headers":       lowerCaseHeaders(response, workflow.KeepsOldResults(ir.Settings)),
 		"statusCode":    float64(response.StatusCode),
 		"statusMessage": http.StatusText(response.StatusCode),
 	}
@@ -901,11 +942,23 @@ func responseEnvelope(response *http.Response, body any, outputPropertyName stri
 
 // lowerCaseHeaders is n8n's header map: every name in lower case, so an
 // expression written against n8n (`$json.headers['content-type']`) resolves.
-func lowerCaseHeaders(response *http.Response) map[string]any {
+// Set-Cookie is a list, however many cookies there are, and any other header sent
+// several times is one text, as Node.js gives both. Up to 0.1.0 it was the first alone.
+func lowerCaseHeaders(response *http.Response, firstAlone bool) map[string]any {
 	headers := make(map[string]any, len(response.Header))
 	for key, values := range response.Header {
-		if len(values) > 0 {
+		switch {
+		case len(values) == 0:
+		case firstAlone:
 			headers[strings.ToLower(key)] = values[0]
+		case key == "Set-Cookie":
+			cookies := make([]any, len(values))
+			for index, cookie := range values {
+				cookies[index] = cookie
+			}
+			headers["set-cookie"] = cookies
+		default:
+			headers[strings.ToLower(key)] = strings.Join(values, ", ")
 		}
 	}
 	return headers
@@ -1066,12 +1119,23 @@ func requestBody(parameters map[string]any) (io.Reader, string, error) {
 	case "form":
 		fields := map[string]any{}
 		if strings.TrimSpace(raw) != "" {
-			if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			if !json.Valid([]byte(raw)) {
+				return nil, "", fmt.Errorf("form body must be a JSON object of fields")
+			}
+			decoder := json.NewDecoder(strings.NewReader(raw))
+			decoder.UseNumber()
+			if err := decoder.Decode(&fields); err != nil {
 				return nil, "", fmt.Errorf("form body must be a JSON object of fields")
 			}
 		}
 		form := url.Values{}
 		for key, value := range fields {
+			if number, isNumber := value.(json.Number); isNumber {
+				if float, err := number.Float64(); err == nil && math.Abs(float) < 1<<53 {
+					value = float
+				}
+				// A longer one is an ID, which a float would round.
+			}
 			form.Set(key, textValue(value, ""))
 		}
 		return strings.NewReader(form.Encode()), "application/x-www-form-urlencoded", nil
@@ -1195,6 +1259,33 @@ func decodeBody(contents []byte, format, contentType string) any {
 		// the raw text is still the honest answer.
 	}
 	return string(contents)
+}
+
+// inUTF8 is a text answer in UTF-8, whatever character set it came in. One that is UTF-8
+// already stays as it is, also where the header says otherwise: many a server says
+// ISO-8859-1 of everything it sends.
+func inUTF8(contents []byte, contentType string) []byte {
+	_, parameters, _ := mime.ParseMediaType(contentType)
+	label := strings.ToLower(parameters["charset"])
+	marked := bytes.HasPrefix(contents, []byte("\xff\xfe")) || bytes.HasPrefix(contents, []byte("\xfe\xff"))
+	if !isTextual(contentType) || utf8.Valid(contents) && !strings.HasPrefix(label, "utf-16") {
+		return contents
+	}
+	if marked || label == "" && mediaType(contentType) == "text/html" {
+		_, label, _ = charset.DetermineEncoding(contents, contentType)
+	}
+	if label == "" || label == "utf-8" {
+		return contents
+	}
+	reader, err := mailCharsetReader(label, bytes.NewReader(contents))
+	if err != nil {
+		return contents
+	}
+	text, err := io.ReadAll(reader)
+	if err != nil {
+		return contents
+	}
+	return bytes.TrimPrefix(text, []byte("\ufeff"))
 }
 
 func textValue(value any, fallback string) string {

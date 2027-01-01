@@ -372,7 +372,10 @@ func readFacebookGraphCall(ir workflow.IRNode) (facebookGraphCall, error) {
 	}
 	if call.method == http.MethodPost && boolValue(parameters["sendBinaryData"]) {
 		upload := facebookGraphUpload{field: facebookGraphDefaultFormField, property: "data", tooLargeHint: "a larger video needs Meta's resumable upload"}
-		spec := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
+		spec, err := fileField(parameters, "binaryPropertyName")
+		if err != nil {
+			return call, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		if field, property, named := strings.Cut(spec, ":"); named {
 			upload.field, upload.property = strings.TrimSpace(field), strings.TrimSpace(property)
 		} else {

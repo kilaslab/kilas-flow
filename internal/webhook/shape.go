@@ -23,9 +23,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/net/html/charset"
+
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
 // Delivery is everything the HTTP boundary knows about one inbound request.
@@ -378,6 +381,10 @@ func decodeText(raw []byte, contentType string) (any, bool) {
 			return decoded, true
 		}
 	}
+	if media == "application/x-www-form-urlencoded" && utf8.Valid(raw) && bytes.Contains(raw, []byte("=")) {
+		// A form with a ";" or a lone "%" in it, as curl -d and some gateways send.
+		return formFields(safehttp.Query(string(raw))), true
+	}
 	if utf8.Valid(raw) {
 		return string(raw), true
 	}
@@ -509,9 +516,10 @@ func addFormField(decoded map[string]any, name string, value any) {
 // expression can read a field out of.
 func parseXML(raw []byte) (map[string]any, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(raw))
+	// The decoder reads UTF-8 alone, and a bank's or a printer's callback may not be.
+	decoder.CharsetReader = charset.NewReaderLabel
 	root := &xmlNode{children: map[string][]*xmlNode{}}
 	stack := []*xmlNode{root}
-	var text strings.Builder
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -535,16 +543,13 @@ func parseXML(raw []byte) (map[string]any, error) {
 			parent := stack[len(stack)-1]
 			parent.children[node.name] = append(parent.children[node.name], node)
 			stack = append(stack, node)
-			text.Reset()
 		case xml.CharData:
-			text.Write(typed)
+			// Kept for the element it stands in, before its children too.
+			stack[len(stack)-1].text.Write(typed)
 		case xml.EndElement:
 			if len(stack) < 2 {
 				continue
 			}
-			node := stack[len(stack)-1]
-			node.text = strings.TrimSpace(text.String())
-			text.Reset()
 			stack = stack[:len(stack)-1]
 		}
 	}
@@ -602,7 +607,7 @@ func jsonDepth(raw []byte) int {
 type xmlNode struct {
 	name       string
 	attributes map[string]string
-	text       string
+	text       strings.Builder
 	children   map[string][]*xmlNode
 }
 
@@ -627,11 +632,8 @@ func (node *xmlNode) object() map[string]any {
 		}
 		rendered[name] = list
 	}
-	if node.text != "" {
-		if len(rendered) == 0 {
-			return map[string]any{"_": node.text}
-		}
-		rendered["_"] = node.text
+	if text := strings.TrimSpace(node.text.String()); text != "" {
+		rendered["_"] = text
 	}
 	return rendered
 }
@@ -640,7 +642,7 @@ func (node *xmlNode) object() map[string]any {
 // children or attributes, its text when that is all it has.
 func (node *xmlNode) value() any {
 	if len(node.children) == 0 && len(node.attributes) == 0 {
-		return node.text
+		return strings.TrimSpace(node.text.String())
 	}
 	return node.object()
 }
@@ -652,6 +654,11 @@ func parseForm(body string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return formFields(values), nil
+}
+
+// formFields are the values of a form or a query as an item carries them.
+func formFields(values url.Values) map[string]any {
 	decoded := make(map[string]any, len(values))
 	for key, entries := range values {
 		switch len(entries) {
@@ -669,7 +676,7 @@ func parseForm(body string) (map[string]any, error) {
 			decoded[key] = list
 		}
 	}
-	return decoded, nil
+	return decoded
 }
 
 // HMACScheme is one service's signature scheme, every knob of it, as a pack

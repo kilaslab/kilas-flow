@@ -680,9 +680,13 @@ func driveFileType(reference workflow.BinaryRef) string {
 // driveInputFile reads the item's file that an upload or an update sends. The
 // caller releases files once the bytes are sent.
 func driveInputFile(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, item workflow.Item, request engine.Request) (workflow.BinaryRef, []byte, error) {
-	property := textValue(ir.Parameters["binaryPropertyName"], textValue(ir.Parameters["inputDataFieldName"], "data"))
-	if property == "" {
-		property = "data"
+	key := "binaryPropertyName"
+	if named, written := ir.Parameters[key]; !written || named == "" {
+		key = "inputDataFieldName"
+	}
+	property, err := fileField(ir.Parameters, key)
+	if err != nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if item.Binary == nil || item.Binary[property].ID == "" {
 		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: incoming item has no binary property %q", ir.Name, property)

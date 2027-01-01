@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,44 @@ func TestAFormPageReadsFieldsDefinedUsingJSON(t *testing.T) {
 	}, nil)
 	if len(page.Form.Fields) != 2 || page.Form.Fields[1].Label != "Source" || page.Form.Fields[1].Value != "7" {
 		t.Errorf("fields = %#v", page.Form.Fields)
+	}
+}
+
+// What an expression gives for a page is a number, a switch or a date as often as a text.
+// Those were left out, and a phone number in a hidden field came back as 6.28123456789e+11.
+func TestAFormPageShowsNumbersAndDates(t *testing.T) {
+	t.Parallel()
+	items := []workflow.Item{{JSON: map[string]any{"phone": 628123456789.0, "year": 2026.0, "sizes": []any{38.0, 39.5}, "due": "2026-03-01"}}}
+	_, page := suspendNode(t, nodes.FormNodeType, map[string]any{
+		"operation": "page",
+		"formFields": map[string]any{"values": []any{
+			map[string]any{"fieldLabel": expr("{{ $json.year }}"), "fieldType": "number", "placeholder": expr("{{ $json.year }}")},
+			map[string]any{"fieldLabel": "phone", "fieldType": "hiddenField", "fieldValue": expr("{{ $json.phone }}")},
+			map[string]any{"fieldLabel": "due", "fieldType": "hiddenField", "fieldValue": expr("{{ DateTime.fromISO($json.due, {zone: 'utc'}) }}")},
+			map[string]any{"fieldLabel": "Size", "fieldType": "dropdown", "fieldOptions": map[string]any{"values": expr("{{ $json.sizes }}")}},
+		}},
+		"options": map[string]any{"formTitle": expr("{{ $json.year }}"), "formDescription": expr("{{ $json.phone }}")},
+	}, items)
+	form := page.Form
+	if form.Title != "2026" || form.Description != "628123456789" || len(form.Fields) != 4 {
+		t.Fatalf("form = %#v", form)
+	}
+	if form.Fields[0].Label != "2026" || form.Fields[0].Placeholder != "2026" || form.Fields[1].Value != "628123456789" ||
+		!strings.HasPrefix(form.Fields[2].Value, "2026-03-01") || !slices.Equal(form.Fields[3].Options, []string{"38", "39.5"}) {
+		t.Errorf("fields = %#v", form.Fields)
+	}
+
+	for with, want := range map[string]webhook.FormEnding{
+		webhook.FormEndingText:     {Title: "2026", Message: "628123456789"},
+		webhook.FormEndingShowText: {Text: "628123456789"},
+	} {
+		_, page := suspendNode(t, nodes.FormNodeType, map[string]any{
+			"operation": "completion", "respondWith": with, "completionTitle": expr("{{ $json.year }}"),
+			"completionMessage": expr("{{ $json.phone }}"), "responseText": expr("{{ $json.phone }}"),
+		}, items)
+		if page.Ending == nil || page.Ending.Title != want.Title || want.Message != "" && page.Ending.Message != want.Message || want.Text != "" && page.Ending.Text != want.Text {
+			t.Errorf("%s: ending = %#v, want %#v", with, page.Ending, want)
+		}
 	}
 }
 

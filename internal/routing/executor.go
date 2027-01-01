@@ -511,7 +511,7 @@ func (request Request) target() (*url.URL, error) {
 		return nil, fmt.Errorf("routing produced an unusable URL %q: %w", joined, err)
 	}
 	if len(request.Query) > 0 {
-		query := target.Query()
+		query := safehttp.Query(target.RawQuery)
 		for key, value := range request.Query {
 			query.Set(key, stringOf(value))
 		}

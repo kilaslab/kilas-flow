@@ -632,8 +632,8 @@ func TestASettingNoRunHonoursIsRefusedWhenSaved(t *testing.T) {
 		parameters map[string]any
 		want       string
 	}{
-		{"limit", map[string]any{"maxItems": 2.5}, "maxItems must be a whole number from 1"},
-		{"limit", map[string]any{"maxItems": "0"}, "maxItems must be a whole number from 1"},
+		{"limit", map[string]any{"maxItems": 2.5}, `"Max items" must be a whole number from 1`},
+		{"limit", map[string]any{"maxItems": "0"}, `"Max items" must be a whole number from 1`},
 		{"limit", map[string]any{"maxItems": "2"}, ""},
 		{"limit", map[string]any{"maxItems": marked}, ""},
 		{"loop", map[string]any{"batchSize": 1.5}, "batchSize must be a whole number from 1"},

@@ -878,7 +878,10 @@ type youTubeVideoFile struct {
 // upload starts, since YouTube is told it up front: from the store, from the
 // item's reference, or by reading a file of unknown size up to a limit.
 func (run youTubeRun) videoFile(item workflow.Item) (youTubeVideoFile, error) {
-	property := strings.TrimSpace(textValue(run.ir.Parameters["binaryProperty"], "data"))
+	property, err := fileField(run.ir.Parameters, "binaryProperty")
+	if err != nil {
+		return youTubeVideoFile{}, run.errorf("%w", err)
+	}
 	reference, found := item.Binary[property]
 	if !found || reference.ID == "" {
 		return youTubeVideoFile{}, run.errorf("the item has no binary field %q to upload; name the field that holds the video in Input binary field", property)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -147,7 +148,7 @@ const (
 const defaultResponseFileProperty = "data"
 
 func webhookTrigger() node.Definition {
-	return node.Definition{
+	return withFixedSettings(node.Definition{
 		Type: WebhookNodeType,
 		// A webhook uses a credential to authenticate callers, not to call out,
 		// so only the modes the inbound boundary can verify are offered.
@@ -298,7 +299,7 @@ func webhookTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WebhookExecutorID,
 		Validate:       validateWebhookConfiguration,
-	}
+	})
 }
 
 func respondToWebhookNode() node.Definition {
@@ -356,8 +357,8 @@ func respondToWebhookNode() node.Definition {
 			},
 			{
 				Key: "redirectURL", Label: "Redirect to", Kind: node.PropertyString,
-				Description: "Where the caller is sent. The status code defaults to 307 unless you set one, so a " +
-					"POST stays a POST — a 302 turns it into a GET in every browser.",
+				Description: "Where the caller is sent. With a status code of 200 the answer is a 307, so a " +
+					"POST stays a POST. A 302 turns it into a GET in every browser.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithRedirect}},
 			},
 			{
@@ -392,6 +393,7 @@ func respondToWebhookNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RespondExecutorID,
 		Validate:       validateRespondConfiguration,
+		ValidateNew:    validateRespondAnswer,
 		// The caller is answered once, with the first item or all of them:
 		// one item at a time, "all incoming items" would answer with one.
 		WholeBatch: true,
@@ -417,7 +419,7 @@ func formTrigger() node.Definition {
 	fields.Initial = map[string]any{"values": []any{map[string]any{
 		"fieldLabel": "Name", "fieldType": FormFieldText, "requiredField": true,
 	}}}
-	return node.Definition{
+	return withFixedSettings(node.Definition{
 		Type:        FormTriggerNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Form",
@@ -506,7 +508,7 @@ func formTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WebhookExecutorID,
 		Validate:       validateFormConfiguration,
-	}
+	})
 }
 
 // FormTriggerKind is how the form trigger serves its page and reads the
@@ -629,6 +631,7 @@ func scheduleTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ScheduleExecutorID,
 		Validate:       validateScheduleConfiguration,
+		ValidateNew:    func(n workflow.Node) error { return scheduler.CheckRule(n.Parameters) },
 	}
 }
 
@@ -701,6 +704,77 @@ func validateAccessSettings(parameters map[string]any) error {
 	for _, key := range []string{"ipWhitelist", "allowedOrigins"} {
 		if err := refuse("options."+key, options[key]); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// withFixedSettings has a trigger refuse the settings that it could only ignore: the
+// server answers by them before any run exists, so an expression in one is never
+// evaluated. A webhook that answered 200 in place of the status it was given looked like
+// one that works. A workflow that was active with such a setting goes on as it was.
+func withFixedSettings(definition node.Definition) node.Definition {
+	parameters := definition.Parameters
+	definition.ValidateNew = func(n workflow.Node) error {
+		shown := property.WithDefaults(parameters, n.Parameters)
+		if err := fixedSettings(parameters, n.Parameters, shown, ""); err != nil {
+			return err
+		}
+		options, _ := n.Parameters["options"].(map[string]any)
+		for _, code := range []struct {
+			name  string
+			value any
+		}{{"options.responseCode", options["responseCode"]}, {"responseCode", n.Parameters["responseCode"]}} {
+			if unwritten(code.value) {
+				continue
+			}
+			if _, err := wholeInRange(code.value, code.name, http.StatusOK, 599); err != nil {
+				return err
+			}
+		}
+		return checkTriggerFilter(n.Parameters[triggerfilter.ParameterKey])
+	}
+	return definition
+}
+
+// fixedSettings refuses an expression in any of the properties that the form shows.
+func fixedSettings(properties []node.PropertyDefinition, values, shown map[string]any, under string) error {
+	for _, declared := range properties {
+		value, written := values[declared.Key]
+		if !written || declared.Key == triggerfilter.ParameterKey || !property.VisibleProperty(declared, shown, "1") {
+			continue
+		}
+		name := under + declared.Key
+		if fields, isMap := value.(map[string]any); isMap && declared.Kind == node.PropertyCollection && !expression.IsExpression(value) {
+			if err := fixedSettings(declared.Fields, fields, shown, name+"."); err != nil {
+				return err
+			}
+			continue
+		}
+		if holdsExpression(value) {
+			return fmt.Errorf("%s cannot be an expression: it is read before any run exists to evaluate one", name)
+		}
+	}
+	return nil
+}
+
+// checkTriggerFilter refuses a filter that no event could be held against: each one was
+// answered as filtered out, and the workflow never ran.
+func checkTriggerFilter(value any) error {
+	declared, isMap := value.(map[string]any)
+	if !isMap {
+		if value == nil {
+			return nil
+		}
+		return fmt.Errorf("%s must be a conditions object", triggerfilter.ParameterKey)
+	}
+	filter, err := conditions.Parse(declared)
+	if err != nil {
+		return fmt.Errorf("%s: %w", triggerfilter.ParameterKey, err)
+	}
+	for index, condition := range filter.Conditions {
+		if !conditions.Supported(condition.Operator) {
+			return fmt.Errorf("%s: condition %d has the operator %q for %q, which does not exist", triggerfilter.ParameterKey, index+1, condition.Operator.Operation, condition.Operator.Type)
 		}
 	}
 	return nil
@@ -800,6 +874,48 @@ func validateRespondConfiguration(node workflow.Node) error {
 		return fmt.Errorf("responseCode must be a valid HTTP status")
 	}
 	return nil
+}
+
+// validateRespondAnswer refuses an answer that could only go out as another one.
+func validateRespondAnswer(n workflow.Node) error {
+	if code := n.Parameters["responseCode"]; !unwritten(code) && code != 0.0 {
+		if _, err := wholeInRange(code, "responseCode", http.StatusOK, 599); err != nil {
+			return err
+		}
+	}
+	body, isText := n.Parameters["responseBodyJSON"].(string)
+	if isText && textParameter(n.Parameters, "respondWith") == RespondWithJSON && strings.TrimSpace(body) != "" && !json.Valid([]byte(body)) {
+		return fmt.Errorf("responseBodyJSON is not valid JSON; to send it as it is, set Respond with to Text")
+	}
+	return nil
+}
+
+// respondStatus is the status of an answer. One that an expression was to give and did
+// not fails: a 200 in its place tells the caller that all is well.
+func respondStatus(authored, resolved any, redirects bool) (int, error) {
+	code := int(numberValue(resolved))
+	if expression.IsExpression(authored) {
+		if strings.TrimSpace(textValue(resolved, "")) == "" {
+			return 0, fmt.Errorf("responseCode is an expression that came out empty; check the field it reads")
+		}
+		var err error
+		if code, err = wholeInRange(resolved, "responseCode", http.StatusOK, 599); err != nil {
+			return 0, err
+		}
+	}
+	if redirects && (code == 0 || code == http.StatusOK) {
+		// A redirect with a 200 is not a redirect, and 200 is what the form starts
+		// with. n8n defaults this one too rather than leaving a browser on a blank
+		// page, and its default code is 307: a 302 rewrites a POST into a GET.
+		return http.StatusTemporaryRedirect, nil
+	}
+	if code == 0 {
+		return http.StatusOK, nil
+	}
+	if code < 100 || code > 599 {
+		return 0, fmt.Errorf("responseCode %d is not a valid HTTP status", code)
+	}
+	return code, nil
 }
 
 // scheduleIntervalFields is n8n's interval form, field for field.
@@ -1002,18 +1118,11 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		with := textValue(parameters["respondWith"], RespondWithFirstIncomingItem)
-		code := int(numberValue(parameters["responseCode"]))
-		if code == 0 {
-			code = http.StatusOK
-			if with == RespondWithRedirect {
-				// A redirect with a 200 is not a redirect. n8n defaults this one
-				// too rather than leaving a browser on a blank page, and its
-				// default code is 307 — a 302 rewrites a POST into a GET.
-				code = http.StatusTemporaryRedirect
+		code := 0
+		if index == 0 {
+			if code, err = respondStatus(ir.Parameters["responseCode"], parameters["responseCode"], with == RespondWithRedirect); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
-		}
-		if code < 100 || code > 599 {
-			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
 		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 
@@ -1043,10 +1152,14 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 			// Built for the item that answers and no other: "all incoming
 			// items" is the whole stream, and encoding it once per item made
 			// the node's cost the square of its input.
-			if body, err = respondBody(with, parameters, items, item); err != nil {
+			if body, err = respondBody(with, parameters, chainParameterSet(ir.Parameters["responseBodyJSON"]), items, item); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			if with == RespondWithRedirect {
+				address := strings.TrimSpace(textValue(parameters["redirectURL"], ""))
+				if address == "" {
+					return nil, fmt.Errorf("node %q: redirectURL is an expression that came out empty; check the field it reads", ir.Name)
+				}
 				// Under any spelling: the redirect's own address is the answer,
 				// not one the header list names in lower case.
 				for name := range headers {
@@ -1054,7 +1167,7 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 						delete(headers, name)
 					}
 				}
-				headers["Location"] = textValue(parameters["redirectURL"], "")
+				headers["Location"] = address
 			}
 			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1234,9 +1347,9 @@ func respondFile(parameters map[string]any, item workflow.Item, store engine.Bin
 			property = defaultResponseFileProperty
 		}
 	case ResponseDataSourceSet:
-		property = strings.TrimSpace(textValue(parameters["inputFieldName"], defaultResponseFileProperty))
-		if property == "" {
-			return workflow.BinaryRef{}, fmt.Errorf("name the binary property that holds the file to respond with")
+		var err error
+		if property, err = fileField(parameters, "inputFieldName"); err != nil {
+			return workflow.BinaryRef{}, err
 		}
 		if _, found := item.Binary[property]; !found {
 			names := sortedBinaryNames(item)
@@ -1329,21 +1442,21 @@ func hasHeader(headers map[string]any, name string) bool {
 // The whole item stream is available, not only the item being written, because
 // two of n8n's choices are about the stream rather than the item: "all incoming
 // items" is the array and "first incoming item" is the first of it regardless
-// of which item this iteration is on.
-func respondBody(with string, parameters map[string]any, items []workflow.Item, item workflow.Item) (string, error) {
+// of which item this iteration is on. written is whether the node has a JSON body.
+func respondBody(with string, parameters map[string]any, written bool, items []workflow.Item, item workflow.Item) (string, error) {
 	switch with {
 	case "":
 		// n8n's default, and what an import of a node holding the default
 		// arrives as.
-		return respondBody(RespondWithFirstIncomingItem, parameters, items, item)
+		return respondBody(RespondWithFirstIncomingItem, parameters, written, items, item)
 	case RespondWithText:
 		return textValue(parameters["responseBody"], ""), nil
 	case RespondWithJSON:
-		// The JSON field first, falling back to the text one: a node saved
-		// before respondWith existed put its JSON in `responseBody`, and
-		// reading only the new key would empty every one of them.
-		if body := textValue(parameters["responseBodyJSON"], ""); body != "" {
-			return body, nil
+		// The text field is for a node saved before respondWith existed, which
+		// put its JSON there. Beside a JSON field it is a text from before the
+		// choice was changed, and no answer to an expression that found nothing.
+		if written {
+			return textValue(parameters["responseBodyJSON"], ""), nil
 		}
 		return textValue(parameters["responseBody"], ""), nil
 	case RespondWithAllIncomingItems:
