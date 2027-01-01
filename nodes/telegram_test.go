@@ -3,12 +3,15 @@ package nodes_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -770,5 +773,231 @@ func TestAPanicOnOnePolledUpdateLeavesThePollerRunning(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("the poller stopped")
 		}
+	}
+}
+
+// telegramUpdates answers getUpdates as Telegram does: what is below the offset
+// is confirmed for good, and the rest is sent again.
+type telegramUpdates struct {
+	mu      sync.Mutex
+	waiting []int
+}
+
+func (updates *telegramUpdates) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	var asked struct{ Offset int }
+	_ = json.NewDecoder(r.Body).Decode(&asked)
+	result := []map[string]any{}
+	if strings.HasSuffix(r.URL.Path, "getUpdates") {
+		updates.mu.Lock()
+		updates.waiting = slices.DeleteFunc(updates.waiting, func(id int) bool { return id < asked.Offset })
+		for _, id := range updates.waiting {
+			result = append(result, map[string]any{"update_id": id, "message": map[string]any{"text": "a"}})
+		}
+		updates.mu.Unlock()
+		if len(result) == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
+}
+
+func (updates *telegramUpdates) left() int {
+	updates.mu.Lock()
+	defer updates.mu.Unlock()
+	return len(updates.waiting)
+}
+
+// pollDatabase is one database that several server processes share: the trigger
+// as it was last published, and the run each update started.
+type pollDatabase struct {
+	stubQueue
+	mu     sync.Mutex
+	active *repository.WebhookBinding
+	claims map[string]string
+	runs   []string
+	// before is called ahead of each run that is queued, and can refuse it.
+	before func(payload string) error
+}
+
+func (database *pollDatabase) WebhookRoutes(context.Context, repository.TenantScope, string) ([]repository.WebhookBinding, error) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	if database.active == nil {
+		return nil, nil
+	}
+	return []repository.WebhookBinding{*database.active}, nil
+}
+
+func (database *pollDatabase) ClaimDelivery(_ context.Context, _, route, deliveryID, owner string, _ time.Duration) (string, bool, error) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	if found, taken := database.claims[route+deliveryID]; taken {
+		return found, false, nil
+	}
+	database.claims[route+deliveryID] = owner
+	return owner, true, nil
+}
+
+func (database *pollDatabase) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	if database.before != nil {
+		if err := database.before(string(payload)); err != nil {
+			return execution.Record{}, err
+		}
+	}
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return execution.Record{}, err
+	}
+	if database.active == nil || database.active.WorkflowVersionID != binding.WorkflowVersionID {
+		return execution.Record{}, fmt.Errorf("%w: workflow version is no longer active", repository.ErrNotFound)
+	}
+	if database.claims[claim.Route+claim.DeliveryID] != repository.PendingDelivery(executionID) {
+		return execution.Record{}, repository.ErrClaimLost
+	}
+	database.claims[claim.Route+claim.DeliveryID] = executionID
+	var update struct {
+		ID int `json:"update_id"`
+	}
+	_ = json.Unmarshal(payload, &update)
+	database.runs = append(database.runs, fmt.Sprintf("%s:%d", binding.WorkflowVersionID, update.ID))
+	return execution.Record{ID: executionID}, nil
+}
+
+func (database *pollDatabase) publish(binding *repository.WebhookBinding) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	database.active = binding
+}
+
+func (database *pollDatabase) started() []string {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	return slices.Clone(database.runs)
+}
+
+// pollTogether starts one server's poller on the database, until stop.
+func pollTogether(t *testing.T, database *pollDatabase, updates *telegramUpdates) (stop func()) {
+	t.Helper()
+	policy, server := telegramAPI(t, updates.serve)
+	lifecycleContext := telegramLifecycleContext(t, policy, server.URL, map[string]any{"delivery": "polling"})
+	lifecycleContext.Binding.TenantID, lifecycleContext.Binding.WorkflowID = "tenant-a", "wf_1"
+	lifecycleContext.Binding.WorkflowVersionID = "v1"
+	if database.claims == nil {
+		database.claims = map[string]string{}
+		database.publish(&lifecycleContext.Binding)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	pollers := nodes.NewTelegramPollers(ctx, policy, database).WithStore(database)
+	if err := nodes.NewTelegramLifecycle(pollers).Create(t.Context(), lifecycleContext); err != nil {
+		t.Fatal(err)
+	}
+	return stop
+}
+
+func waitUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out: " + what)
+		}
+	}
+}
+
+// A server that stops in the middle of a batch has confirmed none of it, so the
+// next one is sent the whole batch. Each update starts one run all the same.
+func TestABatchThatARestartInterruptedRunsOnce(t *testing.T) {
+	t.Parallel()
+	updates := &telegramUpdates{waiting: []int{1, 2, 3, 4}}
+	database := &pollDatabase{}
+	stopped := make(chan struct{})
+	var stop func()
+	ready := make(chan struct{})
+	database.before = func(payload string) error {
+		<-ready
+		if strings.Contains(payload, `"update_id":3`) {
+			select {
+			case <-stopped:
+			default:
+				stop()
+				close(stopped)
+			}
+		}
+		return nil
+	}
+	stop = pollTogether(t, database, updates)
+	close(ready)
+	<-stopped
+	if got := updates.left(); got != 4 {
+		t.Fatalf("%d updates left at Telegram, want the whole batch", got)
+	}
+	defer pollTogether(t, database, updates)()
+	waitUntil(t, "the batch was not confirmed", func() bool { return updates.left() == 0 })
+	if got, want := database.started(), []string{"v1:1", "v1:2", "v1:3", "v1:4"}; !slices.Equal(got, want) {
+		t.Errorf("runs = %v, want %v", got, want)
+	}
+}
+
+// Another server published a new version: this one's poller goes on with it, and
+// the update that found out is not lost.
+func TestAPollerFollowsAVersionPublishedByAnotherServer(t *testing.T) {
+	t.Parallel()
+	updates := &telegramUpdates{waiting: []int{1}}
+	database := &pollDatabase{}
+	var once sync.Once
+	database.before = func(string) error {
+		once.Do(func() {
+			database.mu.Lock()
+			defer database.mu.Unlock()
+			published := *database.active
+			published.WorkflowVersionID = "v2"
+			database.active = &published
+		})
+		return nil
+	}
+	defer pollTogether(t, database, updates)()
+	waitUntil(t, "the update was not confirmed", func() bool { return updates.left() == 0 })
+	if got, want := database.started(), []string{"v2:1"}; !slices.Equal(got, want) {
+		t.Errorf("runs = %v, want %v", got, want)
+	}
+}
+
+// Another server switched the workflow off: what comes now stays at Telegram for
+// when it is switched on again.
+func TestAPollerStopsWhenAnotherServerSwitchedTheWorkflowOff(t *testing.T) {
+	t.Parallel()
+	updates := &telegramUpdates{waiting: []int{1, 2}}
+	database := &pollDatabase{}
+	refused := make(chan struct{})
+	var once sync.Once
+	database.before = func(string) error {
+		once.Do(func() { database.publish(nil); close(refused) })
+		return nil
+	}
+	defer pollTogether(t, database, updates)()
+	<-refused
+	time.Sleep(50 * time.Millisecond)
+	if got := updates.left(); got != 2 || len(database.started()) != 0 {
+		t.Errorf("%d updates left and runs %v, want both left and none run", got, database.started())
+	}
+}
+
+// A database that is away for a moment costs no update.
+func TestAnUpdateThatCouldNotBeQueuedIsAskedForAgain(t *testing.T) {
+	t.Parallel()
+	updates := &telegramUpdates{waiting: []int{1, 2}}
+	database := &pollDatabase{}
+	var tries atomic.Int64
+	database.before = func(string) error {
+		if tries.Add(1) <= 3 {
+			return errors.New("the database is away")
+		}
+		return nil
+	}
+	defer pollTogether(t, database, updates)()
+	waitUntil(t, "the updates were not confirmed", func() bool { return updates.left() == 0 })
+	if got, want := database.started(), []string{"v1:1", "v1:2"}; !slices.Equal(got, want) {
+		t.Errorf("runs = %v, want %v", got, want)
 	}
 }

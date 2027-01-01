@@ -160,7 +160,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			}
 		}
 		if len(customData) > 0 {
-			if err := tx.CreateInBatches(&customData, nodeRunInsertRows).Error; err != nil {
+			if err := tx.CreateInBatches(&customData, insertRows(tx)).Error; err != nil {
 				return fmt.Errorf("store the custom data of finished runs: %w", err)
 			}
 		}

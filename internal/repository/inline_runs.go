@@ -243,7 +243,7 @@ func insertExecutions(db *gorm.DB, models []executionModel) error {
 		return nil
 	}
 	if db.Name() != "postgres" {
-		return db.Omit("Workflow", "WorkflowVersion").CreateInBatches(&models, nodeRunInsertRows).Error
+		return db.Omit("Workflow", "WorkflowVersion").CreateInBatches(&models, sqliteInsertRows).Error
 	}
 	return insertUnnested(db, &executionModel{}, executionColumnNames, executionColumns(models))
 }
@@ -275,7 +275,7 @@ func insertNodeRuns(db *gorm.DB, models []executionNodeRunModel) error {
 		return nil
 	}
 	if db.Name() != "postgres" {
-		return db.Omit("Execution").CreateInBatches(&models, nodeRunInsertRows).Error
+		return db.Omit("Execution").CreateInBatches(&models, sqliteInsertRows).Error
 	}
 	return insertUnnested(db, &executionNodeRunModel{},
 		"id, tenant_id, execution_id, node_id, run_index, attempt, sequence, status, input, output, error, response, console, ai_log, started_at, finished_at",
