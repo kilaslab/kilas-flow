@@ -42,6 +42,8 @@ func TestAnActiveVersionKeepsASettingThatIsRefusedNow(t *testing.T) {
 		"splitter":       {nodes.TextSplitterNodeType, map[string]any{"chunkSize": 1500.5}, nil, "chunkSize"},
 		"vector table":   {nodes.VectorStorePGVectorNodeType, map[string]any{"mode": "getMany", "topK": float64(200)}, map[string]string{"postgres": "c"}, "topK"},
 		"HTTP Request":   {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": "https://example.test", "requestTimeoutSeconds": float64(-1)}, nil, "requestTimeoutSeconds"},
+		"classifier":     {nodes.TextClassifierNodeType, map[string]any{"categories": map[string]any{"values": []any{map[string]any{"category": "a"}, map[string]any{"category": "b", "description": map[string]any{"mode": "expression", "value": "{{ $now }}"}}}}}, nil, "category 2: description must be a fixed value"},
+		"extractor":      {nodes.InformationExtractorNodeType, map[string]any{"attributes": map[string]any{"values": []any{map[string]any{"name": map[string]any{"mode": "expression", "value": "{{ $json.n }}"}}}}}, nil, "attribute 1: name must be a fixed value"},
 		"MCP Client":     {nodes.MCPClientToolNodeType, map[string]any{"serverUrl": "https://example.test/mcp", "requestTimeoutSeconds": "soon"}, nil, "requestTimeoutSeconds"},
 		"Code":           {nodes.CodeNodeType, map[string]any{"code": "return items, nil", "scriptTimeoutSeconds": float64(0)}, nil, "scriptTimeoutSeconds"},
 		"JavaScript":     {nodes.JSCodeNodeType, map[string]any{"jsCode": "return items;", "scriptTimeoutSeconds": float64(0)}, nil, "scriptTimeoutSeconds"},

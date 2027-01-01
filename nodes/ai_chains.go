@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -260,6 +261,23 @@ func fixedCollectionRows(value any, container, name string) ([]map[string]any, e
 	return rows, nil
 }
 
+// fixedRows refuses an expression in the rows of a collection that is read
+// once, before any item: the model would be told the word "expression". Another
+// check than fixedCollectionRows, so that an active version goes on.
+func fixedRows(container, row string) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		rows, err := fixedCollectionRows(n.Parameters[container], container, row)
+		for index, fields := range rows {
+			for _, key := range slices.Sorted(maps.Keys(fields)) {
+				if expression.IsExpression(fields[key]) {
+					return fmt.Errorf("%s %d: %s must be a fixed value, not an expression: it is read once, before the items", row, index+1, key)
+				}
+			}
+		}
+		return err
+	}
+}
+
 // rowLiteral reads one row cell, treating an expression as present-but-unknown
 // so run time judges it.
 func rowLiteral(value any) string {
@@ -324,6 +342,7 @@ func informationExtractorNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     InformationExtractorExecutorID,
 		Validate:       validateInformationExtractor,
+		ValidateNew:    fixedRows("attributes", "attribute"),
 	}
 }
 
@@ -543,6 +562,7 @@ func textClassifierNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TextClassifierExecutorID,
 		Validate:       validateTextClassifier,
+		ValidateNew:    fixedRows("categories", "category"),
 		PortsFor:       classifierPorts,
 	}
 }
