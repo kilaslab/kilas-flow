@@ -18,8 +18,8 @@ Running 47 tests using 2 workers
 [10/47] showcase/execute-command.spec.ts:29:2 › 95 the Execute Command node, dark
 [11/47] showcase/hosted-chat.spec.ts:41:1 › 37 a hosted chat page mid-conversation
 [12/47] showcase/hosted-chat.spec.ts:61:1 › 38 the welcome screen of a hosted chat
-[13/47] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
-[14/47] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
+[13/47] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
+[14/47] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
 [15/47] showcase/human-review.spec.ts:30:2 › 60 an agent that asks a person first, light
 [16/47] showcase/human-review.spec.ts:30:2 › 66 an agent that asks a person first, dark
 [17/47] showcase/model-selector.spec.ts:29:2 › 80 a selector that chooses the model, light
@@ -53,4 +53,4 @@ Running 47 tests using 2 workers
 [45/47] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [46/47] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [47/47] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  47 passed (2.7m)
+  47 passed (2.6m)
