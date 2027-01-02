@@ -1,7 +1,10 @@
 package nodes
 
 import (
+	"sync"
+
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -14,6 +17,22 @@ import (
 // body that never names another node never pays to serialise it.
 func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) jsrun.Roots {
 	items := input["main"]
+	// The files of a node's items are looked up once, however often a loop asks for one.
+	files := map[string][]map[string]workflow.BinaryRef{}
+	var mu sync.Mutex
+	filesOf := func(name string, node expression.NodeItem) []map[string]workflow.BinaryRef {
+		if workflow.KeepsOldResults(ir.Settings) {
+			return nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		known, asked := files[name]
+		if !asked {
+			known = request.FilesOf(node)
+			files[name] = known
+		}
+		return known
+	}
 	return jsrun.Roots{
 		Workflow: jsrun.WorkflowInfo{ID: request.Workflow.ID, Name: request.Workflow.Name, Active: request.Workflow.Active},
 		Execution: jsrun.ExecutionInfo{
@@ -33,11 +52,7 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 			if !ok {
 				return jsrun.NodeView{}, false
 			}
-			var files []map[string]workflow.BinaryRef
-			if !workflow.KeepsOldResults(ir.Settings) {
-				files = request.FilesOf(node)
-			}
-			return jsrun.NodeView{Items: node.Items, Files: files, Params: node.Parameters, Outputs: node.OutputLengths,
+			return jsrun.NodeView{Items: node.Items, Files: filesOf(name, node), Params: node.Parameters, Outputs: node.OutputLengths,
 				Branch: request.NodeBranches[name], RunIndex: node.LatestRun()}, true
 		},
 		Pair: func(name string, index int) (int, string) {

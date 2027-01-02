@@ -360,7 +360,14 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 		callbacks := v.rt.NewObject()
 		for name, function := range map[string]func(goja.FunctionCall) goja.Value{
 			"node": func(call goja.FunctionCall) goja.Value {
-				text, fileIDs, ok := h.node(call.Argument(0).String())
+				text, ok := h.node(call.Argument(0).String())
+				if !ok {
+					return goja.Null()
+				}
+				return v.rt.ToValue(text)
+			},
+			"items": func(call goja.FunctionCall) goja.Value {
+				text, fileIDs, ok := h.items(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
 				if !ok {
 					return goja.Null()
 				}

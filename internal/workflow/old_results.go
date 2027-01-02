@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -116,6 +117,24 @@ func hasMixedTemplate(value any) bool {
 	return false
 }
 
+// scripts are the node types that run JavaScript, with the parameter that holds it.
+// What a Date makes of a text that is none changed.
+var scripts = map[string]string{
+	"kilasflow.jsCode":   "jsCode",
+	"kilasflow.codeTool": "jsCode",
+	"kilasflow.sort":     "code",
+}
+
+var namesDate = regexp.MustCompile(`\bDate\b`)
+
+func changed(node Node) bool {
+	if source, _ := node.Parameters[scripts[node.Type]].(string); source != "" && namesDate.MatchString(source) {
+		return true
+	}
+	about := changedNodes[node.Type]
+	return about != nil && about(node.Parameters)
+}
+
 // KeepOldResults marks the nodes of a document from before their results
 // changed, so that the workflow goes on as it was saved.
 func KeepOldResults(document *Document) {
@@ -153,8 +172,7 @@ func SayNewResults(document *Document) {
 func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
-		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) && !holdsOneError(node) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changed(node) && !holdsTextSetting(node) && !holdsOneError(node) {
 			continue
 		}
 		value, set := choose(node)

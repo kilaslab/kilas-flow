@@ -439,7 +439,7 @@ func sortNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "code"}},
 			},
 		},
-		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam."),
+		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam. " + looseDates),
 		ExecutorID:     SortExecutorID,
 		Validate:       validateSortConfiguration,
 		ValidateNew:    takesNames("Fields to sort by", "sortFieldsUI", "type", "", "simple"),
@@ -521,7 +521,7 @@ func (executor sortExecutor) sortWithComparator(ctx context.Context, ir workflow
 	items := input["main"]
 	result, err := runtime.runner.Run(ctx, jsrun.Task{
 		Source: source, Mode: jsrun.ModeComparator, Items: items, Roots: jsRootsOf(ir, input, request),
-		Tenant: request.Execution.TenantID,
+		Tenant: request.Execution.TenantID, LooseDates: workflow.KeepsOldResults(ir.Settings),
 	})
 	emitConsole(request, ir, result)
 	if err != nil {
