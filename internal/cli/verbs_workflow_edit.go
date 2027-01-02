@@ -70,6 +70,32 @@ func workflowEditVerbs() []Verb {
 			Run:       runWorkflowTriggers,
 			Human:     humanResourceList("nodeId", "state", "problem"),
 		},
+		{
+			Path:      "workflow listen",
+			Example:   `kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"`,
+			Operation: "listen-for-webhook-request",
+			Summary: "let a webhook trigger of a workflow that is not active take one real request, without running anything " +
+				"(`--wait` to stay until it comes, `--seconds`, `--restart` for another one)",
+			Args:  []Arg{arg("workflow id"), arg("node id")},
+			Flags: registerListenFlags,
+			Run:   runWorkflowListen,
+		},
+		{
+			Path:      "workflow listen-status",
+			Example:   `kilasflow workflow listen-status "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"`,
+			Operation: "get-webhook-listen",
+			Summary:   "say whether the trigger still waits for its test request, and print the request once it came",
+			Args:      []Arg{arg("workflow id"), arg("node id")},
+			Run:       runWorkflowListenStatus,
+		},
+		{
+			Path:      "workflow listen-stop",
+			Example:   `kilasflow workflow listen-stop "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"`,
+			Operation: "stop-webhook-listen",
+			Summary:   "stop waiting for a test request, and delete the one that came",
+			Args:      []Arg{arg("workflow id"), arg("node id")},
+			Run:       runWorkflowListenStop,
+		},
 	}
 }
 

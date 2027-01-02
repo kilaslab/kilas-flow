@@ -12,7 +12,7 @@ export interface RunWorkflowInputBody {
   readonly $schema?: string;
   /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
   destinationMode?: RunWorkflowInputBodyDestinationMode;
-  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph. */
   destinationNodeId?: string;
   /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;

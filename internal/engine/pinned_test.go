@@ -686,3 +686,56 @@ func TestAStepRunStartsAsTheLastRunDid(t *testing.T) {
 		}
 	}
 }
+
+// A workflow is built from its first step on, so a step is run while the ones
+// after it are still empty. What is wrong with those does not refuse the run,
+// nor does what is wrong with the step an "execute previous nodes" stops before;
+// what the run does get to is held to the same checks as ever.
+func TestAStepRunIsNotRefusedForWhatComesAfterIt(t *testing.T) {
+	ctx := context.Background()
+	workflows, executions, catalog, service := pinnedRunService(t)
+	tenant := repository.TenantScope{ID: "tenant-a"}
+
+	document := setChain("wf_half_built")
+	document.Nodes[2].Parameters = nil                // B has no fields to set yet
+	document.Nodes[3].Type = "kilasflow.doesNotExist" // C is of a pack that was removed
+	stored, err := workflows.SaveDraft(ctx, tenant, document)
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	queue := func(destination string, exclusive bool) (execution.Record, error) {
+		return executions.QueueManualRun(ctx, tenant, catalog, repository.ManualRun{
+			WorkflowID: stored.ID, DestinationNodeID: destination, Exclusive: exclusive,
+		})
+	}
+	for _, run := range []struct {
+		destination string
+		exclusive   bool
+	}{{"a", false}, {"b", true}} {
+		queued, err := queue(run.destination, run.exclusive)
+		if err != nil {
+			t.Fatalf("run up to %+v was refused: %v", run, err)
+		}
+		statuses, _ := ranAs(t, service, executions, tenant, queued.ID)
+		_, ran := statuses["a"]
+		if _, further := statuses["b"]; !ran || further {
+			t.Errorf("run up to %+v ran %v, want a and nothing after it", run, statuses)
+		}
+	}
+
+	for _, run := range []struct {
+		name, destination string
+		exclusive         bool
+		want              string
+	}{
+		{"the step itself", "b", false, "b"},
+		{"a step above it", "c", true, "b"},
+		{"the whole workflow", "", false, "b"},
+	} {
+		_, err := queue(run.destination, run.exclusive)
+		var refused *workflow.ValidationErrors
+		if !errors.As(err, &refused) || !slices.ContainsFunc(refused.Issues, func(issue workflow.ValidationError) bool { return issue.NodeID == run.want }) {
+			t.Errorf("%s: err = %v, want it refused for node %s", run.name, err, run.want)
+		}
+	}
+}

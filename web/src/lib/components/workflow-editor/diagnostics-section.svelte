@@ -5,6 +5,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { credentialAttachment, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
+	import { importReason } from '#lib/workflow-editor/import-reasons.svelte.js';
 	import { groupDiagnostics, type DiagnosticGroup, type DiagnosticNode, type DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
 
 	import AttachCredential from './attach-credential.svelte';
@@ -114,14 +115,14 @@
 							data-resolved={attachment?.resolved ? 'true' : undefined}
 						>
 							<p class="text-xs leading-5 wrap-anywhere {attachment?.resolved ? 'text-muted-foreground' : 'text-foreground'}" data-diagnostic-reason>
-								{#if attachment?.resolved}<span class="mr-1 rounded-sm bg-success/10 px-1 font-medium text-success" data-diagnostic-resolved>{m.workflows_diagnostic_resolved()}</span>{/if}{group.reason}
+								{#if attachment?.resolved}<span class="mr-1 rounded-sm bg-success/10 px-1 font-medium text-success" data-diagnostic-resolved>{m.workflows_diagnostic_resolved()}</span>{/if}{importReason(group.reason)}
 							</p>
 							{#if group.replacement}
 								<!-- The importer's advice for a placeholder, kept apart from the
 								     reason so the reason stays the diagnosis. -->
 								<p class="text-xs leading-5 wrap-anywhere text-muted-foreground" data-diagnostic-replacement>
 									<span class="font-medium text-foreground">{m.workflows_diagnostic_replacement()}</span>
-									{group.replacement}
+									{importReason(group.replacement)}
 								</p>
 							{/if}
 							{#if attachment && credentialHost}

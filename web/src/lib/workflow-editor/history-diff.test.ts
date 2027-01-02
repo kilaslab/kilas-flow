@@ -46,6 +46,19 @@ describe('diffWorkflowDocuments', () => {
 		expect(diffChangeCount(diff)).toBe(0);
 	});
 
+	it('reports a node that was switched off or on, a pin and the tags', () => {
+		const before = document({ nodes: [node({ id: 'a', name: 'Webhook' }), node({ id: 'b', name: 'Mail', disabled: true })], pinData: { Webhook: [{ json: { n: 1 } }] } });
+		const after = document({ nodes: [node({ id: 'a', name: 'Order in', disabled: true }), node({ id: 'b', name: 'Mail', disabled: false })], pinData: { 'Order in': [{ json: { n: 1 } }], Mail: [] }, tags: ['shop'] });
+
+		const diff = diffWorkflowDocuments(before, after);
+
+		expect(diff.nodes.map((change) => [change.name, change.aspects])).toEqual([['Mail', ['enabled', 'pinned']], ['Order in', ['name', 'disabled']]]);
+		expect(describeNodeChange(diff.nodes[0])).toBe('Enabled, pinned data changed');
+		expect(diff.settings).toEqual([{ key: 'tags', status: 'changed', before: [], after: ['shop'] }]);
+		expect(diff.cosmeticOnly).toBe(false);
+		expect(diffWorkflowDocuments(document({ nodes: [node({ id: 'a', name: 'A' })] }), document({ nodes: [node({ id: 'a', name: 'A', disabled: true })] })).identical).toBe(false);
+	});
+
 	it('names a node the newer document adds', () => {
 		const before = document({ nodes: [node({ id: 'a', name: 'Webhook' })] });
 		const after = document({ nodes: [node({ id: 'a', name: 'Webhook' }), node({ id: 'b', name: 'Send email' })] });

@@ -162,7 +162,7 @@
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
-	import { message as apiMessage } from '#lib/api/http.js';
+	import { message as apiMessage, errorStatus } from '#lib/api/http.js';
 	import { expectedInput } from '#lib/workflow-editor/expected-input.js';
 	import { evaluationRunNumber, declaredFieldPaths, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
@@ -175,14 +175,15 @@
 	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, dockPadding, fitPadding, runButtonsPlacement, sameView, showsBox, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
 	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { boxOf, createTidyViews } from '#lib/workflow-editor/tidy-view.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
-	import { Autosave } from '#lib/workflow-editor/autosave.js';
+	import { Autosave, AUTOSAVE_DELAY_MS } from '#lib/workflow-editor/autosave.js';
+	import { testModeMatters } from '#lib/workflow-editor/test-mode.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
@@ -213,6 +214,8 @@
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
+	import { runKeeper } from '#lib/workflow-editor/run-kept.js';
+	import { canListen } from '#lib/workflow-editor/webhook-listen.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { toast } from 'svelte-sonner';
@@ -241,7 +244,7 @@
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetWorkflowStaging } from '#lib/api/generated/staging/staging.js';
 	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
-	import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, getExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
 	import StagingPanel from './staging-panel.svelte';
@@ -250,7 +253,7 @@
 	import SampleInputDialog from './sample-input-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
-	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
+	import { applySettingsForm, readSettingsForm, renameWorkflow, withReaderZone, withZone, workflowZone, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
 
 	let {
 		header,
@@ -732,6 +735,8 @@
 	let runRefused = $state(false);
 	/** The refused run was the chat's, which lists the problems in the conversation: they are not listed twice. */
 	let refusedInChat = $state(false);
+	/** The run on the canvas was started by a message in the chat. */
+	let runInChat = $state(false);
 	// One list, over the canvas. Closed with its cross it stays away until it
 	// has something else to say, or the same refusal is asked for again.
 	const problems = $derived(issues.map((issue) => issue.message).join('\n'));
@@ -788,6 +793,18 @@
 		autosaver.schedule(draft, autosave && dirty && !noteTyped && !locked && !saving && !saveConflict);
 	});
 	$effect(() => () => autosaver.cancel());
+	// With autosave on, a panel need not ask for a save at every pause in the
+	// typing: its "Unsaved changes" row came and went with each field. It asks
+	// once a change has outlasted the save that should have taken it.
+	let overdue = $state(false);
+	$effect(() => {
+		void draft;
+		overdue = false;
+		if (!autosave || !dirty) return;
+		const timer = setTimeout(() => (overdue = true), AUTOSAVE_DELAY_MS * 2);
+		return () => clearTimeout(timer);
+	});
+	const asksForSave = $derived(dirty && (!autosave || overdue));
 	// What the toolbar's live region announces. A preview outranks the other
 	// three because it is the only one under which the controls do nothing.
 	const canvasStatus = $derived(
@@ -913,7 +930,8 @@
 	const showInspector = $derived(!narrow.current && inspecting && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
-	let sampleEditor = $state<{ triggerID: string; name: string; initial: string | undefined; fields: FormSampleField[] | null } | null>(null);
+	type StepDestination = { destinationNodeId: string; destinationMode: 'inclusive' | 'exclusive' };
+	let sampleEditor = $state<{ triggerID: string; name: string; initial: string | undefined; fields: FormSampleField[] | null; destination?: StepDestination } | null>(null);
 	// Where the form being tried is served, asked only while its dialog is up.
 	const formRoutes = createListWorkflowWebhooks<WebhookRouteResource[]>(() => workflowId, () => ({
 		query: {
@@ -1574,7 +1592,8 @@
 		// A model, a memory or a tool comes into view with the node it was added
 		// to: that one's next empty slot is where the user goes from here.
 		revealedWith = source && pendingFor ? { id: node.id, owner: source.id } : null;
-		replaceDraft({ ...draft, nodes: nextNodes, connections });
+		const added = { ...draft, nodes: nextNodes, connections };
+		replaceDraft(node.type === 'kilasflow.schedule' ? withReaderZone(added) : added);
 		propertyPanelOpen = true;
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
@@ -2288,16 +2307,51 @@
 	 * the view at the next edit instead.
 	 */
 	function showWhole() {
-		const box = boxOf(
+		const box = wholeBox();
+		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
+	}
+	/** The box around every step as it is drawn. */
+	function wholeBox(): Box | null {
+		return boxOf(
 			nodes.map((node) => {
 				const drawn = flow?.getInternalNode(node.id);
 				const at = drawn?.internals?.positionAbsolute ?? node.position;
 				return { x: at.x, y: at.y, width: drawn?.measured?.width ?? TILE_CENTRE * 2, height: drawn?.measured?.height ?? TILE_CENTRE * 2 };
 			})
 		);
-		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
-		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
 	}
+
+	// The chat and the logs open under the canvas and take half its height: an
+	// agent's model, memory and tools, the lowest steps there are, were gone
+	// behind them. Where all of the workflow was on screen, all of it stays so,
+	// and the view goes back when they close, unless it was moved meanwhile.
+	// Plain variables on purpose, read and written by the timer alone.
+	const DOCK_MOVES = 80;
+	let settledHeight = 0;
+	let dockView: { before: Viewport; fitted: Viewport } | null = null;
+	$effect(() => {
+		const height = canvasHeight;
+		if (height <= 0) return;
+		const timer = setTimeout(() => {
+			const was = settledHeight;
+			settledHeight = height;
+			if (was === 0 || Math.abs(height - was) < DOCK_MOVES || !flow || preview) return;
+			const now = flow.getViewport();
+			if (height > was) {
+				const kept = dockView;
+				dockView = null;
+				if (kept && sameView(now, kept.fitted)) void flow.setViewport(kept.before, { duration: canvasDuration() });
+				return;
+			}
+			const box = wholeBox();
+			if (!box || !showsBox(box, now, { width: canvasWidth, height: was }) || showsBox(box, now, { width: canvasWidth, height })) return;
+			const fitted = getViewportForBounds(box, canvasWidth, height, MIN_ZOOM, now.zoom, dockPadding());
+			dockView = { before: now, fitted };
+			void flow.setViewport(fitted, { duration: canvasDuration() });
+		}, 60);
+		return () => clearTimeout(timer);
+	});
 	/** What a Tidy up did to the view, for the way back. */
 	const tidyViews = createTidyViews();
 
@@ -2846,11 +2900,7 @@
 		const { pins, skipped } = debugPins(draft.nodes ?? [], definitions, execution.nodeRuns, draft.pinData);
 		if (pins.size > 0) replaceDraft(setPinnedData(draft, pins));
 		clearRun();
-		runGraph = draft;
-		lastRun = execution;
-		drawRun(execution.nodeRuns, []);
-		aiLog.seed(execution.nodeRuns);
-		runLog.settle(execution);
+		showRun(execution, draft);
 		if (pins.size > 0) toast.success(m.editor_debug_loaded({ count: pins.size }));
 		else toast.message(m.editor_debug_nothing());
 		if (skipped.length > 0) {
@@ -2982,6 +3032,35 @@
 		runLog.clear();
 	}
 
+	/** Shows a finished run on the canvas, in the inspector and in the logs. `graph` is what it ran. */
+	function showRun(execution: ExecutionResource, graph: RunGraph) {
+		runGraph = graph;
+		lastRun = execution;
+		drawRun(execution.nodeRuns, []);
+		aiLog.seed(execution.nodeRuns);
+		runLog.settle(execution);
+	}
+
+	// The last run stays on the canvas over a reload of the tab, with its data
+	// for the steps after it.
+	const keptRun = untrack(() => runKeeper(workflowId, chatOwner));
+	async function restoreRun() {
+		const id = keptRun?.read();
+		if (!id) return;
+		const session = runSession;
+		try {
+			const [execution, ran] = await Promise.all([getExecution(id, SHOWN_RUN), getExecutionDocument(id)]);
+			// Somebody ran it again, or opened a run, in the meantime.
+			if (session !== runSession || lastRun || running || previewing) return;
+			if (execution.status !== 200 || ran.status !== 200 || execution.data.workflowId !== workflowId || !isFinished(execution.data.status)) return;
+			showRun(execution.data, ran.data.document);
+		} catch (error) {
+			// Deleted, or swept with the old runs. Any other failure leaves it for the next reload.
+			if (errorStatus(error) === 404) keptRun?.forget();
+		}
+	}
+	$effect(() => untrack(() => void restoreRun()));
+
 	// An edit after a run leaves the badges of what it touched, and of
 	// everything downstream, describing a graph the canvas no longer shows
 	// (FEAT-p1k6ve). They stay, marked as from before the edit, rather than
@@ -3005,6 +3084,7 @@
 		clearRun();
 		runRefused = false;
 		refusedInChat = false;
+		runInChat = selection.chat === true;
 		const session = runSession;
 		// A run executes what is on the canvas. With unsaved edits that is the
 		// draft, which the host runs without saving it; otherwise it is the
@@ -3051,6 +3131,7 @@
 				// and is all there is when the host could not stream.
 				aiLog.seed(execution.nodeRuns);
 				runLog.settle(execution);
+				if (isFinished(execution.status)) keptRun?.write(execution.id);
 				if (aiLog.calls.size > 0) revealDock();
 			}
 			return execution;
@@ -3065,7 +3146,9 @@
 	// What the last run came to, over the canvas until it is dismissed. The
 	// key is the text itself, so the end of a run shows again after its start
 	// was dismissed.
-	const runNote = $derived(runRefused ? null : (runError ?? runMessage));
+	// The chat tells how its own run went, beside the message that started it. A
+	// failure is said here too once the chat is closed.
+	const runNote = $derived(runRefused || (runInChat && (chatShown || !runError)) ? null : (runError ?? runMessage));
 	let dismissedRunNote = $state<string | null>(null);
 	const runNoteShown = $derived(Boolean(runNote) && dismissedRunNote !== runNote);
 	$effect(() => {
@@ -3076,6 +3159,9 @@
 	// been until the person says it is a trial.
 	let testMode = $state(false);
 	const testRuns = $derived(testRunsOnly || testMode);
+	// Offered where it changes what a run does; while it is on it stays, so it
+	// can always be turned off.
+	const offersTestMode = $derived(testMode || testModeMatters(draft));
 	/**
 	 * A refused run is answered by the list of problems over the canvas. The
 	 * host records the issues as it rethrows, so they are read a tick later.
@@ -3149,6 +3235,8 @@
 	// A chat model or tool attached to an agent shows the agent's calls
 	// through it rather than the descriptor its own row holds.
 	const selectedAttached = $derived(selectedNodeID ? subNodeCalls(displayed.connections, selectedNodeID) : null);
+	// Whether the selected part is in a step's slot, whatever its kind.
+	const selectedInSlot = $derived((displayed.connections ?? []).some((connection) => connection.source.nodeId === selectedNodeID && connection.kind !== 'main'));
 	const selectedSubCallIds = $derived(selectedAttached && selectedNode ? callIdsOfSubNode(aiLog, selectedAttached, selectedNode.name) : []);
 
 	function runNodeName(id: string): string {
@@ -3162,16 +3250,38 @@
 	 * the editor knows of no run, and that run's trigger may be gone or lead
 	 * elsewhere: then no trigger is named, and the server picks where to start. It
 	 * names no input either way, and gets that run's.
+	 *
+	 * A webhook trigger run by itself asks for the request, as Execute does, and
+	 * so does the first step run of a workflow that only a webhook starts: with
+	 * no run before it, the step would be given an empty one.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
+		const destination: StepDestination = { destinationNodeId: nodeID, destinationMode: mode };
+		const unfed = keptRun !== undefined && !lastRun && !keptRun.read();
+		const asked = isTriggerStep(nodeID) ? nodeID : undefined;
+		const trigger = asked || unfed ? sampleInputTrigger(displayed.nodes ?? [], definitions, asked, displayed.pinData) : undefined;
+		if (trigger && startLeadsTo(displayed, trigger.id, nodeID)) {
+			askForSample(trigger, destination);
+			return;
+		}
 		const started = lastRun?.triggerNodeId;
 		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
-			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
+			await trackedRun({ ...destination, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
 			// The host records runError; a step run must not become an unhandled rejection.
 		}
+	}
+
+	function isTriggerStep(nodeID: string): boolean {
+		return executableTriggerNodes(displayed.nodes ?? [], definitions).some((node) => node.id === nodeID);
+	}
+
+	function askForSample(trigger: WorkflowNode, destination?: StepDestination): void {
+		const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
+		const stored = storedSampleInput(workflowId, trigger.name);
+		sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields, destination };
 	}
 
 	/**
@@ -3185,14 +3295,28 @@
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
 		if (intent.action === 'run') {
 			const trigger = sampleInputTrigger(displayed.nodes ?? [], definitions, intent.triggerNodeId, displayed.pinData);
-			if (trigger) {
-				const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
-				const stored = storedSampleInput(workflowId, trigger.name);
-				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields };
+			// A step with a required field left empty refuses the run whatever the
+			// request is, so that is said first, not after the request is typed.
+			if (trigger && requiredIssues.length === 0) {
+				askForSample(trigger);
 				return;
 			}
 		}
 		void run();
+	}
+
+	// The address of a workflow that is not active can take one request, kept as
+	// the sample. The server reads the saved trigger, so edits are saved first.
+	const sampleListen = $derived.by(() => {
+		const triggerID = sampleEditor?.triggerID;
+		if (!triggerID || !workflowId || active || (dirty && (locked || hideSave)) || !canListen(draft.nodes?.find((node) => node.id === triggerID))) return null;
+		return { workflowId, nodeId: triggerID, onPrepare: savedForListening };
+	});
+	async function savedForListening(): Promise<boolean> {
+		if (!dirty) return true;
+		await save();
+		await tick();
+		return !dirty;
 	}
 
 	async function runSample(text: string, input: Record<string, unknown>): Promise<void> {
@@ -3201,7 +3325,7 @@
 		sampleEditor = null;
 		storeSampleInput(workflowId, sample.name, text);
 		try {
-			await trackedRun({ triggerNodeId: sample.triggerID, input });
+			await trackedRun({ ...sample.destination, triggerNodeId: sample.triggerID, input });
 		} catch {
 			// The host records runError; Execute must not become an unhandled rejection.
 		}
@@ -3354,7 +3478,7 @@
 {/snippet}
 
 {#snippet saveHint()}
-	{#if dirty && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
+	{#if asksForSave && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
 {/snippet}
 
 {#snippet dismissNote(dismiss: () => void)}
@@ -3403,9 +3527,10 @@
 			     without the icon and the height the buttons beside it have, since
 			     with them it read as a button that did nothing. -->
 			<span data-testid="toolbar-test-runs" class="shrink-0 cursor-default rounded-full bg-muted px-2 py-1 text-2xs whitespace-nowrap text-muted-foreground" title={m.editor_test_runs_only()}>{m.editor_test_runs_badge()}</span>
-		{:else if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
-				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
+		{:else if !hideRun && offersTestMode}
+			<button type="button" role="switch" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-checked={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
+				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="sr-only lg:not-sr-only">{m.editor_test_runs()}</span>
+				<span aria-hidden="true" class="relative h-3 w-5 rounded-full transition-colors {testRuns ? 'bg-(--kf-selection)' : 'bg-muted-foreground/40'}"><span class="absolute top-0.5 size-2 rounded-full bg-background transition-[left] {testRuns ? 'left-2.5' : 'left-0.5'}"></span></span>
 			</button>
 		{/if}
 		{#if !hideRun && toolbarRun}
@@ -3720,7 +3845,7 @@
 						<button
 							type="button"
 							data-testid="workflow-chat-button"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly && !chatShown
 								? 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)'
 								: 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'}"
 							aria-expanded={chatShown}
@@ -3847,6 +3972,7 @@
 				chatMemoryMinutes={chatMemoryMinutes(displayed.nodes, displayed.connections)}
 				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
+				unsaved={asksForSave}
 				{running}
 				onSendChat={sendChat}
 				onLoadChatRun={loadChatRun}
@@ -3891,7 +4017,7 @@
 				<div class="nokey flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
-							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 						</div>
 						{@render lastRunSection(false)}
 						{#if shown.definition.version !== shown.node.typeVersion}
@@ -3940,7 +4066,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
 				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
@@ -3955,7 +4081,7 @@
 			<div bind:this={propertyDialog} class="nokey focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -4013,6 +4139,7 @@
 			name={sampleEditor.name}
 			initial={sampleEditor.initial}
 			form={sampleEditor.fields ? { fields: sampleEditor.fields, url: formURL, live: active } : null}
+			listen={sampleListen}
 			onRun={(text, input) => void runSample(text, input)}
 		/>
 	{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 
 	import { Background, BackgroundVariant, Controls, SvelteFlow, type EdgeTypes } from '@xyflow/svelte';
 
@@ -92,6 +93,9 @@
 	});
 
 	function onSelectionChange({ nodes: selected }: { nodes: EditorFlowNode[] }) {
+		// It tells of an empty selection as it mounts, before it has the nodes. The step that
+		// the page opens on stays.
+		if (untrack(() => nodes).length === 0) return;
 		selectedNodeID = selected[0]?.id ?? null;
 	}
 

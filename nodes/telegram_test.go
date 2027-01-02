@@ -822,6 +822,13 @@ func (updates *telegramUpdates) serve(w http.ResponseWriter, r *http.Request) {
 		if len(result) == 0 {
 			select {
 			case <-ended:
+				// A caller that had already hung up is ended by nobody, and a
+				// server learns of that only a moment later.
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(250 * time.Millisecond):
+				}
 				updates.mu.Lock()
 				updates.conflicts++
 				updates.mu.Unlock()

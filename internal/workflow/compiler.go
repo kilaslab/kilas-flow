@@ -372,6 +372,73 @@ func CompileAdmittedUnpinned(document Document, catalog Catalog) (IR, error) {
 	return compile(document, catalog, absentIsMissing)
 }
 
+// StopAt is the step a partial manual run goes up to. Exclusive runs only what
+// comes before it.
+type StopAt struct {
+	NodeID    string
+	Exclusive bool
+}
+
+// CompileUpTo is Compile for a run that stops at a step. What is wrong with a
+// step that run never gets to does not refuse it: the first steps of a workflow
+// are tried while the ones after them are still empty, and the data they bring
+// is what those are filled in with. A node type this workspace may not use
+// refuses it wherever the node is.
+func CompileUpTo(document Document, catalog Catalog, stop StopAt) (IR, error) {
+	return compileUpTo(document, catalog, blankIsMissing, &stop)
+}
+
+// CompileAdmittedUpTo is CompileAdmitted for a run that stops at a step, as
+// CompileUpTo is for Compile.
+func CompileAdmittedUpTo(document Document, catalog Catalog, stop StopAt) (IR, error) {
+	return compileUpTo(document, catalog, absentIsMissing, &stop)
+}
+
+// beyond drops the issues of what a run up to stop never gets to. It keeps
+// everything that leads to the step, which is at least what the run executes.
+func (errors *ValidationErrors) beyond(stop StopAt, document Document, ir IR) {
+	sources := make(map[string][]string, len(document.Nodes))
+	targets := make(map[string]string, len(document.Connections))
+	for _, connection := range document.Connections {
+		targets[connection.ID] = connection.Target.NodeID
+		if stop.Exclusive && connection.Target.NodeID == stop.NodeID && connection.Kind != ConnectionMain {
+			continue // its model and its tools are part of running it
+		}
+		sources[connection.Target.NodeID] = append(sources[connection.Target.NodeID], connection.Source.NodeID)
+	}
+	transactions := TransactionSteps(ir)
+	needed := map[string]bool{}
+	for queue := []string{stop.NodeID}; len(queue) > 0; {
+		current := queue[0]
+		queue = queue[1:]
+		if needed[current] {
+			continue
+		}
+		needed[current] = true
+		queue = append(queue, sources[current]...)
+		for step := range transactions[current] {
+			queue = append(queue, step)
+		}
+	}
+	kept := errors.Issues[:0]
+	for _, issue := range errors.Issues {
+		switch target := targets[issue.ConnectionID]; {
+		case issue.Code == ErrorNodeNotAvailable:
+		case target != "" && !needed[target]:
+			continue
+		case target != "":
+		case issue.Code == ErrorUnknownNode || issue.Code == ErrorUnknownVersion:
+			if !needed[issue.NodeID] {
+				continue
+			}
+		case issue.NodeID != "" && (!needed[issue.NodeID] || stop.Exclusive && issue.NodeID == stop.NodeID):
+			continue
+		}
+		kept = append(kept, issue)
+	}
+	errors.Issues = kept
+}
+
 // requiredRule is what a compile counts as a required parameter left unfilled.
 type requiredRule int
 
@@ -384,6 +451,10 @@ const (
 )
 
 func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) {
+	return compileUpTo(document, catalog, rule, nil)
+}
+
+func compileUpTo(document Document, catalog Catalog, rule requiredRule, stop *StopAt) (IR, error) {
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err
 	}
@@ -626,6 +697,9 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		ir.Edges = append(ir.Edges, edge)
 	}
 
+	if stop != nil {
+		issues.beyond(*stop, document, ir)
+	}
 	if len(issues.Issues) == 0 {
 		// The disabled nodes no root reaches never run, so the graph rules
 		// below — a loop, a missing input, a port's limits, a tool name —
@@ -647,6 +721,9 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		validateTransactions(ir, definitions, issues)
 		validatePortCardinality(ir, stranded, issues)
 		validateAgentToolNames(ir, stranded, issues)
+		if stop != nil {
+			issues.beyond(*stop, document, ir)
+		}
 	}
 
 	if len(issues.Issues) > 0 {

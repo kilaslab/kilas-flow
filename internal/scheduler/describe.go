@@ -57,6 +57,14 @@ func Zone(expression string) string {
 // to the parser and read as one sentence here. An expression the parser
 // refuses is an error, and the sentence carries no zone: Zone names it.
 func Describe(expression, locale string) (string, error) {
+	return DescribeEvery(expression, 1, "", locale)
+}
+
+// DescribeEvery is Describe for a schedule that leaves out some of what its
+// expression matches: it runs every `every` of `unit` ("weeks", "days", "months",
+// "hours" or "minutes"), counted from its last run. `*/2` in the day field says
+// every 2 days there, and not the 1st, the 3rd and the 5th.
+func DescribeEvery(expression string, every int, unit, locale string) (string, error) {
 	parsed, err := parser.Parse(expression)
 	if err != nil {
 		return "", fmt.Errorf("invalid cron expression: %w", err)
@@ -94,11 +102,16 @@ func Describe(expression, locale string) (string, error) {
 	// which is what "or" says.
 	monthDays := values(spec.Dom, 1, 31)
 	weekDays := values(spec.Dow, 0, 6)
-	anyMonthDay := spec.Dom&starBit != 0
+	counted := every > 1
+	anyMonthDay := spec.Dom&starBit != 0 || (counted && unit == "days")
 	anyWeekDay := spec.Dow&starBit != 0
 	var days []string
 	if !anyMonthDay {
-		days = append(days, fmt.Sprintf(words.monthDays, words.list(numbers(monthDays, "%d"))))
+		format := words.monthDays
+		if counted && unit == "months" {
+			format = words.monthDay
+		}
+		days = append(days, fmt.Sprintf(format, words.list(numbers(monthDays, "%d"))))
 	}
 	if !anyWeekDay {
 		days = append(days, words.list(names(weekDays, words.weekdays)))
@@ -106,12 +119,19 @@ func Describe(expression, locale string) (string, error) {
 	switch {
 	case len(days) > 0:
 		sentence += ", " + strings.Join(days, words.or)
+	case counted && unit == "days":
+		sentence += ", " + fmt.Sprintf(words.everyDays, every)
 	case !frequency:
 		sentence += ", " + words.everyDay
 	}
 
-	if months := values(spec.Month, 1, 12); len(months) < 12 {
+	if counted && unit == "months" {
+		sentence += ", " + fmt.Sprintf(words.everyMonths, every)
+	} else if months := values(spec.Month, 1, 12); len(months) < 12 {
 		sentence += ", " + fmt.Sprintf(words.inMonths, words.list(names(offset(months, -1), words.months)))
+	}
+	if counted && unit == "weeks" {
+		sentence += ", " + fmt.Sprintf(words.everyWeeks, every)
 	}
 	return sentence, nil
 }
@@ -133,8 +153,9 @@ type vocabulary struct {
 	duringHours               string
 	minutesPastHours          string
 	atSeconds                 string
-	everyDay                  string
-	monthDays                 string
+	everyDay, everyDays       string
+	everyWeeks, everyMonths   string
+	monthDays, monthDay       string
 	inMonths                  string
 	or, and, to               string
 	clockTime                 string
@@ -152,9 +173,10 @@ var english = vocabulary{
 	minutesPastHours:     "At minutes %s past hours %s",
 	atSeconds:            ", at seconds %s",
 	everyDay:             "every day",
-	monthDays:            "on day %s of the month",
-	inMonths:             "in %s",
-	or:                   " or ", and: " and ", to: " to ",
+	everyDays:            "every %d days", everyWeeks: "every %d weeks", everyMonths: "every %d months",
+	monthDays: "on day %s of the month", monthDay: "on day %s",
+	inMonths: "in %s",
+	or:       " or ", and: " and ", to: " to ",
 	clockTime: "%02d:%02d",
 	weekdays:  []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
 	months: []string{"January", "February", "March", "April", "May", "June",
@@ -172,9 +194,10 @@ var indonesian = vocabulary{
 	minutesPastHours:     "Pada menit %s di jam %s",
 	atSeconds:            ", pada detik %s",
 	everyDay:             "setiap hari",
-	monthDays:            "tanggal %s setiap bulan",
-	inMonths:             "pada bulan %s",
-	or:                   " atau ", and: " dan ", to: " sampai ",
+	everyDays:            "setiap %d hari", everyWeeks: "setiap %d minggu", everyMonths: "setiap %d bulan",
+	monthDays: "tanggal %s setiap bulan", monthDay: "tanggal %s",
+	inMonths: "pada bulan %s",
+	or:       " atau ", and: " dan ", to: " sampai ",
 	clockTime: "%02d.%02d",
 	weekdays:  []string{"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"},
 	months: []string{"Januari", "Februari", "Maret", "April", "Mei", "Juni",

@@ -127,7 +127,7 @@ test('the picker is searched in the words people have, and offers the memory tha
 		settings: {}
 	});
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
-	await page.getByRole('button', { name: 'Add a Memory to AI Agent' }).click();
+	await page.getByRole('button', { name: 'Add Memory to AI Agent' }).click();
 	await expect(page.locator('#node-picker-search')).toHaveAttribute('placeholder', 'Search memory');
 	await expect(page.getByRole('option').first()).toContainText('Simple Memory');
 	await page.keyboard.press('Escape');

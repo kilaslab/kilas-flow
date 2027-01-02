@@ -7,7 +7,7 @@
 	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
-	import { splitAbout } from '#lib/workflow-editor/panel-about.js';
+	import { CONNECT_NOTICE_KEY, splitAbout } from '#lib/workflow-editor/panel-about.js';
 	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { nothingToSet } from '#lib/workflow-editor/collection.js';
 	import { evaluatesBraces } from '#lib/workflow-editor/written-as-text.js';
@@ -24,6 +24,7 @@
 
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
+	import ScheduleZone from './schedule-zone.svelte';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
@@ -33,6 +34,7 @@
 	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { canListen } from '#lib/workflow-editor/webhook-listen.js';
 	import { canTest } from '#lib/dashboard/credential-test.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
@@ -53,6 +55,10 @@
 		workflowNodeNames = [],
 		expressionPreview,
 		pinned = false,
+		attached = false,
+		zone,
+		onZone,
+		onOpenSettings,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -84,6 +90,12 @@
 		workflowNodeNames?: string[];
 		/** What the node's expressions preview against, from its last run. */
 		expressionPreview?: ExpressionPreviewSource;
+		/** Whether this part of another step (a model, a memory, a tool) is in a step's slot. */
+		attached?: boolean;
+		/** The workflow's time zone, '' for the server's. Given with `onZone`, a Schedule step says which clock its hours are on. */
+		zone?: string;
+		onZone?: (zone: string) => void;
+		onOpenSettings?: () => void;
 		/** Whether the node's output is pinned, which is what it emits instead of running. */
 		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
@@ -399,6 +411,7 @@
 	const visibleProperties = $derived(
 		properties.filter((property) =>
 			!(activeTab === 'parameters' && property.key !== gateKey && signIn?.replaces.includes(property.key)) &&
+			!(attached && property.key === CONNECT_NOTICE_KEY) &&
 			propertyVisible(property, shownValues, String(node.typeVersion ?? '')) && !nothingToSet(property, values[property.key], shownValues)
 		)
 	);
@@ -546,7 +559,7 @@
 			</p>
 		{/if}
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} tryable={!readOnly && canListen(node)} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if !gateShown}{@render credentialSection()}{/if}
@@ -617,6 +630,9 @@
 						{#if property.key === gateKey}{@render credentialSection()}{/if}
 					{/if}
 				{/each}
+				{#if activeTab === 'parameters' && node.type === 'kilasflow.schedule' && zone !== undefined && onZone}
+					<ScheduleZone {zone} {readOnly} {onZone} {onOpenSettings} />
+				{/if}
 			{/if}
 		</div>
 		<!-- Whole, where it can wrap: in a bar at the foot of the panel it was

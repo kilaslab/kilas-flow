@@ -38,6 +38,7 @@
 		copy,
 		hasMemory = false,
 		dirty = false,
+		unsaved = dirty,
 		busy = false,
 		onFocusIssue,
 		readIssues = (issues) => issues,
@@ -51,6 +52,8 @@
 		hasMemory?: boolean;
 		/** The canvas has unsaved changes; sending saves them first. */
 		dirty?: boolean;
+		/** They wait for somebody to save them, which the line over the box says. Autosave's second and a half does not. */
+		unsaved?: boolean;
 		/** Another run of this workflow is in progress. */
 		busy?: boolean;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
@@ -397,7 +400,7 @@
 		<p class="shrink-0 border-t border-border bg-(--kf-info-subtle) px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-waiting">
 			{m.editor_chat_waiting_hint()}
 		</p>
-	{:else if dirty && !session.sending}
+	{:else if unsaved && !session.sending}
 		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-unsaved">
 			{m.editor_chat_unsaved()}
 		</p>
