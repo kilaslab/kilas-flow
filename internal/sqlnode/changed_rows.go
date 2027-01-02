@@ -24,7 +24,10 @@ func (changeCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.Tra
 	return ctx
 }
 
-func (changeCounter) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, ended pgx.TraceQueryEndData) {
+func (changeCounter) TraceQueryEnd(ctx context.Context, session *pgx.Conn, ended pgx.TraceQueryEndData) {
+	if ended.Err != nil {
+		cancelUntilEnded(session.PgConn())
+	}
 	if changed, asked := ctx.Value(changesKey{}).(*int64); asked {
 		*changed = ended.CommandTag.RowsAffected()
 	}

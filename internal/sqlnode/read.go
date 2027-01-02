@@ -73,6 +73,7 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 		}()
 		if err != nil && !errors.Is(err, errNotTables) {
 			delete(connection.described, statement)
+			cancelUntilEnded(server)
 			if !session.IsClosed() && server.TxStatus() != 'I' && server.Exec(ctx, "rollback").Close() != nil {
 				connection.unclean = true
 			}
