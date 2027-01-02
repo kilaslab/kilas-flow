@@ -390,10 +390,6 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 					"version 1 passed on an empty item for each one whose value matched no row; the native node passes "+
 					"on nothing for it."))
 			}
-		} else if !node.ExecuteOnce {
-			issues = append(issues, sheetsV1Lossy("operation", "n8n's version 1 read the range once whatever number of "+
-				"items came in; the native node reads it for each item, so turn on Execute once in the step's settings "+
-				"if more than one item reaches it."))
 		}
 	case "append", "update", "upsert":
 		switch operation {

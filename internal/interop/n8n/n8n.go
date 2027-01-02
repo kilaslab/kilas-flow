@@ -995,7 +995,7 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleSheets", kilasType: GoogleSheetsNodeType, kilasVersion: workflow.V(1),
 		refusesUnknown:    true,
 		exportTypeVersion: 4.7, publishedVersions: googleSheetsPublishedVersions,
-		toKilas: googleSheetsToKilas, toN8N: googleSheetsToN8N,
+		toKilas: googleSheetsToKilas, toN8N: googleSheetsToN8N, importSettings: googleSheetsSettings,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleSheetsTrigger", kilasType: GoogleSheetsTriggerNodeType, kilasVersion: workflow.V(1),

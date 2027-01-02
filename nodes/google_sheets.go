@@ -132,7 +132,7 @@ func sheetsDocumentLocator(credentialType string) node.PropertyDefinition {
 			{
 				Name: "url", Label: "By URL", Kind: node.PropertyString,
 				Placeholder: "https://docs.google.com/spreadsheets/d/1aBc…/edit",
-				Pattern:     `^https://docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]+`,
+				Pattern:     `^https://docs\.google\.com/spreadsheets/(u/[0-9]+/)?d/[A-Za-z0-9_-]+`,
 				PatternHint: "Use the link of the spreadsheet, https://docs.google.com/spreadsheets/d/…",
 			},
 			{
@@ -244,7 +244,7 @@ func googleSheetsNode() node.Definition {
 			{
 				Key: "title", Label: "Title", Kind: node.PropertyString,
 				Description: "The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), " +
-					"and a spreadsheet with none is Untitled spreadsheet.",
+					"and a spreadsheet with none is Untitled spreadsheet. If the spreadsheet has that tab already, none is added and the item ends here.",
 				VisibleWhen: shownFor(SheetsOperationCreate),
 			},
 			{
