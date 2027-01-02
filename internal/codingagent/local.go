@@ -319,7 +319,7 @@ func (local *Local) lookAt(ctx context.Context, agent Agent) (path, reason strin
 	if err != nil {
 		return "", "the agents' state folder cannot be written"
 	}
-	defer removeTree(scratch)
+	defer func() { _ = removeTree(scratch) }()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	plan := launchPlan{Program: path, Home: scratch, Temp: scratch, Folder: scratch}
@@ -622,7 +622,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	if err != nil {
 		return Result{}, trouble("scratch", err)
 	}
-	defer removeTree(temp)
+	defer func() { _ = removeTree(temp) }()
 
 	plan := launchPlan{
 		Request: request, Program: program, Home: conversation.home(), Temp: temp, Folder: folder,
@@ -651,7 +651,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		if err != nil {
 			return Result{}, trouble("skills", err)
 		}
-		defer removeTree(root)
+		defer func() { _ = removeTree(root) }()
 		if plan.SkillSet, notes, err = local.prepareSkills(ctx, parent, plan, root, progress); err != nil {
 			return Result{}, trouble("skills", err)
 		}
