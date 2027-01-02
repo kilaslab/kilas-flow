@@ -213,3 +213,30 @@ export function errorWorkflowOptions(workflows: readonly { id: string; name: str
 	}
 	return options;
 }
+
+/** The zone the workflow's own setting names, or '' when it leaves it to the server. */
+export function workflowZone(document: Pick<Document, 'settings'>): string {
+	const zone = document.settings?.[TIMEZONE_KEY];
+	return typeof zone === 'string' && zone.trim().toUpperCase() !== 'DEFAULT' ? zone.trim() : '';
+}
+
+export function withZone(document: Document, zone: string): Document {
+	return { ...document, settings: { ...(document.settings ?? {}), [TIMEZONE_KEY]: zone } };
+}
+
+/** The zone of the clock in front of the reader: "at 9" means nine there. */
+export function readerZone(): string {
+	return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/**
+ * The document with the reader's zone, when it has none of its own.
+ *
+ * A Schedule step says "at hour 9" and the server reads it in its own zone,
+ * usually UTC, which in Jakarta is four in the afternoon. So the first one
+ * added gives the workflow the zone of whoever adds it; a zone already chosen
+ * is left alone.
+ */
+export function withReaderZone(document: Document, zone = readerZone()): Document {
+	return workflowZone(document) || zone === 'UTC' ? document : withZone(document, zone);
+}

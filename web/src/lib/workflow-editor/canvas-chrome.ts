@@ -67,6 +67,16 @@ export function showsMinimap(nodeCount: number, narrow: boolean): boolean {
 export type Viewport = { x: number; y: number; zoom: number };
 export type Box = { x: number; y: number; width: number; height: number };
 
+/** Whether all of a box (flow coordinates) is inside a canvas of `area`'s size. */
+export function showsBox(box: Box, { x, y, zoom }: Viewport, area: { width: number; height: number }): boolean {
+	return box.x * zoom + x >= 0 && box.y * zoom + y >= 0 && (box.x + box.width) * zoom + x <= area.width && (box.y + box.height) * zoom + y <= area.height;
+}
+
+/** Whether two views are the same to the eye. */
+export function sameView(one: Viewport, other: Viewport): boolean {
+	return Math.abs(one.x - other.x) < 1 && Math.abs(one.y - other.y) < 1 && Math.abs(one.zoom - other.zoom) < 0.005;
+}
+
 /**
  * The viewport that brings `node` (flow coordinates) fully into a canvas of
  * `area`'s size, or null when it is already there.
@@ -141,6 +151,17 @@ export function boxReaching(node: Box, reach: { right: number; below: number }, 
  */
 export function fitPadding(width: number = globalThis.innerWidth): number | { top: number; bottom: number; left: number; right: `${number}px` } {
 	return width < 640 ? { top: 0.15, bottom: 0.15, left: 0.15, right: '48px' } : 0.15;
+}
+
+/**
+ * The room kept around the workflow above an open dock, where height is scarce:
+ * little at the top, and at the bottom the run buttons and the name under the
+ * lowest step, which a tile's own box leaves out.
+ */
+export function dockPadding(width: number = globalThis.innerWidth) {
+	const sides = fitPadding(width);
+	const { left, right } = typeof sides === 'number' ? { left: sides, right: sides } : sides;
+	return { top: '24px', bottom: '80px', left, right } as const;
 }
 
 /** What a node's toolbar keeps from the canvas's edge, and from the tile. */

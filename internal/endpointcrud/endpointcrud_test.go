@@ -3,6 +3,7 @@ package endpointcrud_test
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -388,5 +389,21 @@ func TestEveryColumnTypeGetsItsOwnSchemaInTheDraftAndTheOpenAPIDocument(t *testi
 		}
 		schema := described["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
 		checkColumnSchemas(t, "OpenAPI "+operation.method+" "+operation.path, schema["properties"].(map[string]any))
+	}
+}
+
+// Two answers of one step stood on the same spot, so the canvas showed one
+// node with two names over each other.
+func TestNoTwoStepsOfTheDraftOverlap(t *testing.T) {
+	document, err := endpointcrud.Build(productsTable(), endpointcrud.Options{})
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	for i, one := range document.Nodes {
+		for _, other := range document.Nodes[i+1:] {
+			if math.Abs(one.Position.X-other.Position.X) < 200 && math.Abs(one.Position.Y-other.Position.Y) < 140 {
+				t.Errorf("%q at %v and %q at %v overlap", one.Name, one.Position, other.Name, other.Position)
+			}
+		}
 	}
 }

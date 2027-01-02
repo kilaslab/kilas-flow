@@ -45,7 +45,8 @@ describe('the request list', () => {
 		const alone = text(render(RequestLog, { props: { requests: [], gaps: [gap('2026-12-23T10:04:00Z', 7)] } }).body);
 		expect(alone).toContain('Answered but not logged: 7');
 		expect(alone).not.toContain('No request matches');
-		expect(text(render(RequestLog, { props: { requests: [], gaps: [] } }).body)).toBe('No request matches.');
+		expect(text(render(RequestLog, { props: { requests: [], gaps: [], filtered: true } }).body)).toBe('No request matches.');
+		expect(text(render(RequestLog, { props: { requests: [], gaps: [] } }).body)).toBe('No requests yet. Each call to your API shows here.');
 	});
 });
 

@@ -10,15 +10,16 @@
 	 * The newest requests, with a line of its own where some are missing: they
 	 * were answered while the database did not keep up. Left out of the list
 	 * without a word, they would read as requests that never came. With neither
-	 * it says that nothing matches.
+	 * it says that nothing matches, or that nothing came yet when no filter is
+	 * on (`filtered`).
 	 */
-	let { requests, gaps, busy = false }: { requests: EndpointRequestResource[]; gaps: EndpointRequestGapResource[]; busy?: boolean } = $props();
+	let { requests, gaps, busy = false, filtered = false }: { requests: EndpointRequestResource[]; gaps: EndpointRequestGapResource[]; busy?: boolean; filtered?: boolean } = $props();
 
 	const lines = $derived(withGaps(requests, gaps));
 </script>
 
 {#if lines.length === 0}
-	<p class="mt-2 text-xs text-muted-foreground">{m.endpoints_requests_none()}</p>
+	<p class="mt-2 text-xs text-muted-foreground">{filtered ? m.endpoints_requests_none() : m.endpoints_requests_none_yet()}</p>
 {:else}
 	<ul aria-busy={busy} class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" data-testid="api-requests">
 		{#each lines as { key, request, gap } (key)}

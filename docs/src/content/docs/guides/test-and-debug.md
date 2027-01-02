@@ -26,9 +26,9 @@ empty, so you can build on real data one step at a time. **Stop run** ends a run
 
 ![The right-click menu of a node: 1, Pin data. 2, Execute step. 3, Execute previous nodes](../../../assets/guides/node-menu-light.webp)
 
-These are real runs: a node that sends a message sends it. The **Test run** button with
-the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
-API or an IF node acts on the mark.
+These are real runs: a node that sends a message sends it. The **Test mode** switch,
+where the toolbar shows it, only marks your runs as tests. [Test runs](/guides/test-runs/)
+says how your API or an IF node acts on the mark.
 
 ## Read what a node did
 

@@ -49,3 +49,42 @@ test('the common triggers come first, and IF and Set open with a row to fill in'
 	const [run] = await listExecutionIds(server.baseURL, workflow.id);
 	await expect.poll(async () => (await apiJson(server.baseURL, 'GET', `/executions/${run}`)).status).toBe('succeeded');
 });
+
+test('a new Schedule already has a time, and says so once its last rule is gone', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Daily', nodes: [], connections: [], settings: {} });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(page.getByTestId('workflow-canvas')).toBeVisible();
+	await add(page, 'Schedule');
+	const panel = page.getByRole('region', { name: 'Schedule properties' });
+	await expect(panel.getByRole('textbox', { name: 'Trigger at hour' })).toHaveValue('9');
+	await expect(page.getByText('Add a schedule: without one it never starts')).toHaveCount(0);
+	await panel.getByRole('button', { name: 'Remove Trigger interval 1', exact: true }).click();
+	await page.getByTestId('toolbar-run').click();
+	await expect(page.getByText('Add a schedule: without one it never starts').first()).toBeVisible();
+});
+
+// The hours of a Schedule were read in the server's zone, usually UTC, and
+// nothing on the step said so: nine in the morning ran at four in Jakarta.
+test.describe('in Jakarta', () => {
+	test.use({ timezoneId: 'Asia/Jakarta' });
+	test('a new Schedule runs on the clock of whoever adds it, and an older one offers to', async ({ page, server }) => {
+		const settingsOf = async (id: string) => (await apiJson(server.baseURL, 'GET', `/workflows/${id}`)).latestVersion.document.settings;
+		const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Morning', nodes: [], connections: [], settings: {} });
+		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+		await expect(page.getByTestId('workflow-canvas')).toBeVisible();
+		await add(page, 'Schedule');
+		await expect(page.getByTestId('schedule-zone')).toContainText('your time zone, Asia/Jakarta');
+		await page.keyboard.press('ControlOrMeta+s');
+		await expect.poll(() => settingsOf(workflow.id)).toMatchObject({ timezone: 'Asia/Jakarta' });
+
+		const older = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Older', nodes: [{ id: 's', name: 'Schedule', type: 'kilasflow.schedule', typeVersion: 1, position: { x: 0, y: 0 }, parameters: { rule: { interval: [{ field: 'days', triggerAtHour: 9 }] } } }], connections: [], settings: {} });
+		await page.goto(`${server.baseURL}/app/workflows/${older.id}`);
+		await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').click();
+		const zone = page.getByTestId('schedule-zone');
+		await expect(zone).toContainText('may not be yours');
+		await zone.getByRole('button', { name: 'Use Asia/Jakarta' }).click();
+		await expect(zone).toContainText('your time zone, Asia/Jakarta');
+		await page.keyboard.press('ControlOrMeta+s');
+		await expect.poll(() => settingsOf(older.id)).toMatchObject({ timezone: 'Asia/Jakarta' });
+	});
+});
