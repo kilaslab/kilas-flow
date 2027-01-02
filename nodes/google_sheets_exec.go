@@ -294,9 +294,10 @@ func (run *sheetsRun) itemNumber(index int) int {
 
 var (
 	sheetsDocumentIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	sheetsDocumentURL       = regexp.MustCompile(`/spreadsheets/d/([A-Za-z0-9_-]+)`)
-	sheetsGidInURL          = regexp.MustCompile(`[#?&]gid=([0-9]+)`)
-	sheetsGidText           = regexp.MustCompile(`^(?:gid=)?([0-9]+)$`)
+	// A browser signed in to several accounts has /u/0/ in its links.
+	sheetsDocumentURL = regexp.MustCompile(`/spreadsheets/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]+)`)
+	sheetsGidInURL    = regexp.MustCompile(`[#?&]gid=([0-9]+)`)
+	sheetsGidText     = regexp.MustCompile(`^(?:gid=)?([0-9]+)$`)
 )
 
 // sheetsDocumentID reads the spreadsheet a locator names: its ID, or the ID

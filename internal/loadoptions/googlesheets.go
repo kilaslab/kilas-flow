@@ -51,7 +51,7 @@ var (
 )
 
 var (
-	spreadsheetLink = regexp.MustCompile(`/spreadsheets/d/([A-Za-z0-9_-]+)`)
+	spreadsheetLink = regexp.MustCompile(`/spreadsheets/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]+)`)
 	spreadsheetID   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	gidInText       = regexp.MustCompile(`(?:^|[#?&])gid=([0-9]+)`)
 )

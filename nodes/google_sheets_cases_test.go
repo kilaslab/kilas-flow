@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -206,5 +207,35 @@ func TestSheetsAppendOrUpdateMakesTheHeaderRowBelowATitle(t *testing.T) {
 	byHand := columnsParam("defineBelow", map[string]any{"item": "kopi"}, "item")
 	if _, err := setup.runErr(params(byHand, 3.0), nil); err == nil || !strings.Contains(err.Error(), "row 3") {
 		t.Errorf("error = %v, want the empty header row named", err)
+	}
+}
+
+// A browser signed in to several accounts gives links that say which one. Such a link was
+// "not a spreadsheet link", and the form marked it.
+func TestSheetsTakesTheLinksThatBrowsersGive(t *testing.T) {
+	definition, _ := sheetsRegistry(t).Get(nodes.GoogleSheetsNodeType, workflow.V(1))
+	var pattern *regexp.Regexp
+	for _, parameter := range definition.Parameters {
+		for _, mode := range parameter.Modes {
+			if parameter.Key == "documentId" && mode.Name == "url" {
+				pattern = regexp.MustCompile(mode.Pattern)
+			}
+		}
+	}
+	for _, link := range []string{
+		"https://docs.google.com/spreadsheets/u/0/d/doc-1/edit#gid=7",
+		"https://docs.google.com/spreadsheets/u/12/d/doc-1/edit?gid=7#gid=7",
+		"https://docs.google.com/spreadsheets/d/doc-1/edit?usp=sharing&gid=7",
+	} {
+		setup := newSheetsSetup(t)
+		setup.peopleTab()
+		setup.fake.addTab(7, "Arsip", 5, sheetsRow("order"), sheetsRow("TK-9"))
+		output, err := setup.runErr(map[string]any{"operation": "read", "documentId": sheetsLocator("url", link), "sheetName": sheetsLocator("url", link)}, nil)
+		if err != nil || len(output) != 1 || output[0].JSON["order"] != "TK-9" {
+			t.Errorf("%s gave %v, %v", link, jsonOf(output), err)
+		}
+		if !pattern.MatchString(link) {
+			t.Errorf("the form refuses %s", link)
+		}
 	}
 }

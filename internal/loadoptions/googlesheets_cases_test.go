@@ -51,6 +51,15 @@ func TestGoogleSheetsSheetsLeaveOutATabThatIsAChart(t *testing.T) {
 	}
 }
 
+// A browser signed in to several accounts gives links that say which one.
+func TestGoogleSheetsSheetsTakeALinkFromASecondAccount(t *testing.T) {
+	result, _ := listSheets(t, loadoptions.GoogleSheetsSheetsLoader, `{"sheets":[{"properties":{"title":"Stok"}}]}`,
+		map[string]string{"documentId": "https://docs.google.com/spreadsheets/u/1/d/doc-1/edit?gid=0#gid=0"})
+	if len(result.Options) != 1 {
+		t.Errorf("result = %+v, want the tab", result)
+	}
+}
+
 // The list of spreadsheets takes in shared drives, and says so where there are more.
 func TestGoogleSheetsDocumentsTakeInSharedDrivesAndSayWhenThereAreMore(t *testing.T) {
 	result, asked := listSheets(t, loadoptions.GoogleSheetsDocumentsLoader, `{"nextPageToken":"more","files":[{"id":"stok","name":"Stok 2027"}]}`, nil)
