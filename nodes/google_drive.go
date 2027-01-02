@@ -1089,7 +1089,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			return nil, claim.Cursor.Cursor, fmt.Errorf("node %q: name the file or folder to watch", ir.Name)
 		}
 		var file map[string]any
-		params := driveParams(url.Values{"fields": []string{driveTriggerFields}})
+		params := driveParams(url.Values{"fields": []string{driveTriggerFields + ",trashed"}})
 		if err := pollerHandler.google.json(ctx, claim.Request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/files/"+url.PathEscape(target), params, nil, &file); err != nil {
 			return nil, claim.Cursor.Cursor, err
 		}
@@ -1099,9 +1099,11 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			encoded, _ := json.Marshal(cursor)
 			return nil, string(encoded), nil
 		}
-		if !driveTimeAfter(modified, cursor.ModifiedTime) {
+		// Nothing in the trash starts a workflow, as in a watched folder.
+		if boolValue(file["trashed"]) || !driveTimeAfter(modified, cursor.ModifiedTime) {
 			return nil, claim.Cursor.Cursor, nil
 		}
+		delete(file, "trashed")
 		cursor.ModifiedTime = modified
 		encoded, _ := json.Marshal(cursor)
 		return []workflow.Item{{JSON: file}}, string(encoded), nil
