@@ -415,10 +415,7 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	if !GoogleCalendarSupports(resource, operation) {
 		return nil, unsupportedChatOperation(run.ir, "Google Calendar", resource, operation)
 	}
-	calendarID := locatorValue(run.ir.Parameters["calendar"])
-	if calendarID == "" {
-		calendarID = locatorValue(run.ir.Parameters["calendarId"])
-	}
+	calendarID := calendarIDFrom(run.ir.Parameters, "calendar", "calendarId")
 	if calendarID == "" {
 		return nil, run.errorf("the calendar is required: its ID, or primary")
 	}
@@ -442,6 +439,25 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	default:
 		return run.availability(calendarID)
 	}
+}
+
+// calendarIDFrom is the calendar a step names under the first of keys that holds
+// one. An ID taken from a link, as n8n kept one from its list, has %40 for its @;
+// sent like that Google finds no calendar.
+func calendarIDFrom(parameters map[string]any, keys ...string) string {
+	for _, key := range keys {
+		id := locatorValue(parameters[key])
+		if id == "" {
+			continue
+		}
+		if !strings.Contains(id, "@") && strings.Contains(id, "%40") {
+			if plain, err := url.PathUnescape(id); err == nil {
+				return plain
+			}
+		}
+		return id
+	}
+	return ""
 }
 
 func eventsURL(calendarID string) string {
