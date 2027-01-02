@@ -516,6 +516,13 @@ func (executor *GoogleDriveExecutor) copy(ctx context.Context, ir workflow.IRNod
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
+	options := mapValue(ir.Parameters["options"])
+	if description := textValue(options["description"], ""); description != "" {
+		body["description"] = description
+	}
+	if boolValue(options["copyRequiresWriterPermission"]) {
+		body["copyRequiresWriterPermission"] = true
+	}
 	var payload map[string]any
 	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPost, driveAPIRoot+"/files/"+url.PathEscape(fileID)+"/copy", driveResult(ir), body, &payload); err != nil {
 		return nil, err
@@ -574,6 +581,9 @@ func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workf
 func (executor *GoogleDriveExecutor) createFolder(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(item.JSON["name"], "Untitled folder")))
 	body := map[string]any{"name": name, "mimeType": driveFolderMimeType}
+	if color := strings.TrimSpace(textValue(mapValue(ir.Parameters["options"])["folderColorRgb"], "")); color != "" {
+		body["folderColorRgb"] = color
+	}
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
@@ -592,6 +602,7 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 		// Drive turns the text that follows into the document's own.
 		body["mimeType"] = "application/vnd.google-apps.document"
 	}
+	driveFileProperties(ir, body)
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
@@ -613,10 +624,45 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 	return []workflow.Item{{JSON: created, Paired: item.Paired}}, nil
 }
 
+// driveFileProperties puts the key and value pairs a step keeps with its file in
+// body: properties, which every app sees, and appProperties, which only this one
+// does.
+func driveFileProperties(ir workflow.IRNode, body map[string]any) {
+	options := mapValue(ir.Parameters["options"])
+	for _, kind := range []struct{ field, option, rows string }{
+		{"properties", "propertiesUi", "propertyValues"},
+		{"appProperties", "appPropertiesUi", "appPropertyValues"},
+	} {
+		pairs := map[string]any{}
+		for _, row := range collectionEntries(options[kind.option], kind.rows) {
+			if key := strings.TrimSpace(textValue(row["key"], "")); key != "" {
+				pairs[key] = textValue(row["value"], "")
+			}
+		}
+		if len(pairs) > 0 {
+			body[kind.field] = pairs
+		}
+	}
+}
+
+// driveContentParams adds to query what a step says about a file's contents.
+func driveContentParams(ir workflow.IRNode, query url.Values) url.Values {
+	options := mapValue(ir.Parameters["options"])
+	for _, name := range []string{"keepRevisionForever", "useContentAsIndexableText"} {
+		if boolValue(options[name]) {
+			query.Set(name, "true")
+		}
+	}
+	if language := strings.TrimSpace(textValue(options["ocrLanguage"], "")); language != "" {
+		query.Set("ocrLanguage", language)
+	}
+	return query
+}
+
 // uploadMedia writes a file's bytes through Drive's upload endpoint. It answers
 // the file as it is with them in it, or nil where Drive does not say.
 func (executor *GoogleDriveExecutor) uploadMedia(ctx context.Context, ir workflow.IRNode, request engine.Request, fileID, mediaType string, contents []byte) (map[string]any, error) {
-	query := driveResult(ir)
+	query := driveContentParams(ir, driveResult(ir))
 	query.Set("uploadType", "media")
 	answer, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveUploadAPIRoot+"/files/"+url.PathEscape(fileID), query, googleMedia{mediaType: mediaType, contents: contents})
 	if err != nil {
@@ -650,6 +696,7 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 	// The type goes with the file, or Drive keeps a picture or a PDF as a file
 	// of no kind, which it neither shows nor searches.
 	meta := map[string]any{"name": name, "mimeType": driveFileType(reference)}
+	driveFileProperties(ir, meta)
 	if folder := driveParentID(ir, item); folder != "" {
 		meta["parents"] = []string{folder}
 	}
@@ -772,7 +819,10 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 	if fileID == "" {
 		return nil, fmt.Errorf("node %q: fileId is required to update", ir.Name)
 	}
-	if boolValue(ir.Parameters["changeFileContent"]) {
+	query := driveResult(ir)
+	if !boolValue(ir.Parameters["changeFileContent"]) {
+		driveContentParams(ir, query)
+	} else {
 		var files engine.HeldFiles
 		defer files.Release(ctx)
 		reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
@@ -793,8 +843,9 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 	if trashed, set := mapValue(ir.Parameters["options"])["trashed"]; set {
 		body["trashed"] = boolValue(trashed)
 	}
+	driveFileProperties(ir, body)
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/files/"+url.PathEscape(fileID), driveResult(ir), body, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/files/"+url.PathEscape(fileID), query, body, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil

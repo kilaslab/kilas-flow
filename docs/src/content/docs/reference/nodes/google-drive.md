@@ -50,9 +50,23 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Delete permanently<br />`options.deletePermanently` | boolean, default `false`<br />Skip the trash. What is deleted this way cannot be brought back. |
 | File name<br />`options.fileName` | string<br />What the downloaded file is called, such as report.pdf. Empty keeps its name in Drive. |
 | Google file conversion<br />`options.googleFileConversion` | fixedCollection<br />The format a Google document is downloaded in. Without one it is a PDF. |
+| Description<br />`options.description` | string<br />The copy's description in Drive. |
+| Only editors may download<br />`options.copyRequiresWriterPermission` | boolean, default `false`<br />Viewers and commenters cannot copy, print or download the new file. |
+| Folder colour<br />`options.folderColorRgb` | string<br />Such as #4285f4. Drive takes the nearest of its own colours. |
+| Properties<br />`options.propertiesUi` | fixedCollection<br />Keys and values kept with the file, which every app that opens it can read. |
+| App properties<br />`options.appPropertiesUi` | fixedCollection<br />Keys and values kept with the file, which only this credential's app can read. |
+| Keep this revision<br />`options.keepRevisionForever` | boolean, default `false`<br />Drive deletes an old version of a file after 30 days. Not this one. |
+| Language of the text in a picture<br />`options.ocrLanguage` | string<br />A hint for reading it, as an ISO 639-1 code such as id or en. |
+| Search in the content<br />`options.useContentAsIndexableText` | boolean, default `false`<br />Drive's search finds the file by the text that is uploaded. |
 | Make a Google document<br />`options.convertToGoogleDocument` | boolean, default `false`<br />Make a Google Docs document of the text instead of a .txt file. |
 | Send an email<br />`options.sendNotificationEmail` | boolean, default `true`<br />Google mails the person or the group that gets access. Off sends nothing. |
 | Email message<br />`options.emailMessage` | string<br />A message of your own in that email. |
 | Findable by search<br />`options.allowFileDiscovery` | boolean, default `false`<br />For a domain or anyone: the file can be found by a search, without its link. |
 | Query<br />`options.q` | string<br />Only shared drives this query finds, such as name contains 'Team'. |
 | Colour<br />`options.colorRgb` | string<br />The shared drive's colour, such as #4285f4. |
+| Restrictions<br />`options.restrictions` | collection |
+| Only admins change restrictions<br />`options.restrictions.adminManagedRestrictions` | boolean, default `false` |
+| Only editors may download<br />`options.restrictions.copyRequiresWriterPermission` | boolean, default `false` |
+| Only people of the domain<br />`options.restrictions.domainUsersOnly` | boolean, default `false` |
+| Only members of the drive<br />`options.restrictions.driveMembersOnly` | boolean, default `false` |
+| Use domain admin access<br />`options.useDomainAdminAccess` | boolean, default `false`<br />As an administrator of the domain, also reach drives you are not a member of. |
