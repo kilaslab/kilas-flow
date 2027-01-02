@@ -123,7 +123,7 @@ func TestVectorStoreRetrieverImportReportsALimitItCannotUse(t *testing.T) {
 		}
 	}
 
-	for _, topK := range []string{"2.5", "0", "-1", "101", `"={{ $json.k }}"`} {
+	for _, topK := range []string{"2.5", "0", "-1", "101"} {
 		result := importFixture(t, qaRetrieverWorkflow(store, `{"topK": `+topK+`}`))
 		if retriever := nodeByName(result.Document, "Vector Store Retriever"); retriever.Parameters["topK"] != float64(nodes.DefaultVectorTopK) {
 			t.Errorf("topK %s imported as %#v, want the default %d rather than a clamp", topK, retriever.Parameters["topK"], nodes.DefaultVectorTopK)

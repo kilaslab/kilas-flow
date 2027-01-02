@@ -12,7 +12,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Type | `kilasflow.googleTasksTool` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Tasks OAuth2](/reference/credential-types/#google-tasks-oauth2) (required) |
+| Credentials | [Google Tasks OAuth2](/reference/credential-types/#google-tasks-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleTasksTool` |
 
@@ -24,6 +24,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account has to act as a Workspace user here: fill in Impersonate a user in its credential. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `task`<br />One of `task`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
 | Task list<br />`task` | string, required, default `@default`<br />The ID of the task list. @default is the signed-in account's own default list. |

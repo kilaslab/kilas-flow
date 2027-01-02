@@ -43,6 +43,11 @@ func TestEveryHostedPageWordIsTranslated(t *testing.T) {
 			return true
 		})
 	}
+	for _, notice := range []PageNotice{NoticeReceived, NoticeLinkUsed, NoticeLinkOver, NoticeLinkUnknown, NoticeLinkForPrograms, NoticeTryAgain} {
+		if indonesianPageWords[notice.title] == "" || indonesianPageWords[notice.message] == "" {
+			t.Errorf("%q has no Indonesian", notice)
+		}
+	}
 	if seen < 40 {
 		t.Errorf("found %d words, want the pages' texts: did a function change its name?", seen)
 	}

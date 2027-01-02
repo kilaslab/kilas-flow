@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -457,21 +458,10 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	versionOne := node.TypeVersion > 0 && node.TypeVersion < 2
 
-	// An export leaves the selector out at its default, so the service-account
-	// credential it names says the same.
-	// A node that was switched from one to the other can name both.
-	_, serviceAccount := node.Credentials["googleApi"]
-	if _, signedIn := node.Credentials["gmailOAuth2"]; signedIn || stringParameter(node.Parameters, "authentication") == "oAuth2" {
-		serviceAccount = false
+	googleSignInToKilas(parameters, node, credentials.GmailOAuthType, never)
+	if parameters["authentication"] == nodes.GoogleAuthOAuth2 {
+		delete(parameters, "authentication")
 	}
-	if serviceAccount || stringParameter(node.Parameters, "authentication") == "serviceAccount" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "authentication",
-			Reason: "this Gmail node signs in with a Google service account, and this server's Gmail node signs in with OAuth2; " +
-				"connect the mailbox in a Gmail OAuth2 credential (gmailOAuth2) and attach that",
-		})
-	}
-	delete(parameters, "authentication")
 
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
@@ -963,6 +953,7 @@ func gmailTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters = map[string]any{}
 	}
 	parameters["messageFields"] = gmailMessageFields
+	googleSignInToKilas(parameters, node, credentials.GmailOAuthType, never)
 	return parameters, issues
 }
 

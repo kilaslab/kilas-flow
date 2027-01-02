@@ -363,7 +363,7 @@ func TestServicePersistsFailedNodeRunWhenItsConfiguredTimeoutExpires(t *testing.
 	}
 
 	// Without a Timeout of its own the step runs until the server's default
-	// ends the run, and the error says that default ended it.
+	// ends the run, and the error says which limit ended it.
 	unlimited, err := workflowStore.SaveDraft(ctx, tenant, workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion,
 		ID:            "wf_024b",

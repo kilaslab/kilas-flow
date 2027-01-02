@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
+	"unsafe"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -42,11 +43,20 @@ const (
 
 // --- Aggregate ---------------------------------------------------------------
 
+// Which fields of an item Aggregate puts in its list of whole items.
+const (
+	aggregateEveryField     = "allFields"
+	aggregateSelectedFields = "selectedFields"
+	aggregateFieldsExcept   = "allFieldsExcept"
+)
+
 // aggregateNode collapses a stream into one item.
 //
 // It is Split Out's inverse, and the two were written together so the round
 // trip is testable in one fixture.
 func aggregateNode() node.Definition {
+	individually := []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}}
+	wholeItems := []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateAllItemData"}}
 	return node.Definition{
 		Type:        AggregateNodeType,
 		Version:     workflow.V(1),
@@ -71,11 +81,54 @@ func aggregateNode() node.Definition {
 				Key: "fieldsToAggregate", Label: "Fields to aggregate", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names. Each becomes a list on the single output item.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}},
+				VisibleWhen: individually,
+			},
+			{
+				Key: "outputNames", Label: "Output field names", Kind: node.PropertyString,
+				Description: "What to call each list: one name for each field, in the same order, with commas between them. " +
+					"A list without a name here is called after its field. `a.b` puts the list in the field b of an object a.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "mergeLists", Label: "Merge lists", Kind: node.PropertyBoolean, Default: false,
+				Description: "Where a field holds a list, put its elements in the output list, in place of the list itself.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "keepMissing", Label: "Keep missing values", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put a null in the list for an item whose field is missing or null, so that every list is as long as the items. Off, such an item adds nothing.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
+				Description: "On, `a.b` is the field b of an object a, and `a[0]` the first entry of a list. Off, it is a field whose name contains a dot.",
+				VisibleWhen: individually,
 			},
 			{
 				Key: "destinationFieldName", Label: "Put output in field", Kind: node.PropertyString, Default: "data",
-				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateAllItemData"}},
+				VisibleWhen: wholeItems,
+			},
+			{
+				Key: "itemFields", Label: "Fields of each item", Kind: node.PropertyOptions, Default: aggregateEveryField,
+				Options: []node.PropertyOption{
+					{Label: "All fields", Value: aggregateEveryField},
+					{Label: "Selected fields", Value: aggregateSelectedFields},
+					{Label: "All fields except", Value: aggregateFieldsExcept},
+				},
+				Description: "Which fields of an item go into the list. An item with none of them is left out.",
+				VisibleWhen: wholeItems,
+			},
+			{
+				Key: "itemFieldNames", Label: "Field names", Kind: node.PropertyString,
+				Description: "Comma-separated names of the fields to take, or to leave out. Whole fields only: a name does not reach into an object.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "aggregate", Equals: "aggregateAllItemData"},
+					{Key: "itemFields", Equals: aggregateSelectedFields}, {Key: "itemFields", Equals: aggregateFieldsExcept},
+				},
+			},
+			{
+				Key: "includeFiles", Label: "Include files", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put the files of all items on the output item. When several have the same name, the next ones are called data_1, data_2 and so on.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -98,6 +151,18 @@ func validateAggregateConfiguration(n workflow.Node) error {
 			return fmt.Errorf("aggregating individual fields needs at least one field name")
 		}
 	case "aggregateAllItemData":
+		switch fields := textOf(n.Parameters["itemFields"]); fields {
+		case "", aggregateEveryField:
+		case aggregateSelectedFields, aggregateFieldsExcept:
+			if err := refuseExpression("Field names", n.Parameters["itemFieldNames"]); err != nil {
+				return err
+			}
+			if len(splitFieldList(textOf(n.Parameters["itemFieldNames"]))) == 0 {
+				return fmt.Errorf("choosing the fields of each item needs at least one field name")
+			}
+		default:
+			return fmt.Errorf("fields of each item %q is not supported", fields)
+		}
 	default:
 		return fmt.Errorf("aggregate %q is not supported", mode)
 	}
@@ -108,40 +173,187 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := batchParameters(ir, input, request, aggregateNode, "aggregate", "destinationFieldName")
+	ir, err := batchParameters(ir, input, request, aggregateNode, "aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation",
+		"destinationFieldName", "itemFields", "includeFiles")
 	if err != nil {
 		return nil, err
 	}
 	items := input["main"]
 	built := workflow.Item{JSON: map[string]any{}}
+	if ir.Parameters["includeFiles"] == true {
+		if built.Binary, err = filesOfAll(ctx, items); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	}
 
 	if textOf(ir.Parameters["aggregate"]) == "aggregateAllItemData" {
 		destination := defaultString(textOf(ir.Parameters["destinationFieldName"]), "data")
-		gathered := make([]any, 0, len(items))
-		for _, item := range items {
-			gathered = append(gathered, item.JSON)
+		gathered, err := aggregateItems(ctx, ir.Parameters, items)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		built.JSON[destination] = gathered
+		built.JSON[destination], built.Paired = gathered, madeFrom(items)
 		return workflow.NodeOutput{{built}}, nil
 	}
 
-	for _, field := range fieldNames(textOf(ir.Parameters["fieldsToAggregate"]), items) {
+	fields := fieldNames(textOf(ir.Parameters["fieldsToAggregate"]), items)
+	dotted := ir.Parameters["dotNotation"] != false
+	names, err := aggregateNames(fields, textOf(ir.Parameters["outputNames"]), dotted, items)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	keepMissing, mergeLists := ir.Parameters["keepMissing"] == true, ir.Parameters["mergeLists"] == true
+	gatherer := runmemory.Gatherer{Context: ctx}
+	for position, field := range fields {
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
-			// A field an item does not have contributes nothing rather than a
-			// null: a list with holes in it is worse than a shorter list.
-			if value := itemPath(item.JSON, field); value != nil {
-				gathered = append(gathered, value)
+			value := item.JSON[field]
+			if dotted {
+				value = itemPath(item.JSON, field)
 			}
+			// A field an item does not have contributes nothing rather than a
+			// null, unless the author asks for lists that stay side by side.
+			if value == nil && !keepMissing {
+				continue
+			}
+			if list, isList := value.([]any); isList && mergeLists {
+				if err := gatherer.Add(int64(len(list)) * anyBytes); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+				gathered = append(gathered, list...)
+				continue
+			}
+			gathered = append(gathered, value)
 		}
-		built.JSON[producedName(field, items)] = gathered
+		if err := writeField(built.JSON, names[position].name, gathered, dotted && names[position].given); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
-	// One item out of many: the correspondence is genuinely gone, and the
-	// runner's own rule says so when the counts differ.
+	built.Paired = madeFrom(items)
 	return workflow.NodeOutput{{built}}, nil
 }
 
+// madeFrom is the lineage of an item made of all these, as a Merge records it: a
+// later $('Form').item finds the one item of Form that they all descend from, and
+// is refused where there are several. Nil leaves it to the runner, which has the
+// answer for a single item.
+func madeFrom(items []workflow.Item) *workflow.PairedItem {
+	if len(items) < 2 {
+		return nil
+	}
+	hops := make([]workflow.ItemRef, 0, len(items))
+	for _, item := range items {
+		if item.Paired == nil || len(item.Paired.From) == 0 {
+			return nil
+		}
+		hops = append(hops, item.Paired.From...)
+	}
+	return &workflow.PairedItem{Lost: true, From: hops}
+}
+
+// anyBytes is what one element of a list takes besides its value.
+const anyBytes = int64(unsafe.Sizeof(any(nil)))
+
+// aggregateName is what a list is called, and whether the author said so. Only
+// such a name may reach into an object: a column called "No. HP" stays one field.
+type aggregateName struct {
+	name  string
+	given bool
+}
+
+// aggregateNames is the name of each field's list. Two lists of one name are
+// refused when a name was given: the first would be gone without a word.
+func aggregateNames(fields []string, given string, dotted bool, items []workflow.Item) ([]aggregateName, error) {
+	own := strings.Split(given, ",")
+	names := make([]aggregateName, len(fields))
+	taken := make(map[string]bool, len(fields))
+	for position, field := range fields {
+		switch {
+		case position < len(own) && strings.TrimSpace(own[position]) != "":
+			names[position] = aggregateName{strings.TrimSpace(own[position]), true}
+		case dotted:
+			names[position].name = producedName(field, items)
+		default:
+			names[position].name = field
+		}
+		if name := names[position].name; taken[name] && strings.Trim(given, ", ") != "" {
+			return nil, fmt.Errorf("two lists are called %q: give each one a name of its own in Output field names", name)
+		}
+		taken[names[position].name] = true
+	}
+	return names, nil
+}
+
+// aggregateItems is the list of the items' data, whole or some of its fields.
+func aggregateItems(ctx context.Context, parameters map[string]any, items []workflow.Item) ([]any, error) {
+	gathered := make([]any, 0, len(items))
+	choice := textOf(parameters["itemFields"])
+	if choice != aggregateSelectedFields && choice != aggregateFieldsExcept {
+		for _, item := range items {
+			gathered = append(gathered, item.JSON)
+		}
+		return gathered, nil
+	}
+	names := fieldNames(textOf(parameters["itemFieldNames"]), items)
+	gatherer := runmemory.Gatherer{Context: ctx}
+	for _, item := range items {
+		kept := map[string]any{}
+		if choice == aggregateSelectedFields {
+			for _, name := range names {
+				if value, found := item.JSON[name]; found {
+					kept[name] = value
+				}
+			}
+		} else {
+			for name, value := range item.JSON {
+				if !slices.Contains(names, name) {
+					kept[name] = value
+				}
+			}
+		}
+		if len(kept) == 0 {
+			continue
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(kept))); err != nil {
+			return nil, err
+		}
+		gathered = append(gathered, kept)
+	}
+	return gathered, nil
+}
+
+// filesOfAll is the files of all the items in one list. A name that is taken
+// gets a number after it, so that no file is lost to another.
+func filesOfAll(ctx context.Context, items []workflow.Item) (map[string]workflow.BinaryRef, error) {
+	count := 0
+	for _, item := range items {
+		count += len(item.Binary)
+	}
+	if count == 0 {
+		return nil, nil
+	}
+	if err := runmemory.Gather(ctx, runmemory.FilesOf(count)); err != nil {
+		return nil, err
+	}
+	files, next := make(map[string]workflow.BinaryRef, count), map[string]int{}
+	for _, item := range items {
+		for _, key := range slices.Sorted(maps.Keys(item.Binary)) {
+			name := key
+			for _, taken := files[name]; taken; _, taken = files[name] {
+				next[key]++
+				name = fmt.Sprintf("%s_%d", key, next[key])
+			}
+			files[name] = item.Binary[key]
+		}
+	}
+	return files, nil
+}
+
 // --- Split Out ---------------------------------------------------------------
+
+// What a split does with a field that holds one object, and with it how it reads
+// a path and a null.
+const ()
 
 // splitOutNode turns a list on one item into many items.
 func splitOutNode() node.Definition {
@@ -181,8 +393,12 @@ func splitOutNode() node.Definition {
 				Key: "destinationFieldName", Label: "Destination field name", Kind: node.PropertyString,
 				Description: "Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name.",
 			},
+			{
+				Key: "includeFiles", Label: "Include files", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put the files of the source item on each item split from it.",
+			},
 		},
-		SharedSettings: settingsSince020("An object in the field to split is one element, and not the list of its values."),
+		SharedSettings: settingsSince020("An object in the field to split is one element, and not the list of its values. A field that is null gives no item, and the elements of order.lines land in lines."),
 		ExecutorID:     SplitOutExecutorID,
 		Validate:       validateSplitOutConfiguration,
 		ValidateNew:    validateSplitOutNames,
@@ -225,14 +441,23 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	fields := fieldNames(textOf(ir.Parameters["fieldToSplitOut"]), input["main"])
 	for position, field := range fields {
 		// The way an expression names a field, which n8n takes here too.
-		fields[position] = strings.TrimPrefix(field, "$json.")
+		if inside, named := strings.CutPrefix(field, "$json"); named && (strings.HasPrefix(inside, ".") || strings.HasPrefix(inside, "[")) {
+			fields[position] = strings.TrimPrefix(inside, ".")
+		}
 	}
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
+	ir, err := batchParameters(ir, input, request, splitOutNode, "includeFiles")
+	if err != nil {
+		return nil, err
+	}
+	intoValues, withFiles := !workflow.KeepsOldResults(ir.Settings), ir.Parameters["includeFiles"] == true
 	own := make([]string, len(fields))
 	for position, field := range fields {
-		own[position] = producedName(field, input["main"])
+		if own[position] = field; !intoValues {
+			own[position] = producedName(field, input["main"])
+		}
 	}
 	if err := takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(workflow.Node{Parameters: ir.Parameters}); err != nil {
 		// Of a workflow from before this was refused. It has run without them since.
@@ -255,16 +480,26 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			destination = textOf(ir.Parameters["destinationFieldName"])
 			names = splitOutNames(own, destination)
 		}
-		carried := splitOutCarried(ir.Parameters, item, fields)
+		carried := splitOutCarried(ir.Parameters, item, fields, !intoValues)
 		// Several fields are split side by side: the first item has the first
 		// element of each, and a list that ends sooner is not in the rest.
 		lists, rows := make([][]any, len(fields)), 0
 		for position, field := range fields {
-			lists[position] = splitOutElements(item.JSON, field, workflow.KeepsOldResults(ir.Settings))
+			if intoValues {
+				lists[position] = splitOutValues(item.JSON, field)
+			} else {
+				lists[position] = splitOutElements(item.JSON, field)
+			}
 			rows = max(rows, len(lists[position]))
 		}
+		// Every split item descends from the item that carried the list,
+		// which the runner cannot infer because the count changed.
+		paired := workflow.MadeFrom(ir.ID, item, index)
 		for row := range rows {
 			built := workflow.Item{JSON: map[string]any{}}
+			if withFiles {
+				built.Binary = item.Binary
+			}
 			for key, value := range carried {
 				built.JSON[key] = value
 			}
@@ -282,17 +517,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 				}
 				built.JSON[names[position]] = elements[row]
 			}
-			// Every split item descends from the item that carried the list,
-			// which the runner cannot infer because the count changed.
-			built.Paired = &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
-			if item.Paired != nil && !item.Paired.Lost {
-				inherited := *item.Paired
-				built.Paired = &inherited
-			} else if item.Paired != nil {
-				// The origin was lost upstream, but the hop to the item that
-				// carried the list is still exact, and `$('X').item` walks it.
-				built.Paired.From = item.Paired.From
-			}
+			built.Paired = paired
 			if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
@@ -318,25 +543,39 @@ func splitOutNames(own []string, destination string) []string {
 	return names
 }
 
-// splitOutElements reads the list a field holds.
+// splitOutElements reads the list a field holds, as up to 0.1.0.
 //
-// An object is the list of its values, as in n8n, in the order of their names: an
-// item does not keep the order they were written in. Up to 0.1.0 it was one
-// element. So is anything else that is no list.
-func splitOutElements(item map[string]any, field string, whole bool) []any {
+// A field that is not a list is one element, not an error: an API that returns
+// a single object where it usually returns an array is ordinary, and failing
+// there would break the workflow on the one-result case.
+func splitOutElements(item map[string]any, field string) []any {
 	value := itemPath(item, field)
 	switch typed := value.(type) {
 	case []any:
 		return typed
 	case nil:
 		return nil
+	default:
+		return []any{typed}
+	}
+}
+
+// splitOutValues is splitOutElements where an object is split too, into its
+// values in the order of their names, for an item does not keep the one they were
+// written in. A null is an element, and only a field that is not there is none.
+func splitOutValues(item map[string]any, field string) []any {
+	value, found := lookupPath(item, field)
+	if !found {
+		return nil
+	}
+	switch typed := value.(type) {
+	case []any:
+		return typed
 	case map[string]any:
-		if whole {
-			return []any{typed}
-		}
-		values := make([]any, 0, len(typed))
-		for _, name := range slices.Sorted(maps.Keys(typed)) {
-			values = append(values, typed[name])
+		keys := slices.SortedFunc(maps.Keys(typed), byNumberThenName)
+		values := make([]any, len(keys))
+		for index, key := range keys {
+			values[index] = typed[key]
 		}
 		return values
 	default:
@@ -344,9 +583,50 @@ func splitOutElements(item map[string]any, field string, whole bool) []any {
 	}
 }
 
-func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []string) map[string]any {
+// byNumberThenName puts the keys "2" and "10" in the order of the numbers they
+// are, before the keys that are names.
+func byNumberThenName(left, right string) int {
+	one, oneErr := strconv.ParseUint(left, 10, 32)
+	other, otherErr := strconv.ParseUint(right, 10, 32)
+	switch {
+	case oneErr == nil && otherErr == nil:
+		return cmp.Or(cmp.Compare(one, other), strings.Compare(left, right))
+	case oneErr == nil:
+		return -1
+	case otherErr == nil:
+		return 1
+	}
+	return strings.Compare(left, right)
+}
+
+// withoutPath is an object without the field at a path, which is a copy from there
+// up: the item that holds the original goes on with it.
+func withoutPath(object map[string]any, path string) map[string]any {
+	if _, found := object[path]; found {
+		object = maps.Clone(object)
+		delete(object, path)
+		return object
+	}
+	first, rest, nested := strings.Cut(path, ".")
+	inner, isObject := object[first].(map[string]any)
+	if !nested || !isObject {
+		return object
+	}
+	object = maps.Clone(object)
+	object[first] = withoutPath(inner, rest)
+	return object
+}
+
+func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []string, old bool) map[string]any {
 	switch textOf(parameters["include"]) {
 	case "allOtherFields":
+		if !old {
+			carried := item.JSON
+			for _, field := range splitting {
+				carried = withoutPath(carried, field)
+			}
+			return carried
+		}
 		carried := make(map[string]any, len(item.JSON))
 		dropped := map[string]bool{}
 		for _, field := range splitting {
@@ -387,6 +667,10 @@ const defaultSortComparator = "// a and b are two of the node's items. Return a 
 	"if (a.json[field] > b.json[field]) return 1;\n" +
 	"return 0;\n"
 
+// How a sort by fields puts texts in order: by their characters, where every
+// capital letter comes before every small one, or without regard to case.
+const ()
+
 // sortComparatorOf is the node's comparator: its own, or the default when it
 // names none. An empty one stays empty, which is refused, as n8n refuses it.
 func sortComparatorOf(parameters map[string]any) string {
@@ -426,9 +710,11 @@ func sortNode() node.Definition {
 			{
 				Key: "sortFieldsUI", Label: "Fields to sort by", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
-				Description: "Comma-separated field names, each optionally suffixed with `:desc`.",
+				Description: "Comma-separated field names, each optionally suffixed with `:desc`. A and a are the same: adam, Budi, citra. An item without a value comes last, or first in " +
+					"descending order, and null is 0 among numbers. The step stops when no item has the field.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
 			},
+
 			{
 				Key: "code", Label: "Comparator", Kind: node.PropertyString,
 				Default:     defaultSortComparator,
@@ -439,7 +725,7 @@ func sortNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "code"}},
 			},
 		},
-		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam. " + looseDates),
+		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam. No item needs to have the field. " + looseDates),
 		ExecutorID:     SortExecutorID,
 		Validate:       validateSortConfiguration,
 		ValidateNew:    takesNames("Fields to sort by", "sortFieldsUI", "type", "", "simple"),
@@ -549,16 +835,18 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("node %q: a simple sort needs at least one field name", ir.Name)
 	}
-	compareText := compareIgnoringCase
-	if workflow.KeepsOldResults(ir.Settings) {
-		compareText = strings.Compare
+	if !workflow.KeepsOldResults(ir.Settings) {
+		if err := sortIgnoringCase(ctx, items, keys); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return workflow.NodeOutput{items}, nil
 	}
 	// SliceStable, so items the sort cannot tell apart keep the order they
 	// arrived in — an unstable sort makes a workflow's output vary run to run
 	// for no reason a reader can see.
 	sort.SliceStable(items, func(left, right int) bool {
 		for _, key := range keys {
-			order := compareValuesBy(compareText, itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
+			order := compareValues(itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
 			if order == 0 {
 				continue
 			}
@@ -572,6 +860,132 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	return workflow.NodeOutput{items}, nil
 }
 
+// sortIgnoringCase sorts items by fields, with A and a as the same letter and
+// items without a value last. Each value is read once, before the sort compares it.
+func sortIgnoringCase(ctx context.Context, items []workflow.Item, keys []sortKey) error {
+	type row struct {
+		item   workflow.Item
+		values []sortValue
+	}
+	gatherer := runmemory.Gatherer{Context: ctx}
+	if err := gatherer.Add(int64(len(items)) * (int64(unsafe.Sizeof(row{})) + int64(len(keys))*int64(unsafe.Sizeof(sortValue{})))); err != nil {
+		return err
+	}
+	rows, values := make([]row, len(items)), make([]sortValue, len(items)*len(keys))
+	for index, item := range items {
+		rows[index] = row{item, values[index*len(keys) : (index+1)*len(keys)]}
+	}
+	for position, key := range keys {
+		// What a field holds decides how a value in it is read.
+		var has [sortMissing + 1]bool
+		for index, item := range items {
+			value, found := lookupPath(item.JSON, key.field)
+			read := readSortValue(value, found)
+			if text, isText := value.(string); read.class == sortText && (!isText || read.text != text) {
+				if err := gatherer.Add(int64(len(read.text))); err != nil {
+					return err
+				}
+			}
+			has[read.class] = true
+			rows[index].values[position] = read
+		}
+		if len(items) > 0 && !slices.Contains(has[:sortMissing], true) {
+			return fmt.Errorf("no item has a field called %q to sort by", key.field)
+		}
+		for index := range rows {
+			value := &rows[index].values[position]
+			switch {
+			case has[sortNumber]:
+				value.amongNumbers()
+			case has[sortDate] && has[sortText] && value.class == sortDate:
+				value.class, value.text = sortText, strings.ToLower(textValue(itemPath(items[index].JSON, key.field), ""))
+			}
+		}
+	}
+	slices.SortStableFunc(rows, func(left, right row) int {
+		for position, key := range keys {
+			order := left.values[position].compare(right.values[position])
+			if key.descending {
+				order = -order
+			}
+			if order != 0 {
+				return order
+			}
+		}
+		return 0
+	})
+	for index := range rows {
+		items[index] = rows[index].item
+	}
+	return nil
+}
+
+// sortValue is a value of a field as a sort that ignores case compares it.
+type sortValue struct {
+	class  sortClass
+	number float64
+	text   string
+}
+
+// sortClass is what a value is, in the order in which a field that holds several
+// kinds has them.
+type sortClass uint8
+
+const (
+	sortNumber sortClass = iota
+	sortDate
+	sortText
+	sortNull
+	sortMissing
+)
+
+func readSortValue(value any, found bool) sortValue {
+	switch typed := value.(type) {
+	case nil:
+		if found {
+			return sortValue{class: sortNull}
+		}
+		return sortValue{class: sortMissing}
+	case bool:
+		if typed {
+			return sortValue{number: 1}
+		}
+		return sortValue{}
+	case time.Time:
+		return sortValue{class: sortDate, number: float64(typed.Unix()) + float64(typed.Nanosecond())/1e9}
+	}
+	if number, isNumber := numericValue(value); isNumber {
+		return sortValue{number: number}
+	}
+	return sortValue{class: sortText, text: strings.ToLower(textValue(value, ""))}
+}
+
+// amongNumbers reads the value as it stands in a field that holds numbers: a text
+// of a number is that number, and null and an empty text are 0.
+func (value *sortValue) amongNumbers() {
+	switch value.class {
+	case sortNull:
+		*value = sortValue{}
+	case sortText:
+		text := strings.TrimSpace(value.text)
+		if text == "" {
+			*value = sortValue{}
+		} else if number, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
+			*value = sortValue{number: number}
+		}
+	}
+}
+
+func (value sortValue) compare(other sortValue) int {
+	if value.class != other.class {
+		return cmp.Compare(value.class, other.class)
+	}
+	if value.class == sortText {
+		return strings.Compare(value.text, other.text)
+	}
+	return cmp.Compare(value.number, other.number)
+}
+
 // compareValues orders two field values.
 //
 // Numbers compare as numbers and everything else as its text, which is what a
@@ -579,10 +993,7 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 // 10 before 9. Two dates an expression or a query wrote are still time.Time
 // here and compare by their instant: their text drops trailing zeros of the
 // second and keeps its own offset, so it does not sort in time order.
-func compareValues(left, right any) int { return compareValuesBy(strings.Compare, left, right) }
-
-// compareValuesBy is compareValues with another order of texts.
-func compareValuesBy(compareText func(left, right string) int, left, right any) int {
+func compareValues(left, right any) int {
 	if leftDate, isDate := left.(time.Time); isDate {
 		if rightDate, isDate := right.(time.Time); isDate {
 			return leftDate.Compare(rightDate)
@@ -600,23 +1011,7 @@ func compareValuesBy(compareText func(left, right string) int, left, right any) 
 			return 0
 		}
 	}
-	return compareText(textValue(left, ""), textValue(right, ""))
-}
-
-// compareIgnoringCase is strings.Compare of both texts in lower case, without making
-// them: a sort asks it many times for each text.
-func compareIgnoringCase(left, right string) int {
-	for left != "" && right != "" {
-		first, size := utf8.DecodeRuneInString(left)
-		second, other := utf8.DecodeRuneInString(right)
-		if first != second {
-			if order := cmp.Compare(unicode.ToLower(first), unicode.ToLower(second)); order != 0 {
-				return order
-			}
-		}
-		left, right = left[size:], right[other:]
-	}
-	return cmp.Compare(len(left), len(right))
+	return strings.Compare(textValue(left, ""), textValue(right, ""))
 }
 
 func numericValue(value any) (float64, bool) {
@@ -634,6 +1029,17 @@ func numericValue(value any) (float64, bool) {
 }
 
 // --- Summarize ----------------------------------------------------------------
+
+// How a summary names and reads its fields, what it does with a group that has no
+// value, and how it gives the groups.
+const (
+	SummarizeEmptyTogether = "together"
+	SummarizeEmptyApart    = "apart"
+	SummarizeEmptyText     = "text"
+
+	SummarizeSeparateItems = "separateItems"
+	SummarizeSingleItem    = "singleItem"
+)
 
 // summarizeAggregations are the operations one summary column may use.
 var summarizeAggregations = []node.PropertyOption{
@@ -667,6 +1073,14 @@ func summarizeNode() node.Definition {
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
 					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
 					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}, Description: "The field's name, such as total or order.total."},
+					{
+						Key: "includeEmpty", Label: "Include empty values", Kind: node.PropertyBoolean, Default: false,
+						Description: "Also take the items whose field is empty, null or missing.",
+						VisibleWhen: []node.VisibilityCondition{
+							{Key: "aggregation", Equals: "append"}, {Key: "aggregation", Equals: "concatenate"},
+							{Key: "aggregation", Equals: "count"}, {Key: "aggregation", Equals: "countUnique"},
+						},
+					},
 				}}},
 			},
 			{
@@ -678,8 +1092,34 @@ func summarizeNode() node.Definition {
 				Key: "separator", Label: "Separator", Kind: node.PropertyString,
 				Description: "What stands between the values a Concatenate joins. A comma unless set.",
 			},
+			{
+				Key: "emptyGroups", Label: "Items without a value to group by", Kind: node.PropertyOptions, Default: SummarizeEmptyTogether,
+				Options: []node.PropertyOption{
+					{Label: "One group", Value: SummarizeEmptyTogether},
+					{Label: "Null apart from missing", Value: SummarizeEmptyApart},
+					{Label: "Group by text", Value: SummarizeEmptyText},
+				},
+				Description: "One group: null and a field that is missing are one group, whose value is null. Null apart from missing: they are two groups, and the second one has no such field. " +
+					"Group by text: every value is written as a text, null as \"null\", a missing one as \"undefined\" and 5 as \"5\".",
+			},
+			{
+				Key: "skipEmptyGroups", Label: "Skip empty groups", Kind: node.PropertyBoolean, Default: false,
+				Description: "Leave out the items without a value in a field to split by. With Group by text only an empty text is left out.",
+			},
+			{
+				Key: "stopOnMissing", Label: "Stop when a field is missing", Kind: node.PropertyBoolean, Default: false, Initial: true,
+				Description: "Fail when no item has a field to summarize, such as one with a typing error. Off, a count of it is 0 and a list is empty.",
+			},
+			{
+				Key: "output", Label: "Output", Kind: node.PropertyOptions, Default: SummarizeSeparateItems,
+				Options: []node.PropertyOption{
+					{Label: "An item for each group", Value: SummarizeSeparateItems},
+					{Label: "All groups in one item", Value: SummarizeSingleItem},
+				},
+				Description: "All groups in one item: each group is a field called after its value, such as Jakarta, and one inside of it for the next field to split by.",
+			},
 		},
-		SharedSettings: settingsSince020("Sum and Average leave out numbers that are text, as in a CSV file, and Min and Max compare them as text."),
+		SharedSettings: settingsSince020("The sum of order.total is called sum_total and not sum_order_total, and Count takes an empty text for a value. Sum and Average leave out numbers that are text, as in a CSV file, and Min and Max compare them as text."),
 		ExecutorID:     SummarizeExecutorID,
 		Validate:       validateSummarizeConfiguration,
 		ValidateNew:    validateSummarizeNames,
@@ -691,8 +1131,9 @@ func summarizeNode() node.Definition {
 
 // summarizeColumn is one summary column.
 type summarizeColumn struct {
-	aggregation string
-	field       string
+	aggregation  string
+	field        string
+	includeEmpty bool
 }
 
 // summarizeOutputName is n8n's output key for one aggregation: count_ and
@@ -729,8 +1170,9 @@ func summarizeColumns(parameters map[string]any) ([]summarizeColumn, error) {
 			return nil, fmt.Errorf("summary column %d is not an object", index)
 		}
 		column := summarizeColumn{
-			aggregation: defaultString(textOf(declared["aggregation"]), "count"),
-			field:       textOf(declared["field"]),
+			aggregation:  defaultString(textOf(declared["aggregation"]), "count"),
+			field:        textOf(declared["field"]),
+			includeEmpty: declared["includeEmpty"] == true,
 		}
 		if !knownAggregation(column.aggregation) {
 			return nil, fmt.Errorf("aggregation %q is not supported", column.aggregation)
@@ -759,6 +1201,14 @@ func knownAggregation(name string) bool {
 }
 
 func validateSummarizeConfiguration(n workflow.Node) error {
+	for key, choices := range map[string][]string{
+		"emptyGroups": {"", SummarizeEmptyTogether, SummarizeEmptyApart, SummarizeEmptyText},
+		"output":      {"", SummarizeSeparateItems, SummarizeSingleItem},
+	} {
+		if choice := textOf(n.Parameters[key]); !slices.Contains(choices, choice) {
+			return fmt.Errorf("%s %q is not supported", key, choice)
+		}
+	}
 	_, err := summarizeColumns(n.Parameters)
 	return err
 }
@@ -782,7 +1232,8 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := batchParameters(ir, input, request, summarizeNode, "fieldsToSummarize", "separator")
+	ir, err := batchParameters(ir, input, request, summarizeNode, "fieldsToSummarize", "separator",
+		"emptyGroups", "skipEmptyGroups", "stopOnMissing", "output")
 	if err != nil {
 		return nil, err
 	}
@@ -794,66 +1245,160 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	splitBy := fieldNames(textOf(ir.Parameters["fieldsToSplitBy"]), input["main"])
+	old := workflow.KeepsOldResults(ir.Settings)
+	nameOf := func(field string) string {
+		if !old {
+			return pathAsName.Replace(field)
+		}
+		return producedName(field, input["main"])
+	}
 	names := make([]string, len(splitBy))
 	for position, field := range splitBy {
-		names[position] = producedName(field, input["main"])
+		names[position] = nameOf(field)
 	}
 	produced := make([]string, len(columns))
 	for position, column := range columns {
-		produced[position] = summarizeOutputName(column.aggregation, producedName(column.field, input["main"]))
+		produced[position] = summarizeOutputName(column.aggregation, nameOf(column.field))
+		if ir.Parameters["stopOnMissing"] == true && len(input["main"]) > 0 && !anyHas(column.field, [][]workflow.Item{input["main"]}) {
+			return nil, fmt.Errorf("node %q: no item has a field called %q to summarize", ir.Name, column.field)
+		}
 	}
 
 	// Groups are kept in first-seen order rather than sorted, so the output is
 	// deterministic and reads the way the input did.
 	order := make([]string, 0, 8)
 	groups := map[string][]workflow.Item{}
-	keys := map[string]map[string]any{}
+	values := map[string][]any{}
+	emptyGroups, oneItem := textOf(ir.Parameters["emptyGroups"]), textOf(ir.Parameters["output"]) == SummarizeSingleItem
 	for _, item := range input["main"] {
-		key, values := summarizeKey(item, splitBy, names)
+		value, empty := summarizeGroup(item, splitBy, emptyGroups)
+		if empty && ir.Parameters["skipEmptyGroups"] == true {
+			continue
+		}
+		if oneItem {
+			// Each is the name of a field, which is a text.
+			for position := range value {
+				value[position] = groupText(value[position])
+			}
+		}
+		key := groupKey(value)
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
-			keys[key] = values
+			values[key] = value
 		}
 		groups[key] = append(groups[key], item)
 	}
 
-	texts := summaryTexts{old: workflow.KeepsOldResults(ir.Settings)}
+	texts := summaryTexts{old: old}
 	items := make([]workflow.Item, 0, len(order))
+	single := map[string]any{}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for _, key := range order {
-		built := workflow.Item{JSON: map[string]any{}}
-		for field, value := range keys[key] {
-			built.JSON[field] = cloneValue(value)
+		built := map[string]any{}
+		if oneItem {
+			if built, err = groupWithin(&gatherer, single, values[key]); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else {
+			for position, value := range values[key] {
+				if value != (missingGroup{}) {
+					built[names[position]] = cloneValue(value)
+				}
+			}
 		}
 		for position, column := range columns {
-			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key], &texts)
+			built[produced[position]] = summarize(ir.Parameters, column, groups[key], !old, &texts)
 		}
-		items = append(items, built)
+		if !oneItem {
+			items = append(items, workflow.Item{JSON: built, Paired: madeFrom(groups[key])})
+		}
+	}
+	if oneItem && len(order) > 0 {
+		items = append(items, workflow.Item{JSON: single, Paired: madeFrom(input["main"])})
 	}
 	texts.warn(ir, request)
 	return workflow.NodeOutput{items}, nil
 }
 
-func summarizeKey(item workflow.Item, splitBy, names []string) (string, map[string]any) {
-	if len(splitBy) == 0 {
-		return "", map[string]any{}
-	}
-	values := make(map[string]any, len(splitBy))
-	parts := make([]string, 0, len(splitBy))
+// pathAsName writes a path, or a column with spaces, as one plain name.
+var pathAsName = strings.NewReplacer(".", "_", " ", "_", "[", "", "]", "", `"`, "")
+
+// missingGroup stands for the value of a field that the items of a group do not
+// have, where that is another group than null.
+type missingGroup struct{}
+
+// summarizeGroup is the values an item is grouped by, and whether one of them is
+// empty.
+func summarizeGroup(item workflow.Item, splitBy []string, emptyGroups string) (values []any, empty bool) {
+	values = make([]any, len(splitBy))
 	for position, field := range splitBy {
-		value := itemPath(item.JSON, field)
-		values[names[position]] = value
-		encoded, _ := json.Marshal(value)
-		parts = append(parts, string(encoded))
+		value, found := lookupPath(item.JSON, field)
+		if !found && emptyGroups != "" && emptyGroups != SummarizeEmptyTogether {
+			value = missingGroup{}
+		}
+		if emptyGroups == SummarizeEmptyText {
+			value = groupText(value)
+		}
+		empty = empty || value == nil || value == "" || value == (missingGroup{})
+		values[position] = value
 	}
-	return strings.Join(parts, "\x00"), values
+	return values, empty
 }
 
-func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item, texts *summaryTexts) any {
+// groupText is the value of a group as the text it is called by.
+func groupText(value any) string {
+	switch value.(type) {
+	case nil:
+		return "null"
+	case missingGroup:
+		return "undefined"
+	}
+	return textValue(value, "")
+}
+
+func groupKey(values []any) string {
+	parts := make([]string, len(values))
+	for position, value := range values {
+		if value == (missingGroup{}) {
+			continue
+		}
+		encoded, _ := json.Marshal(value)
+		parts[position] = string(encoded)
+	}
+	return strings.Join(parts, "\x00")
+}
+
+// groupWithin is the object a group's columns go in: the one at the end of its
+// values, each the name of a field inside the one before.
+func groupWithin(gatherer *runmemory.Gatherer, within map[string]any, values []any) (map[string]any, error) {
+	for _, value := range values {
+		name := textOf(value)
+		next, made := within[name].(map[string]any)
+		if !made {
+			next = map[string]any{}
+			if err := gatherer.Add(runmemory.ItemOf(1)); err != nil {
+				return nil, err
+			}
+			within[name] = next
+		}
+		within = next
+	}
+	return within, nil
+}
+
+// summarize is one column over the items of a group. emptyIsNone says that an
+// empty text is no value, as null and a missing field are.
+func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item, emptyIsNone bool, texts *summaryTexts) any {
+	// hasValue is whether the item counts for the column, and its value.
+	hasValue := func(item workflow.Item) (any, bool) {
+		value := itemPath(item.JSON, column.field)
+		return value, value != nil && !(emptyIsNone && value == "")
+	}
 	switch column.aggregation {
 	case "count":
 		count := 0
 		for _, item := range items {
-			if itemPath(item.JSON, column.field) != nil {
+			if _, has := hasValue(item); has || column.includeEmpty {
 				count++
 			}
 		}
@@ -861,12 +1406,16 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 	case "countUnique":
 		seen := map[string]bool{}
 		for _, item := range items {
-			value := itemPath(item.JSON, column.field)
-			if value == nil {
+			value, has := hasValue(item)
+			if !has && !column.includeEmpty {
 				continue
 			}
-			encoded, _ := json.Marshal(value)
-			seen[string(encoded)] = true
+			key := ""
+			if _, found := lookupPath(item.JSON, column.field); found {
+				encoded, _ := json.Marshal(value)
+				key = string(encoded)
+			}
+			seen[key] = true
 		}
 		return float64(len(seen))
 	case "sum", "average":
@@ -898,8 +1447,8 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 			return isNumber
 		})
 		for _, item := range items {
-			value := itemPath(item.JSON, column.field)
-			if value == nil || texts.skips(value) {
+			value, has := hasValue(item)
+			if !has || texts.skips(value) {
 				continue
 			}
 			if _, isNumber := texts.number(value); numbers && !isNumber {
@@ -928,15 +1477,20 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 		}
 		parts := make([]string, 0, len(items))
 		for _, item := range items {
-			if value := itemPath(item.JSON, column.field); value != nil && textValue(value, "") != "" {
-				parts = append(parts, textValue(value, ""))
+			value, found := lookupPath(item.JSON, column.field)
+			if text := textValue(value, ""); text != "" {
+				parts = append(parts, text)
+			} else if column.includeEmpty && !found {
+				parts = append(parts, groupText(missingGroup{}))
+			} else if column.includeEmpty {
+				parts = append(parts, groupText(value))
 			}
 		}
 		return strings.Join(parts, separator)
 	default: // append
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
-			if value := itemPath(item.JSON, column.field); value != nil && textValue(value, "") != "" {
+			if value := itemPath(item.JSON, column.field); column.includeEmpty || value != nil && textValue(value, "") != "" {
 				gathered = append(gathered, cloneValue(value))
 			}
 		}
@@ -1160,10 +1714,21 @@ func duplicateKey(compare string, names []string, item workflow.Item) (string, e
 // name a path ends in, or the whole of it for a column that is called that, such
 // as "No. HP".
 func producedName(path string, items []workflow.Item) string {
-	if strings.Contains(path, ".") {
+	if strings.ContainsAny(path, ".[") {
 		for _, item := range items {
 			if _, found := item.JSON[path]; found {
 				return path
+			}
+		}
+	}
+	if names := splitPath(path); strings.Contains(path, "[") && slices.ContainsFunc(items, func(item workflow.Item) bool {
+		_, found := lookupNames(item.JSON, names)
+		return found
+	}) {
+		// The list's own name, not the place in it.
+		for at := len(names) - 1; at >= 0; at-- {
+			if _, isPlace := placeOf(names[at]); !isPlace {
+				return names[at]
 			}
 		}
 	}

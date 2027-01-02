@@ -21,9 +21,10 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Source data<br />`sourceData` | options, default `json`<br />Where the HTML comes from: a field of the item, or a binary file. One of `json` or `binary`. |
 | Input field<br />`dataPropertyName` | string, default `data`<br />The JSON field, or the binary field, that holds the HTML. |
 | Extraction values<br />`extractionValues` | fixedCollection<br />What to read out of the HTML. Each row becomes one field of the output item. |
+| Text<br />`textAs` | options, default `plain`<br />With its layout: paragraphs, list bullets and line breaks stay, headings are in capitals, and a link has its address after it in \[ \]. It is the text of the first match, and an element without the value or attribute leaves the field out. Plain: the text of all matches in a row, and null for what is not there. One of `layout` or `plain`. |
 | Options<br />`options` | collection |
-| Trim values<br />`options.trimValues` | boolean, default `true`<br />Remove whitespace from the start and end of each value. |
-| Clean up text<br />`options.cleanUpText` | boolean, default `true`<br />Trim each value and turn every run of whitespace and line breaks into one space. |
+| Trim values<br />`options.trimValues` | boolean, default `true`<br />Remove whitespace from the start and end of each value. Without this option it is on for plain text only. |
+| Clean up text<br />`options.cleanUpText` | boolean, default `true`<br />Trim each value and turn every run of whitespace and line breaks into one space. Without this option it is on for plain text only. With the layout, the line breaks go and leave no space. |
 | Capitalize headers<br />`options.capitalize` | boolean, default `false`<br />Capitalise the first letter of each column header. |
 | Custom styling<br />`options.customStyling` | boolean, default `false`<br />Add the attribute options below to the table. Off, the table is written without attributes. |
 | Caption<br />`options.caption` | string<br />A caption for the table. |

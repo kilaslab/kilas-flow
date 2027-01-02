@@ -255,6 +255,71 @@ type inputView struct {
 	ports map[string][]map[string]any
 	files map[string][]workflow.ItemFiles
 	lists expression.Lists
+	// another makes the context of one of the items by its index.
+	another func(int) expression.Context
+}
+
+// wholeInput is all the items of a node that is handed one of them at a time, and
+// its view, which its expressions share.
+type wholeInput struct {
+	input workflow.NodeInput
+	view  *inputView
+	// handed is the one item that this call got.
+	handed *workflow.Item
+}
+
+// without is the same for the call that gets one of the items alone.
+func (whole *wholeInput) without(input workflow.NodeInput) *wholeInput {
+	return &wholeInput{input: whole.input, view: whole.view, handed: &input[mainPortName][0]}
+}
+
+// of reports whether input is what the call got. A node can also make an input of
+// its own, as an agent does for a tool.
+func (whole *wholeInput) of(input workflow.NodeInput) bool {
+	items := input[mainPortName]
+	return len(items) == 1 && &items[0] == whole.handed
+}
+
+// ItemPlace is where the item at index stands among the node's items, or, in a tool,
+// among those of its agent.
+func (request Request) ItemPlace(index int) int {
+	if request.whole != nil {
+		index += request.ItemOffset
+	}
+	return request.ToolItemIndex + index
+}
+
+// StepItem is the item at a place that ItemPlace gives, when the call was handed
+// only some of the node's items, or of its agent's.
+func (request Request) StepItem(place int) (workflow.Item, bool) {
+	items := request.ToolItems
+	if request.whole != nil {
+		items = request.whole.input[mainPortName]
+	}
+	if place < 0 || place >= len(items) {
+		return workflow.Item{}, false
+	}
+	return items[place], true
+}
+
+func (view *inputView) contextOfAnother() func(int) expression.Context {
+	if view == nil {
+		return nil
+	}
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	return view.another
+}
+
+// keepAnother remembers it for the other items of the same list. To make it
+// copies the request.
+func (view *inputView) keepAnother(another func(int) expression.Context) func(int) expression.Context {
+	if view != nil {
+		view.mu.Lock()
+		defer view.mu.Unlock()
+		view.another = another
+	}
+	return another
 }
 
 // shared is the lists the items' expressions make, for all of them.
@@ -279,6 +344,7 @@ func (view *inputView) of(input workflow.NodeInput) (ports map[string][]map[stri
 	}
 	if view.ports == nil || !maps.EqualFunc(view.from, input, same) {
 		view.from, view.ports, view.files = maps.Clone(input), inputPorts(input), inputFiles(input)
+		view.another = nil
 	}
 	return view.ports, view.files
 }
@@ -310,6 +376,28 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 	return ports
 }
 
+// anotherItem is what `$item(index)` reads: the context of another item of the
+// node, with the items of other nodes that it descends from.
+func (request Request) anotherItem(input workflow.NodeInput) func(int) expression.Context {
+	return func(index int) expression.Context {
+		items := input["main"]
+		if index < 0 || index >= len(items) {
+			return expression.Context{}
+		}
+		whole := request
+		whole.whole = nil
+		return whole.ExpressionContext(items[index], input, index)
+	}
+}
+
+// PreviousNode is `$prevNode` for one of the node's items.
+func (request Request) PreviousNode(item workflow.Item) *expression.PreviousNode {
+	if request.lineage == nil {
+		return request.previous
+	}
+	return previousNode(request.lineage.graph, request.NodeItems, item, request.previous)
+}
+
 // ExpressionContext assembles the approved roots for one item.
 //
 // Shared by every executor that resolves parameters, so a `{{ }}` in an HTTP
@@ -317,13 +405,21 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 // all see exactly the same data. The routing interpreter adds its own three
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
-	ports, files := request.inputs.of(input)
+	place, view := request.ItemPlace(index), request.inputs
+	if whole := request.whole; whole != nil && whole.of(input) {
+		input, view = whole.input, whole.view
+	}
+	ports, files := view.of(input)
+	another := view.contextOfAnother()
+	if another == nil {
+		another = view.keepAnother(request.anotherItem(input))
+	}
 	return expression.Context{
 		JSON:       item.JSON,
 		Binary:     item.FileMetadata(),
 		Input:      ports,
 		InputFiles: files,
-		Lists:      request.inputs.shared(),
+		Lists:      view.shared(),
 		Results:    request.results,
 		Done:       request.done,
 		Nodes:      request.NodeOutputs,
@@ -331,8 +427,10 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy
 		// `$node["X"].json` from the wrong item, silently.
-		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
+		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, place),
 		NodeBranches: request.NodeBranches,
+		Previous:     request.PreviousNode(item),
+		At:           another,
 		Workflow:     request.Workflow,
 		Env:          request.Env,
 		Vars:         request.Vars,
@@ -349,7 +447,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 			ApprovalURL:   request.Execution.ApprovalURL,
 			ResumeFormURL: request.Execution.ResumeFormURL,
 		},
-		ItemIndex: index,
+		ItemIndex: place,
 		RunIndex:  request.RunIndex,
 		// The clock reads the workflow's own settings.timezone, which the
 		// importer preserves. Without it `$today` was midnight UTC, which is

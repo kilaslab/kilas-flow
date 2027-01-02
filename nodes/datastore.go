@@ -686,7 +686,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 				"node":    ir.Name,
 				"item":    float64(request.ItemOffset + index + 1),
 			},
-		}, Paired: &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}}
+		}, Paired: workflow.MadeFrom(ir.ID, items[index], index)}
 	}
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
@@ -745,7 +745,7 @@ func datastoreContinueOnFail(settings map[string]any) bool {
 func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, zone *time.Location, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
 	resource := textValue(parameters["resource"], datastoreResourceRow)
 	operation := textValue(parameters["operation"], DatastoreOperationInsert)
-	lineage := &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
+	lineage := workflow.MadeFrom(ir.ID, item, index)
 	emit := func(rows []datastore.Row) []workflow.Item {
 		produced := make([]workflow.Item, 0, len(rows))
 		for _, row := range rows {
@@ -1950,14 +1950,11 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	}
 	// The parameters travel as the workflow tool's do: a write substitutes
 	// the model's $fromAI arguments into them and runs the step executor.
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":          toolKindDatastore,
 		"name":          toolNameFor(ir),
-		"description":   textValue(ir.Parameters["toolDescription"], ""),
+		"description":   toolDescription(ir),
 		"nodeName":      ir.Name,
 		"datastoreId":   definition.ID,
 		"datastoreName": definition.Name,

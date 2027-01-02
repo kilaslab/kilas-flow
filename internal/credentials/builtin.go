@@ -1046,10 +1046,10 @@ func RegisterAll(registry *Registry) error {
 		},
 		googleDriveOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/drive"),
+			GoogleDriveScope),
 		gmailOAuthType("gmailOAuth2", "Gmail OAuth2",
 			"Connects to Gmail. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/gmail.modify"),
+			GmailModifyScope),
 		// n8n's two Sheets types, under the IDs an imported workflow names. Their
 		// default scopes are the least each node needs, not n8n's wider lists:
 		// an import never carries a credential, so nothing depends on those.
@@ -1067,9 +1067,8 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
-		// n8n's service-account type, which its Google nodes share. Here the
-		// Google Sheets node, its trigger and Embeddings Google Vertex accept
-		// it; the scopes are each call's own, not the credential's.
+		// n8n's service-account type, which its Google nodes share; the scopes
+		// are each call's own, not the credential's.
 		googleServiceAccountType(),
 		awsType(),
 		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
@@ -1080,17 +1079,17 @@ func RegisterAll(registry *Registry) error {
 		// reaching the rest of the user's Drive.
 		googleCalendarOAuthType(GoogleCalendarOAuthType, "Google Calendar OAuth2",
 			"Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/calendar"),
+			GoogleCalendarScope),
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+			GoogleDocsScope+" "+GoogleDriveFileScope),
 		// n8n's Google Tasks type, under the ID an imported workflow names.
 		// The tasks scope covers every call the node makes (listing, reading,
 		// adding, changing, moving and removing tasks) and the task-list read
 		// its Test button makes.
 		googleTasksOAuthType(GoogleTasksOAuthType, "Google Tasks OAuth2",
 			"Connects to Google Tasks. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/tasks"),
+			GoogleTasksScope),
 		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
 		// Request node names. youtube covers every call the YouTube node
 		// makes (listing, writing, rating, deleting and uploading videos,
@@ -1100,13 +1099,13 @@ func RegisterAll(registry *Registry) error {
 		// Request calls do can add it to the editable scope field.
 		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
 			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/youtube"),
+			GoogleYouTubeScope),
 		// Google Analytics, read only: the Google Analytics node reads GA4
 		// Data API reports with it, and n8n's HTTP Request templates sign
 		// with it too (Predefined Credential Type).
 		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",
 			"Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/analytics.readonly"),
+			GoogleAnalyticsReadonlyScope),
 		// n8n's generic Google type, whose scopes are the owner's, and its
 		// Google Ads type, which adds the developer token: n8n's templates
 		// sign HTTP Request calls with both (Predefined Credential Type).

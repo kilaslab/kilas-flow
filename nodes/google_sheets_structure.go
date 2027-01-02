@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -123,13 +125,16 @@ func (run *sheetsRun) deleteSpreadsheet(parameters map[string]any) (map[string]a
 		auth.scope = credentials.GoogleDriveFileScope
 	}
 	query := url.Values{"supportsAllDrives": []string{"true"}}
-	_, response, err := run.executor.google.doAs(run.ctx, run.request, run.ir, auth, http.MethodDelete,
+	_, _, err := run.executor.google.doAs(run.ctx, run.request, run.ir, auth, http.MethodDelete,
 		driveAPIRoot+"/files/"+url.PathEscape(run.docID), query, nil)
 	if err != nil {
-		if response != nil && response.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("%w (deleting a spreadsheet goes through Google Drive: the credential needs the drive.file scope, "+
-				"which a Google Sheets OAuth2 credential connected before it was added must be connected again to get, and Google "+
-				"lets only the spreadsheet's owner delete it)", err)
+		var refusal *GoogleAPIError
+		if errors.As(err, &refusal) && refusal.Status == http.StatusForbidden && refusal.Reason != googleerr.APIOff {
+			refusal.Hint = "Only its owner can delete a spreadsheet, and it goes through Google Drive: a Google Sheets OAuth2 credential " +
+				"needs the drive.file scope, and one connected before that was added has to be connected again"
+			if refusal.Account != nil {
+				refusal.Hint = "Only its owner can delete a spreadsheet"
+			}
 		}
 		return nil, err
 	}

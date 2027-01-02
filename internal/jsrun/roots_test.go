@@ -149,8 +149,7 @@ func TestPerItemCodeReadsItsOwnItemThroughTheRoots(t *testing.T) {
 // refusal sentence, even when the analyser could not see it coming.
 func TestUnavailableRootsFailWithTheirName(t *testing.T) {
 	for source, subject := range map[string]string{
-		"return [{ json: { value: $jmespath({}, 'a') } }]":                                "uses $jmespath",
-		"return [{ json: { value: $prevNode.name } }]":                                    "uses $prevNode",
+		"return [{ json: { value: $evaluateExpression('1') } }]":                          "uses $evaluateExpression",
 		"return [{ json: { value: $input.params.operation } }]":                           "uses $input.params",
 		"return [{ json: { value: $input.context.noItemsLeft } }]":                        "uses $input.context",
 		"return [{ json: { value: $execution.customData } }]":                             "uses $execution.customData",
@@ -194,7 +193,7 @@ func TestTheSandboxExposesExactlyTheseGlobals(t *testing.T) {
 	// Intl is new too: goja has none, and the runtime provides it. The Luxon
 	// globals are there whether or not the code names Luxon; the library
 	// itself loads only when one is first read.
-	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
+	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmesPath", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
 		"DateTime", "Duration", "Info", "Interval", "Intl", "Settings", "console", "crypto", "require",
 		"Buffer", "DOMException", "TextDecoder", "TextEncoder", "URL", "URLSearchParams", "atob", "btoa", "queueMicrotask", "structuredClone",
 		"setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"}
@@ -277,6 +276,22 @@ func TestReturningNullInPerItemModeDropsTheItem(t *testing.T) {
 	_, err := runTask(t, jsrun.Task{Source: "if ($itemIndex === 1) return\nreturn $json", Mode: jsrun.ModeEachItem, Items: numbered(2)})
 	if !errors.Is(err, jsrun.ErrInvalidReturn) || !strings.Contains(err.Error(), "[for item 1]") {
 		t.Fatalf("Run() error = %v, want undefined refused for item 1", err)
+	}
+}
+
+// Code over the whole list says "no items" with null, as it does with [].
+// A null inside the list is not an item.
+func TestReturningNullForAllItemsGivesNoItems(t *testing.T) {
+	for _, source := range []string{"return null", "if (items.length > 0) return null\nreturn items"} {
+		if result := mustRun(t, newRunner(), jsrun.Task{Source: source, Items: numbered(2)}); len(result.Items) != 0 {
+			t.Errorf("%q: items = %#v, want none", source, result.Items)
+		}
+	}
+	for source, want := range map[string]string{"const a = 1": "returned nothing", "return undefined": "returned nothing", "return [null]": "item 0 is null"} {
+		_, err := runTask(t, jsrun.Task{Source: source, Items: numbered(2)})
+		if !errors.Is(err, jsrun.ErrInvalidReturn) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want ErrInvalidReturn saying %q", source, err, want)
+		}
 	}
 }
 
@@ -823,5 +838,26 @@ func TestOneItemOfAnotherNodeIsFetchedAlone(t *testing.T) {
 		if alone != together {
 			t.Fatalf("%s\n gives %s, and with all items at hand %s", source.String(), alone, together)
 		}
+	}
+}
+
+// .context is how far a Loop Over Items is, and empty for a node that is none.
+func TestTheContextOfAnotherNode(t *testing.T) {
+	roots := jsrun.Roots{Node: func(name string) (jsrun.NodeView, bool) {
+		switch name {
+		case "Loop":
+			return jsrun.NodeView{Context: map[string]any{"noItemsLeft": true, "currentRunIndex": 2.0}}, true
+		case "Set":
+			return jsrun.NodeView{}, true
+		}
+		return jsrun.NodeView{}, false
+	}}
+	result := mustRun(t, newRunner(), jsrun.Task{Roots: roots, Items: numbered(1), Source: `const { noItemsLeft } = $node['Loop'].context
+return [{ json: { noItemsLeft, at: $('Loop').context['currentRunIndex'], other: JSON.stringify($('Set').context) + $node['Set'].context.done } }]`})
+	if got := fmt.Sprint(result.Items[0].JSON); got != "map[at:2 noItemsLeft:true other:{}undefined]" {
+		t.Errorf("read %s", got)
+	}
+	if _, err := runTask(t, jsrun.Task{Roots: roots, Items: numbered(1), Source: "return [{ json: { left: $('Later').context.noItemsLeft } }]"}); err == nil || !strings.Contains(err.Error(), `node "Later" has not run in this execution`) {
+		t.Errorf("a node that did not run: %v", err)
 	}
 }

@@ -138,6 +138,21 @@ func TestOpenAIAppDrawsPicturesAsStoredFiles(t *testing.T) {
 	if _, has := items[1].JSON["revised_prompt"]; has {
 		t.Errorf("item 1 carries a revised prompt it was not given")
 	}
+
+	// With several items each picture says which one it was drawn for.
+	output, err = runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+		"modelId": modelLocator("gpt-image-1"), "baseUrl": provider.URL,
+		"resource": "image", "operation": "generate", "text": "a fox", "imageCount": float64(2),
+	}, workflow.NodeInput{"main": {{Paired: &workflow.PairedItem{SourceNodeID: "start"}}, {Paired: &workflow.PairedItem{SourceNodeID: "start", ItemIndex: 1}}}},
+		engine.Request{Credentials: openAICredentialWithURL(provider.URL), Binaries: store})
+	if err != nil || len(output[0]) != 4 {
+		t.Fatalf("output = %v, error %v, want four pictures", output, err)
+	}
+	for index, item := range output[0] {
+		if item.Paired == nil || item.Paired.ItemIndex != index/2 {
+			t.Errorf("picture %d is paired with %+v", index, item.Paired)
+		}
+	}
 }
 
 // A model that is not a gpt-image one is asked for the picture's bytes; an

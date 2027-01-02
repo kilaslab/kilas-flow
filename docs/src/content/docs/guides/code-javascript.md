@@ -36,7 +36,7 @@ Your code is the body of an async function, so `await` works.
 
 | Mode | It reads the input from | It returns |
 | --- | --- | --- |
-| Run once for all items, the default | `items`, `$input.all()`, `$input.first()`, `$input.last()` | A list of items, or one object |
+| Run once for all items, the default | `items`, `$input.all()`, `$input.first()`, `$input.last()` | A list of items, one object, or `null` for no items |
 | Run once for each item | `$json`, `$binary`, `$itemIndex`, `item`, `$input.item` | One item, or `null` to drop it. A list is refused. |
 
 An item is `{ json: { … } }`. If you return a plain object, it becomes the item's
@@ -53,8 +53,10 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)`, `.params` and, for a Loop Over Items, [`.context`](/concepts/execution-model/#loops). They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
+| `$prevNode` | `.name`, `.outputIndex` and `.runIndex` of the node that handed the item over. In the first mode it is that of the first item. |
+| `$jmespath(data, query)` | Picks data with a [JMESPath](/reference/expression-grammar/#jmespath) query, as in an expression. The answer is a copy: a change to it leaves the item as it was. |
 | `$workflow`, `$execution`, `$runIndex`, `$nodeVersion` | This workflow and run. `$execution` has `id`, `mode`, `resumeUrl`, `approvalUrl`, `resumeFormUrl`, and `test`, which is true in a [test run](/guides/test-runs/). |
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
 | `$now`, `$today`, `DateTime`, `Duration`, `Interval` | Luxon, in the workflow's time zone. |
@@ -126,10 +128,9 @@ activated:
 - `require()` of a module that is not in the list above
 - code longer than 128 KiB
 
-These fail when the code reaches them: `$jmespath`, `$evaluateExpression`, `$prevNode`,
-`$input.params`, `$input.context`, `$secrets`, `$execution.customData`, an earlier run
-of a node than its latest, and a date in a locale other than `en`, `en-US`, `en-CA` or
-`en-GB`.
+These fail when the code reaches them: `$evaluateExpression`, `$input.params`,
+`$input.context`, `$secrets`, `$execution.customData`, an earlier run of a node than its
+latest, and a date in a locale other than `en`, `en-US`, `en-CA` or `en-GB`.
 
 A few mistakes, such as declaring a `let` twice, show as a `SyntaxError` when the node
 runs and not when you save.
@@ -197,7 +198,10 @@ return query.toUpperCase();
 
 - **Input.** `query` is the text the model sent. Turn on **Specify input schema** to get
   an object instead. Arguments that don't match the schema are refused before the code
-  runs.
+  runs. The example or the schema may be an expression, read for each item of the agent.
+- **The agent's item.** `$json` is the item the agent is answering, and `$itemIndex` its
+  place. `$('Name').item` is the item of an earlier step that it came from. `$json.query`
+  is always what the model sent, also where the item has a field of that name.
 - **Answer.** Return a string or a number. For an object, return
   `JSON.stringify(value)`: anything else is the error *wrong output type returned*. An
   answer is cut at 64 KiB.
@@ -224,7 +228,8 @@ the [configuration reference](/operate/configuration-reference/#code).
 | The user and group of the workers, on Linux | unset | `code.javascript_worker_uid`, `code.javascript_worker_gid` |
 
 One helper call moves at most 32 MiB, and a response also has to fit in
-`outbound.max_response_bytes`. A script can have 10,000 timers at once.
+`outbound.max_response_bytes`. One `$jmespath` query reads and answers with at most
+32 MiB. A script can have 10,000 timers at once.
 
 Each script at work has a worker process, so plan memory for that many workers beside
 the server. An idle one takes a few tens of MiB. A script that hangs or runs out of

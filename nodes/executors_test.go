@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -168,6 +169,38 @@ func TestSetResolvesAnExpressionAssignmentPerItem(t *testing.T) {
 	}
 	if output[0][0].JSON["fixed"] != "unchanged" {
 		t.Fatalf("fixed = %#v, want a literal left alone", output[0][0].JSON["fixed"])
+	}
+}
+
+// A field can be named after something in the item, as a list of keys and values is
+// turned into one object.
+func TestSetNamesAFieldWithAnExpression(t *testing.T) {
+	t.Parallel()
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlGuard(), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	executor, _ := executors.Lookup("core.set")
+	set := workflow.IRNode{
+		ID: "set", Name: "Set", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"include": "none", "assignments": map[string]any{"assignments": []any{
+			map[string]any{"id": "a", "name": expr("{{ $json.key }}"), "type": "string", "value": expr("{{ $json.value }}")},
+			map[string]any{"id": "b", "name": expr("of {{ $json.key }}"), "type": "number", "value": "1"},
+		}}},
+	}
+	output, err := executor.Execute(t.Context(), set, workflow.NodeInput{"main": {
+		{JSON: map[string]any{"key": "city", "value": "Solo"}}, {JSON: map[string]any{"key": 7.0, "value": "x"}},
+	}}, engine.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range []map[string]any{{"city": "Solo", "of city": 1.0}, {"7": "x", "of 7": 1.0}} {
+		if got := output[0][index].JSON; !reflect.DeepEqual(got, want) {
+			t.Errorf("item %d = %v, want %v", index, got, want)
+		}
+	}
+	if _, err := executor.Execute(t.Context(), set, workflow.NodeInput{"main": {{JSON: map[string]any{"value": "x"}}}}, engine.Request{}); err == nil || !strings.Contains(err.Error(), "came to nothing") {
+		t.Errorf("without a name: error = %v, want it to say so", err)
 	}
 }
 

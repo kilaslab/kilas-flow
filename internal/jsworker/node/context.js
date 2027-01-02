@@ -480,6 +480,8 @@
     node: function (name) { return bridge.node(StringType(name)); },
     items: function (name, index) { return bridge.items(StringType(name), integer(+index)); },
     pair: function (name, index) { return bridge.pair(StringType(name), integer(+index)); },
+    previous: function (index) { return bridge.previous(integer(+index)); },
+    query: function (data, query) { return answered(bridge.query(StringType(data), StringType(query))); },
     console: function (level, text) { return bridge.console(level, text); },
     // V8 already words its errors as V8 does.
     reword: function () { return undefined; },

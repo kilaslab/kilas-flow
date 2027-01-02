@@ -19,6 +19,7 @@ The package as published is the commit before the first change here: `git log --
 - **What a file leaves open ends** with the file, such as a string of hexadecimal digits without its end.
 - **What leads back to itself ends**: tables of objects, streams of objects, pages, and objects that need each other to be read.
 - **Damaged files are an error,** not a panic, wherever the damage is (`Text`).
+- **A file whose table of objects is missing or wrong is read by its objects** (`repair.go`): one that was cut off, one with something before its header or after its end, and one of version 2.0.
 - Gone is what KilasFlow does not use: opening a file by its name, rows, columns, styles and the outline.
 
 ## Tests

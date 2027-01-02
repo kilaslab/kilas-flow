@@ -10,6 +10,7 @@ import type { ExecutionResourceActorKind } from './executionResourceActorKind';
 import type { ExecutionResourceCustomData } from './executionResourceCustomData';
 import type { ExecutionResourceDestinationMode } from './executionResourceDestinationMode';
 import type { ExecutionResourceEnvironment } from './executionResourceEnvironment';
+import type { ExecutionResourceResumeMethod } from './executionResourceResumeMethod';
 import type { OmittedExecutionData } from './omittedExecutionData';
 
 export interface ExecutionResource {
@@ -49,6 +50,8 @@ export interface ExecutionResource {
   parentExecutionId?: string;
   /** When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit */
   resumeAt?: string;
+  /** The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person */
+  resumeMethod?: ExecutionResourceResumeMethod;
   /** The link a call resumes a waiting run with. Absent for an embed session and a scoped API key */
   resumeUrl?: string;
   /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */

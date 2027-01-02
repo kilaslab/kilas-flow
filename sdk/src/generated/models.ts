@@ -630,11 +630,14 @@ export interface ItemRef {
 
 export interface PairedItem {
   /** @nullable */
+  between?: string[] | null;
+  /** @nullable */
   from?: ItemRef[] | null;
   itemIndex: number;
   lost?: boolean;
   parent?: PairedItem;
   runIndex: number;
+  shared?: boolean;
   sourceNodeId: string;
   sourcePort?: string;
 }
@@ -2470,6 +2473,21 @@ export const ExecutionResourceEnvironment = {
   staging: 'staging',
 } as const;
 
+/**
+ * The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person
+ */
+export type ExecutionResourceResumeMethod = typeof ExecutionResourceResumeMethod[keyof typeof ExecutionResourceResumeMethod];
+
+
+export const ExecutionResourceResumeMethod = {
+  POST: 'POST',
+  GET: 'GET',
+  PUT: 'PUT',
+  PATCH: 'PATCH',
+  DELETE: 'DELETE',
+  ANY: 'ANY',
+} as const;
+
 export interface OmittedExecutionData {
   input?: number;
   output?: number;
@@ -2512,6 +2530,8 @@ export interface ExecutionResource {
   parentExecutionId?: string;
   /** When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit */
   resumeAt?: string;
+  /** The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person */
+  resumeMethod?: ExecutionResourceResumeMethod;
   /** The link a call resumes a waiting run with. Absent for an embed session and a scoped API key */
   resumeUrl?: string;
   /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
@@ -4484,6 +4504,7 @@ export const WorkflowTriggerResourceOwnProblem = {
   not_found: 'not_found',
   credential_missing: 'credential_missing',
   credential_unusable: 'credential_unusable',
+  in_use: 'in_use',
   too_large: 'too_large',
   rate_limited: 'rate_limited',
   service_error: 'service_error',
@@ -4511,6 +4532,7 @@ export const WorkflowTriggerResourceProblem = {
   not_found: 'not_found',
   credential_missing: 'credential_missing',
   credential_unusable: 'credential_unusable',
+  in_use: 'in_use',
   too_large: 'too_large',
   rate_limited: 'rate_limited',
   service_error: 'service_error',
@@ -12843,7 +12865,7 @@ export const getListWorkflowTriggersUrl = (id: string,) => {
 }
 
 /**
- * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
  * @summary List how a workflow's triggers are doing
  */
 export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {

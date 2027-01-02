@@ -182,6 +182,12 @@ func namesOf(value any) []string {
 	return names
 }
 
+// oldResultsLossy is the line of an export about a step saved before 0.2.0, which goes
+// on as it did and not as n8n's does.
+func oldResultsLossy(field, does string) Lossy {
+	return Lossy{Severity: SeverityLossy, Field: field, Reason: "this step was saved before 0.2.0 and " + does}
+}
+
 // namesCutLossy is the line of an export about a list of fields that may hold one with
 // a comma in its name. This server finds that out from the items, and a file has none.
 // Most lists have no such field, so it is written for those of names with spaces in

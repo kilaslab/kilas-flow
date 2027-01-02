@@ -3,6 +3,8 @@ package n8n
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // --- Move Binary Data (legacy) -------------------------------------------------
@@ -100,10 +102,6 @@ func refuseUnsupportedMoveBinaryData(node Node) string {
 
 	if mode == "binaryToJson" {
 		all, _ := moveBinaryDataFlag(node.Parameters, "setAllData", true)
-		if base64, _ := moveBinaryDataFlag(options, "keepAsBase64", false); !all && base64 {
-			return "this Move Binary Data node writes the file to a field as a base64 string, which KilasFlow does not: " +
-				"Extract From File (kilasflow.extractFromFile) writes an object holding the base64 and the media type with its binaryToProperty operation" + moveBinaryDataTail
-		}
 		for _, key := range []string{"sourceKey", "destinationKey"} {
 			name := stringParameter(node.Parameters, key)
 			// Extract From File reads its two field names as written.
@@ -157,8 +155,13 @@ func moveBinaryDataToKilas(node Node) (map[string]any, []Unsupported) {
 		if parse, _ := moveBinaryDataFlag(options, "jsonParse", false); parse {
 			converted["operation"] = "json"
 		}
-		if strip, _ := moveBinaryDataFlag(options, "stripBOM", true); strip {
-			lossy("options.stripBOM", "this node dropped a byte order mark from the start of the file; Extract From File keeps it in the text, and does not parse a JSON file that starts with one")
+		if base64, _ := moveBinaryDataFlag(options, "keepAsBase64", false); base64 {
+			// The legacy node looks at this first and writes the text alone.
+			converted["operation"], converted["base64As"] = "binaryToProperty", nodes.ExtractBase64Text
+			return converted, issues
+		}
+		if strip, _ := moveBinaryDataFlag(options, "stripBOM", true); !strip {
+			lossy("options.stripBOM", "this node kept a byte order mark at the start of the text; Extract From File drops it")
 		}
 		return converted, issues
 	}

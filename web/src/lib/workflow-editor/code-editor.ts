@@ -59,9 +59,9 @@ export type CodeEditorOptions = {
 /**
  * What a Code node's JavaScript can reach besides its own variables.
  *
- * Only what the runtime actually answers: `$prevNode`, `$secrets`,
- * `$jmespath` and `$evaluateExpression` exist in n8n but are refused here with
- * a named error, and offering them would complete a line that cannot run.
+ * Only what the runtime actually answers: `$secrets` and `$evaluateExpression`
+ * exist in n8n but are refused here with a named error, and offering them would
+ * complete a line that cannot run.
  * The per-mode roots are listed for both modes, since which one applies is
  * another field of the same node.
  */
@@ -76,8 +76,10 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: '$json', type: 'variable', detail: 'item JSON', info: "The current item's JSON." },
 	{ label: '$binary', type: 'variable', detail: 'item binary', info: "The current item's binary attachments." },
 	{ label: '$itemIndex', type: 'variable', detail: 'item index' },
-	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier." },
+	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier, and $node['Loop'].context.noItemsLeft how far a loop is." },
 	{ label: '$items', type: 'function', detail: '(name, output?, run?)', info: "n8n's older way to read a node's items." },
+	{ label: '$prevNode', type: 'variable', detail: 'name, outputIndex, runIndex', info: 'The node that handed the current item over.' },
+	{ label: '$jmespath', type: 'function', detail: '(data, query)', info: "Picks data with a JMESPath query: $jmespath($json, 'rows[*].name')." },
 	{ label: '$workflow', type: 'variable', detail: 'id, name, active' },
 	{ label: '$execution', type: 'variable', detail: 'id, mode, test, resumeUrl' },
 	{ label: '$env', type: 'variable', detail: 'allowlisted environment' },

@@ -112,3 +112,37 @@ func TestHTMLRefusesAnOptionItDoesNotImplement(t *testing.T) {
 		t.Fatalf("blocking = %#v, want a reason naming the option", blocking)
 	}
 }
+
+// A plain text is tidied here when nothing is said, and n8n's never is: both ways
+// across say so. Its version is the one that reads text as the node does.
+func TestAnHTMLExtractionReadsTextAsItsVersionDoes(t *testing.T) {
+	t.Parallel()
+	const extract = `{"operation":"extractHtmlContent","extractionValues":{"values":[{"key":"k","cssSelector":"p"}]}`
+	for _, test := range []struct {
+		version         float64
+		options         string
+		textAs, carried string
+		back            any
+	}{
+		{1, `}`, `null`, `{"cleanUpText":false,"trimValues":false}`, nil},
+		{1.1, `,"options":{"cleanUpText":true}}`, `null`, `{"cleanUpText":true,"trimValues":false}`, map[string]any{"cleanUpText": true}},
+		{1.2, `,"options":{"trimValues":true}}`, `"layout"`, `{"trimValues":true}`, map[string]any{"trimValues": true}},
+		{1.2, `}`, `"layout"`, `null`, nil},
+	} {
+		imported, own := importOne(t, "n8n-nodes-base.html", test.version, extract+test.options)
+		if got := asJSON(t, imported.Parameters["textAs"]); got != test.textAs || len(own.Unsupported) > 0 {
+			t.Errorf("%v%s: textAs = %s with %+v, want %s", test.version, test.options, got, own.Unsupported, test.textAs)
+		}
+		if got := asJSON(t, imported.Parameters["options"]); got != test.carried {
+			t.Errorf("%v%s: options = %s, want %s", test.version, test.options, got, test.carried)
+		}
+		exported, _ := exportOf(t, registry(t), imported)
+		if back := exported.Parameters["options"]; !reflect.DeepEqual(back, test.back) || (exported.TypeVersion >= 1.2) != (test.version >= 1.2) {
+			t.Errorf("%v%s: went back as version %v with %v, want %v", test.version, test.options, exported.TypeVersion, back, test.back)
+		}
+	}
+	native, _ := exportOf(t, registry(t), workflow.Node{ID: "a", Name: "H", Type: nodes.HTMLNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"operation": "extractHtmlContent"}})
+	if got := asJSON(t, native.Parameters["options"]); native.TypeVersion != 1.2 || got != `{"cleanUpText":true,"trimValues":true}` {
+		t.Errorf("a step of this server's went out as version %v with %s", native.TypeVersion, got)
+	}
+}

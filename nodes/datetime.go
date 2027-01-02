@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"strconv"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +34,8 @@ const (
 
 	// dateKeepsInputKey is the setting that leaves the item's own fields in place.
 	dateKeepsInputKey = "includeInputFields"
+	// dateMillisecondsKey is the setting that writes a date with its milliseconds.
+	dateMillisecondsKey = "milliseconds"
 )
 
 // dateUnits are the units every arithmetic and rounding operation shares.
@@ -109,6 +111,7 @@ func dateTimeNode() node.Definition {
 			{
 				Key: "unit", Label: "Unit", Kind: node.PropertyOptions, Default: "days",
 				Options:     dateUnits(),
+				Description: "To compare two dates in several units, write them as an expression with commas: months,days,hours.",
 				VisibleWhen: shownFor(dateOperationAdd, dateOperationSubtract, dateOperationCompare),
 			},
 			{
@@ -174,6 +177,11 @@ func dateTimeNode() node.Definition {
 			{
 				Key: dateKeepsInputKey, Label: "Include input fields", Kind: node.PropertyBoolean, Default: true,
 				Description: "Keeps the fields the item came with beside the result.",
+			},
+			{
+				Key: dateMillisecondsKey, Label: "Write milliseconds", Kind: node.PropertyBoolean, Default: true,
+				Description: "On, the date is 2026-02-01T09:30:00.000+07:00. Off, it is 2026-02-01T09:30:00+07:00.",
+				VisibleWhen: shownFor(dateOperationCurrent, dateOperationAdd, dateOperationSubtract, dateOperationRound),
 			},
 		},
 		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is, a date is written without milliseconds, and the time between two dates is counted in whole units."),
@@ -285,8 +293,9 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 	operation := textValue(parameters["operation"], dateOperationCurrent)
 	// With its milliseconds, as an expression writes a date and as n8n does. A step from
 	// before 0.2.0 leaves them out.
+	milliseconds, chosen := parameters[dateMillisecondsKey].(bool)
 	written := "2006-01-02T15:04:05.000Z07:00"
-	if old {
+	if chosen && !milliseconds || !chosen && old {
 		written = time.RFC3339
 	}
 
@@ -299,7 +308,12 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 	}
 
 	read := func(key string) (time.Time, error) {
-		instant, err := datetime.Parse(parameters[key], location)
+		value := parameters[key]
+		if text, isText := value.(string); isText && unixTime.MatchString(text) {
+			// The number a date is, written as a text.
+			value, _ = numberIn(text)
+		}
+		instant, err := datetime.Parse(value, location)
 		if err != nil || location == time.UTC {
 			// UTC is also what every node holds whose zone nobody chose, and such
 			// a node counts in the date's own offset, of a text and of a date such
@@ -357,13 +371,17 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 			return nil, fmt.Errorf("\"Unit\" %w", err)
 		}
 		if parameters["isoString"] == true {
-			return isoDuration(between), nil
+			return expression.DurationText(between), nil
 		}
 		return between, nil
 	default:
 		return nil, fmt.Errorf("operation %q is not supported", operation)
 	}
 }
+
+// unixTime is a date as the seconds or milliseconds since 1970, from 2001 on. A
+// number of another length may be a date as it is written, such as 202602011200.
+var unixTime = regexp.MustCompile(`^\s*(?:\d{10}|\d{13})\s*$`)
 
 // compareDuration is the time between two dates as steps from before 0.2.0 give it: a
 // whole number for each unit, and the whole difference in every one of several.
@@ -373,36 +391,6 @@ func compareDuration(left, right time.Time, units []string) map[string]any {
 		duration[durationKey(name)] = compare(left, right, normalizeDateUnit(name))
 	}
 	return duration
-}
-
-// isoDuration writes the time between two dates as ISO 8601 does, such as P1M3DT2H.
-func isoDuration(between map[string]any) string {
-	amount := func(unit string) float64 {
-		value, _ := between[unit].(float64)
-		return value
-	}
-	var text strings.Builder
-	write := func(value float64, letter string) {
-		if value != 0 {
-			text.WriteString(strconv.FormatFloat(value, 'f', -1, 64) + letter)
-		}
-	}
-	write(amount("years"), "Y")
-	write(amount("quarters")*3+amount("months"), "M")
-	write(amount("weeks"), "W")
-	write(amount("days"), "D")
-	days := text.String()
-	text.Reset()
-	write(amount("hours"), "H")
-	write(amount("minutes"), "M")
-	write(math.Round(amount("seconds")*1000+amount("milliseconds"))/1000, "S")
-	switch clock := text.String(); {
-	case clock != "":
-		return "P" + days + "T" + clock
-	case days == "":
-		return "PT0S"
-	}
-	return "P" + days
 }
 
 // durationKey is n8n's plural key for one unit: days, hours, minutes.

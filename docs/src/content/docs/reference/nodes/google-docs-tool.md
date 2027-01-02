@@ -12,7 +12,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Type | `kilasflow.googleDocsTool` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Docs OAuth2](/reference/credential-types/#google-docs-oauth2) (required) |
+| Credentials | [Google Docs OAuth2](/reference/credential-types/#google-docs-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleDocsTool` |
 
@@ -24,6 +24,7 @@ The editor shows a field when it applies, and a field is required only then.
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the files and folders shared with its address. It has no storage of its own, so put new files in a folder of a shared drive. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `document`<br />One of `document`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `get` or `update`. |
 | Drive<br />`driveId` | string, default `myDrive`<br />myDrive for the signed-in account's own Drive, or a shared drive's ID. |

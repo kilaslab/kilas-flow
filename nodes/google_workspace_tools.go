@@ -58,7 +58,7 @@ const (
 
 // calendarToolStructuralKeys are the Calendar tool's author-only parameters
 // besides resource and operation.
-var calendarToolStructuralKeys = []string{"modifyTarget"}
+var calendarToolStructuralKeys = []string{"authentication", "modifyTarget"}
 
 // docsToolModelActionFields are the only fields of a Docs update action the
 // model may supply, through $fromAI or another expression, and text only on
