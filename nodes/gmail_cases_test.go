@@ -87,6 +87,25 @@ func TestGmailReplyToRecipientsOnlyNeedsOne(t *testing.T) {
 	}
 }
 
+// Old mail and mail from scripts lacks headers. It is answered all the same.
+func TestGmailRepliesToMailThatLacksHeaders(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages/m1":    `{"id":"m1","threadId":"t1","payload":{"headers":[{"name":"From","value":"mesin@toko.test"}]}}`,
+		"GET /users/me/profile":        `{"emailAddress":"me@toko.test"}`,
+		"POST /users/me/messages/send": `{"id":"r1","threadId":"t1"}`,
+	})
+	fake.run(t, map[string]any{"operation": "reply", "messageId": "m1", "message": "Siap",
+		"options": map[string]any{"senderName": "Toko Maju", "bccList": "arsip@toko.test"}}, workflow.Item{}, nil)
+	sent := fake.last(t, http.MethodPost, "/users/me/messages/send").body
+	raw := decodedRaw(t, sent)
+	if sentHeader(raw, "To") != "<mesin@toko.test>" || sentHeader(raw, "From") != `"Toko Maju" <me@toko.test>` || sentHeader(raw, "Bcc") != "arsip@toko.test" || sent["threadId"] != "t1" {
+		t.Errorf("sent %v:\n%s", sent["threadId"], raw)
+	}
+	if strings.Contains(raw, "In-Reply-To") || strings.Contains(raw, "References") {
+		t.Errorf("names a mail that has no Message-ID:\n%s", raw)
+	}
+}
+
 // What an expression gives is often no text.
 func TestGmailSendsWhatAnExpressionGives(t *testing.T) {
 	store := binaryStore(t)
@@ -120,6 +139,54 @@ func TestGmailSendsWhatAnExpressionGives(t *testing.T) {
 				t.Errorf("%s: the mail lacks %q:\n%s", name, want, raw)
 			}
 		}
+	}
+}
+
+// Received after and Received before take the dates that steps before give.
+func TestGmailReadsEveryWayToWriteAMoment(t *testing.T) {
+	for _, moment := range []any{"2026-03-01T00:00:00.000Z", "2026-03-01T07:00:00+07:00", float64(1772323200), float64(1772323200000), "1772323200", "1772323200000", "={{ DateTime.fromISO('2026-03-01T00:00:00Z') }}"} {
+		fake := newFakeGmail(t, map[string]string{"GET /users/me/threads": `{}`})
+		fake.run(t, map[string]any{"resource": "thread", "operation": "getAll", "filters": map[string]any{"receivedAfter": moment, "receivedBefore": moment}}, workflow.Item{}, nil)
+		query, _ := url.ParseQuery(fake.last(t, http.MethodGet, "/users/me/threads").query)
+		if query.Get("q") != "after:1772323200 before:1772323200" {
+			t.Errorf("%v searches for %q", moment, query.Get("q"))
+		}
+	}
+}
+
+func TestGmailSearchesWithEveryFilterAtOnce(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`})
+	for name, test := range map[string]struct {
+		filters map[string]any
+		want    url.Values
+	}{
+		"all": {map[string]any{"q": "has:attachment", "sender": "sari@pelanggan.test", "readStatus": "read", "labelIds": []any{"INBOX", "Label_4"}, "includeSpamTrash": true},
+			url.Values{"q": {"has:attachment from:sari@pelanggan.test is:read"}, "labelIds": {"INBOX", "Label_4"}, "includeSpamTrash": {"true"}, "maxResults": {"2"}}},
+		"read and unread, and no label": {map[string]any{"readStatus": "both", "labelIds": ""}, url.Values{"maxResults": {"2"}}},
+	} {
+		fake.run(t, map[string]any{"operation": "getAll", "limit": float64(2), "filters": test.filters}, workflow.Item{}, nil)
+		if got, _ := url.ParseQuery(fake.last(t, http.MethodGet, "/users/me/messages").query); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: asked with %v, want %v", name, got, test.want)
+		}
+	}
+}
+
+// A draft in a conversation that holds nothing yet names no mail before it.
+func TestGmailDraftInAnEmptyThreadNamesNoMail(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/threads/t1": `{"id":"t1"}`, "POST /users/me/drafts": `{"id":"d1"}`})
+	fake.run(t, map[string]any{"resource": "draft", "operation": "create", "subject": "Halo", "message": "x", "options": map[string]any{"threadId": "t1", "sendTo": "a@toko.test"}}, workflow.Item{}, nil)
+	message, _ := fake.last(t, http.MethodPost, "/users/me/drafts").body["message"].(map[string]any)
+	if raw := decodedRaw(t, message); message["threadId"] != "t1" || strings.Contains(raw, "In-Reply-To") || strings.Contains(raw, "References") {
+		t.Errorf("draft in %v:\n%s", message["threadId"], raw)
+	}
+}
+
+// A label's ID is one part of the address, whatever it holds.
+func TestGmailKeepsALabelIDToOneSegment(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/labels/Toko/Pusat": `{"id":"x"}`})
+	fake.run(t, map[string]any{"resource": "label", "operation": "get", "labelId": "Toko/Pusat"}, workflow.Item{}, nil)
+	if _, err := fake.try(map[string]any{"resource": "label", "operation": "get", "labelId": ".."}, workflow.Item{}, nil); err == nil || len(fake.requests) != 1 {
+		t.Errorf("error = %v after %d requests, want the second refused", err, len(fake.requests))
 	}
 }
 
