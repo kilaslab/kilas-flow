@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -579,9 +580,9 @@ func (call *gitHubCall) fileContent(item workflow.Item) (string, error) {
 	if !gitHubFlag(parameters["binaryData"], false) {
 		return base64.StdEncoding.EncodeToString([]byte(textValue(parameters["fileContent"], ""))), nil
 	}
-	field := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
-	if field == "" {
-		field = "data"
+	field, err := fileField(parameters, "binaryPropertyName")
+	if err != nil {
+		return "", call.fail(err)
 	}
 	reference, found := item.Binary[field]
 	if !found {
@@ -686,6 +687,7 @@ func (call *gitHubCall) fileToBinary(item workflow.Item) (workflow.Item, error) 
 	if err != nil {
 		return workflow.Item{}, call.fail(fmt.Errorf("store %s: %w", filePath, err))
 	}
+	awaiting.Got(call.ctx, -reference.Size)
 	produced := workflow.Item{JSON: item.JSON, Binary: workflow.WithFile(item.Binary, field, reference), Paired: item.Paired}
 	if produced.JSON == nil {
 		produced.JSON = map[string]any{}
@@ -1056,7 +1058,7 @@ func (call *gitHubCall) send(method string, target *url.URL, body any, accept st
 	if writes {
 		client = call.executor.writing
 	}
-	response, err := client.Do(request)
+	response, err := awaiting.Do(client, request)
 	if err != nil {
 		return nil, nil, call.fail(fmt.Errorf("GitHub could not be reached: %w", safehttp.RedactError(err)))
 	}

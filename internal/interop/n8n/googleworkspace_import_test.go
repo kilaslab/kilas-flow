@@ -113,7 +113,7 @@ func TestAGoogleCalendarNodeWithAFieldItDoesNotApplyArrivesAsThePlaceholder(t *t
 
 	for name, parameters := range map[string]string{
 		"create field":  `{"operation":"create","additionalFields":{"summary":"x","sendNotifications":true}}`,
-		"get option":    `{"operation":"get","eventId":"e","options":{"returnNextInstance":true}}`,
+		"get option":    `{"operation":"get","eventId":"e","options":{"alwaysIncludeEmail":true}}`,
 		"unknown event": `{"resource":"calendar","operation":"list"}`,
 	} {
 		imported, result := importNode(t, "n8n-nodes-base.googleCalendar", 1.2, parameters)
@@ -182,7 +182,6 @@ func TestAGoogleDocsNodeImportsAndGoesBackOutSignedInWithOAuth2(t *testing.T) {
 	}
 
 	for name, refused := range map[string]string{
-		"service account":    `{"authentication":"serviceAccount","operation":"get","documentURL":"doc1"}`,
 		"unknown write mode": `{"operation":"update","documentURL":"doc1","actionsUi":{"actionFields":[]},"updateFields":{"tabId":"t.1"}}`,
 	} {
 		if imported, _ := importNode(t, "n8n-nodes-base.googleDocs", 2, refused); imported.Type != n8n.UnsupportedNodeType {

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -36,6 +35,9 @@ type roundsOf struct {
 	// innermost is the loops whose scope each node of meets is in, without those
 	// around another of them. Two are there for a node beside two loops.
 	innermost map[string][]string
+	// parted is set when a node of meets may be behind one that runs once for
+	// each of several branches (see arms.go).
+	parted bool
 }
 
 func (graph preparedGraph) rounds() roundsOf {
@@ -52,6 +54,7 @@ func (graph preparedGraph) rounds() roundsOf {
 			rounds.meets[nodeID] = true
 		}
 	}
+	rounds.parted = graph.parts(rounds.meets)
 	if len(loops) == 0 {
 		return rounds
 	}
@@ -252,6 +255,23 @@ func (state *runState) beginBatch(graph preparedGraph, loop string, first bool) 
 	}
 }
 
+// beginAnew readies a loop that is on a batch for items that did not come back
+// from it. That batch never will: a step dropped its items, or an error output led
+// them out of the loop. Taken for what it gave back, the new items went out by done
+// without having been through the loop, and the old ones after them.
+func (state *runState) beginAnew(graph preparedGraph, loop workflow.IRNode, request *Request) {
+	if _, began := state.floors[loop.ID]; !began {
+		// A checkpoint from before floors does not say what came back.
+		return
+	}
+	// In place: an execution holds the map itself.
+	clear(request.NodeState[loop.ID])
+	if graph.joins[loop.ID] {
+		state.turnBatch(graph, loop.ID)
+	}
+	state.completed[loop.ID] = make(workflow.NodeOutput, len(loop.Definition.Outputs))
+}
+
 // before is how many runs of source belong to batches that are over for target:
 // those of every loop both are in.
 func (state *runState) before(graph preparedGraph, source, target string) int {
@@ -293,25 +313,6 @@ func unfinished(node workflow.IRNode, output workflow.NodeOutput, port string) b
 	return port == donePortName || node.Definition.Transaction && port == errorPortName
 }
 
-// latest is what the edge delivers to its target: the last run of the source
-// that executed, and which run that was. In a loop, only a run of this batch
-// counts, and a source the batch did not get to delivers nothing.
-func (state *runState) latest(graph preparedGraph, edge workflow.IREdge) ([]workflow.Item, int, error) {
-	source := edge.Source.NodeID
-	output := state.completed[source]
-	if edge.SourceOutputIndex < 0 || edge.SourceOutputIndex >= len(output) {
-		return nil, 0, fmt.Errorf("source node %q did not return output port %q", source, edge.Source.Port)
-	}
-	run, executed := state.lastRun[source]
-	if !executed {
-		return output[edge.SourceOutputIndex], len(state.runs[source]) - 1, nil
-	}
-	if run < state.before(graph, source, edge.Target.NodeID) {
-		return nil, run, nil
-	}
-	return output[edge.SourceOutputIndex], run, nil
-}
-
 // supplied reports whether what has arrived is enough to run the node on: items
 // on one input, or on each one its definition cannot do without. Some of them
 // have to be of the batch that one of the loops is on, unless there are none. A
@@ -332,8 +333,8 @@ func (state *runState) received(graph preparedGraph, nodeID string, loops []stri
 		if !graph.delivers(edge) || !state.arrived(graph, edge) {
 			continue
 		}
-		items, _, err := state.latest(graph, edge)
-		if err != nil || len(items) == 0 {
+		brought, err := state.deliveries(graph, edge)
+		if err != nil || !slices.ContainsFunc(brought, func(one delivery) bool { return len(one.items) > 0 }) {
 			continue
 		}
 		if received == nil {
@@ -361,11 +362,15 @@ func (state *runState) gather(graph preparedGraph, nodeID string) (workflow.Node
 			}
 			continue
 		}
-		items, run, err := state.latest(graph, edge)
+		brought, err := state.deliveries(graph, edge)
 		if err != nil {
 			return nil, err
 		}
-		input[edge.Target.Port] = append(input[edge.Target.Port], deliveredItems(edge, run, items)...)
+		items := input[edge.Target.Port]
+		for _, one := range brought {
+			items = append(items, deliveredItems(edge, one.run, one.items)...)
+		}
+		input[edge.Target.Port] = items
 	}
 	return input, nil
 }
@@ -439,6 +444,7 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 	for _, nodeID := range waiting {
 		among[nodeID] = true
 	}
+	delete(among, chosen)
 	seen := map[string]bool{chosen: true}
 	queue := []string{chosen}
 	for len(queue) > 0 {
@@ -455,7 +461,10 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 			}
 			seen[source] = true
 			if among[source] {
-				chosen, queue = source, []string{source}
+				// From here the way begins anew: what was passed beside it may lead to
+				// this one too.
+				chosen, queue, seen = source, []string{source}, map[string]bool{source: true}
+				delete(among, source)
 				break
 			}
 			queue = append(queue, source)

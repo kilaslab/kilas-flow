@@ -31,7 +31,8 @@ import (
 
 // ScriptNodeTypes names, for each language a tenant's script may run in, the
 // node type whose availability decides over it. The nodes package holds the same
-// strings; a test there pins the two together.
+// strings; a test there pins the two together. Python is not here: no node but its
+// own runs it.
 var ScriptNodeTypes = map[EditorLanguage]string{
 	EditorLanguageJavaScript: "kilasflow.jsCode",
 	EditorLanguageGo:         "kilasflow.code",

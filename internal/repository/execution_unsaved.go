@@ -76,5 +76,6 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 	discard func(tenantID, executionID string) error,
 ) (int, error) {
 	// The longest due first.
-	return store.sweepExecutions(ctx, batch, dueUnsaved(now.UTC()), unsavedOrder, discard)
+	swept, err := store.sweepExecutions(ctx, store.executionPace(batch), dueUnsaved(now.UTC()), unsavedOrder, discard, nil)
+	return swept.Executions, err
 }

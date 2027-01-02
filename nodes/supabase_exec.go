@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -319,7 +320,10 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 // expression left with wildcards alone.
 func (call *supabaseCall) refuseEmptyPattern(filterType string, filter []supabasePair) error {
 	if filterType == SupabaseFilterManual {
-		return refuseEmptyPattern(call.authored["filters"], call.ir.Parameters["filters"], supabaseMany)
+		if err := refuseEmptyPattern(call.authored["filters"], call.ir.Parameters["filters"], supabaseMany); err != nil {
+			return err
+		}
+		return refuseEmptyComparison(call.authored["filters"], call.ir.Parameters["filters"], true)
 	}
 	written := call.authored["filterString"]
 	if !holdsExpressionMarker(written) && !holdsExpressionMarker(call.authored["filterStringParameters"]) {
@@ -719,7 +723,7 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 	if err := credentials.Apply(request, call.credential.Type, fields); err != nil {
 		return nil, supabaseKeyTaken, call.fail(err)
 	}
-	response, err := call.executor.client.Do(request)
+	response, err := awaiting.Do(call.executor.client, request)
 	if err != nil {
 		hint := ""
 		if call.project != nil {

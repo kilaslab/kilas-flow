@@ -18,14 +18,14 @@ function stats(method: string, pattern: string, requests: number, clientErrors =
 }
 
 describe('the API page routes', () => {
-	it('lists every served route and every called one, once each, by pattern then method', () => {
+	it('lists every served route and every called one, once each, by pattern, what it reads before what it changes', () => {
 		const rows = mergeRoutes(
 			[endpoint('POST', '/v1/users'), endpoint('GET', '/v1/users'), endpoint('GET', '/v1/idle')],
 			[stats('GET', '/v1/users', 10), stats('DELETE', '/v1/gone', 2), stats('HEAD', '/v1/users', 1), stats('HEAD', '/v1/gone', 1)]
 		);
 		expect(rows.map((row) => `${row.method} ${row.pattern} ${row.live ? 'live' : 'off'} ${row.stats?.requests ?? '-'}`)).toEqual([
-			'DELETE /v1/gone off 2',
 			'HEAD /v1/gone off 1',
+			'DELETE /v1/gone off 2',
 			'GET /v1/idle live -',
 			'GET /v1/users live 10',
 			'HEAD /v1/users live 1',
@@ -37,6 +37,11 @@ describe('the API page routes', () => {
 		const [row] = mergeRoutes([endpoint('get', '/v1/a')], [stats('GET', '/v1/a', 1)]);
 		expect(row.workflowId).toBe('wf /v1/a');
 		expect(row.method).toBe('GET');
+	});
+
+	it('carries the address of a served route, and none for one only the log knows', () => {
+		const rows = mergeRoutes([endpoint('GET', '/v1/a')], [stats('DELETE', '/v1/gone', 1)]);
+		expect(rows.map((row) => row.url)).toEqual(['/endpoints/acme/v1/a', null]);
 	});
 
 	it('is empty with nothing served and nothing called', () => {

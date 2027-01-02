@@ -37,7 +37,54 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 | version | The node's *Version*, `v1` by default. Leave it empty for no version. |
 | path | The node's *Path*: letters, digits, `-._~` and parameters written `:name` |
 
-`GET /api/v1/endpoints` lists the active endpoints of the workspace.
+`GET /api/v1/endpoints` lists the active endpoints of the workspace. The **API** page shows
+the base URL and copies each route's.
+
+### A host for your API
+
+Each workspace can be served at the root of a domain of its own, with no handle:
+
+```
+https://api.acme.com/<version>/<path>
+```
+
+On the **API** page, choose **Use your domain** beside the base URL and enter the domain,
+such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
+
+- Point the name at the server first, with a CNAME or A record, or at the proxy in front,
+  which has to pass the `Host` on and answer with a certificate for it.
+- Show that the domain is yours with a second DNS record, a TXT named
+  `_kilasflow.api.acme.com`. The page gives you its value, and so does
+  `kilasflow endpoint host get --host api.acme.com`. Keep the record: once it is gone, another
+  workspace that has one may take the domain. A name under
+  `.localhost` needs none. Nor does the server's own workspace, once
+  [`server.public_url`](/operate/configuration-reference/#serverpublic_url) is set.
+- The domain answers the API only: the dashboard and `/api` stay on the server's own address,
+  and no path reaches another workspace.
+- The API page, the editor and the OpenAPI documents give the domain. The
+  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- The address has the scheme and port of the server's API host below, or of
+  `server.public_url`.
+- A domain is one workspace's. Another workspace's, the server's own and its API host are
+  refused. **Remove domain** frees it. Take its DNS records away too: a name that still points
+  here opens the server itself.
+- The operator lists and removes domains with `kilasflow tenant hosts`, and turns them off
+  with [`endpoints.workspace_hosts`](/operate/configuration-reference/#endpointsworkspace_hosts).
+- Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
+  can only read it.
+
+The server can also give the API a host of its own, which serves the server's own
+workspace, the one made when the server was set up:
+
+```sh
+KILASFLOW_ENDPOINTS_PUBLIC_URL=https://api.example.com
+```
+
+- That workspace is then served at `https://api.example.com/<version>/<path>`, unless it set a
+  domain of its own, which comes first.
+- `make dev` serves it at `http://api.localhost:8080`, which reaches your machine with no
+  DNS setup. A workspace domain such as `acme.localhost` is then at
+  `http://acme.localhost:8080`.
 
 ![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 
@@ -212,8 +259,8 @@ Most endpoints keep **Automatic**.
 | | Automatic | Durable | Fast |
 | --- | --- | --- | --- |
 | The server crashes | A run that may have changed something starts again. A run that had only read is lost. | The run starts again | Requests in flight are lost, and leave no record |
-| The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled | It ends, or starts again | As Automatic |
-| Records of runs that ended in the last 0.2 seconds before a crash | Lost, if they only read | Kept | Lost |
+| The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled. One that sent nothing yet and was answered with an acknowledgement starts again. | It ends, or starts again | It ends within that time, or is cancelled |
+| Records of runs that ended just before a crash: usually the last 0.2 seconds, more while the database falls behind | Lost, if they only read | Kept | Lost |
 | Too many requests | They wait for their turn. One whose turn is not near after a second goes to the queue | They wait in the queue | They wait up to a second, or 4 if their turn is near, then get a `503` with `Retry-After`. Send them again. |
 | Watching or cancelling a run | After its first second | Yes | No |
 | Nodes that wait: Wait, Form, Respond to Chat, *Send and Wait* | Yes | Yes | No. The workflow cannot be activated. |
@@ -479,6 +526,9 @@ curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 Header and HMAC authentication are described in words, without the header's name. Notes in
 `$comment` and `$id` are left out.
 
+**API reference** on the API page opens `/api/v1/endpoints/docs`, a page to read and try
+the same document. It needs your sign-in, and works whether or not you publish it.
+
 ### Publishing the reference to callers
 
 An operator sets `endpoints.publicDocs` in the workspace's [tenant
@@ -486,6 +536,8 @@ settings](/operate/tenants/). These then answer without a sign-in:
 
 - `GET /endpoints/<handle>/docs`, a reference page people can read and try
 - `GET /endpoints/<handle>/openapi.json`, the document without workflow names
+
+On [the API host](#a-host-for-your-api) they are `/docs` and `/openapi.json`.
 
 Endpoints with an IP allow-list are left out. A change shows within 30 seconds. An endpoint
 of your own at `/docs` or `/openapi.json` takes the place of these.
@@ -504,7 +556,8 @@ it in the editor. Activate it to put it to work.
 | `DELETE /v1/products/:id` | Answers `204`. |
 
 An id that does not exist is a `404`. A body with a wrong type or an unknown column is a
-`400`. A write the table refuses, such as a value that a unique column already has, is a
+`400`. So is a create that leaves out a required column with no default, or a write that
+sends a required column `null`. A write the table refuses, such as a value that a unique column already has, is a
 `409`.
 
 Callers need an [endpoint key](#api-keys). The body takes the table's columns in [their
@@ -533,6 +586,47 @@ version to go back to it. To offer a new version beside the old one, serve it as
 You can publish while requests come in. A run that has changed something ends on the version
 it began with. Every other request goes to the new version. If you changed the API Endpoint
 node itself, a few callers get a `503` with `Retry-After`, and nothing was run.
+
+## Staging
+
+Try a new version over HTTP before your callers get it. Staging serves one version of the
+workflow at an address of its own, with test credentials and test data, while the published
+version keeps answering in production.
+
+1. Save the workflow, open **Staging** in the editor's toolbar and choose a stand-in for each
+   credential and data table it uses. A data table can get an empty copy there. Then put the
+   version on staging.
+2. Call the staging address, `https://<your instance>/endpoints/staging-<code>/v1/…`.
+3. **Promote** it. Production then runs exactly the version you tried, with its own credentials
+   and data.
+4. If something is wrong, **roll back**. Production returns to the version it ran before.
+
+```bash
+kilasflow workflow staging set "$WORKFLOW_ID" --credential "$LIVE=$TEST" --data-table "$LIVE_TABLE=$TEST_TABLE" --yes
+kilasflow workflow staging promote "$WORKFLOW_ID" --yes
+kilasflow workflow rollback "$WORKFLOW_ID" --yes
+```
+
+- **Staging never uses a production credential or table on its own.** Without a stand-in the
+  workflow does not go on staging, and the answer names what is missing. To share one on
+  purpose, give the same id twice.
+- **The same goes for** the workflows it calls, the collections of the built-in vector store, and
+  the files, commands and KilasFlow node of the server.
+- **Saving does not change staging.** Put the new version on it when you want it there.
+- **Only the API endpoints run on staging.** Schedules, webhooks and other triggers stay in
+  production.
+- **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
+  Executions, and `{{ $execution.test }}` is `true` in it.
+- **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
+- **A [variable](/reference/expression-grammar/#variables) can have a staging value**, such as the
+  address of a test server. Set it in **Settings → Variables**. Without one staging reads the
+  production value, and putting the workflow on staging says so.
+- A URL written in full in an HTTP Request node is the same on both sides. Put its host in a
+  variable, `{{ $vars.API_BASE }}/orders`, to send staging elsewhere.
+- **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
+- **An agent's key** with `workflow:activate` can stage, promote, roll back and stop the workflows
+  it made. Letting staging share something the workflow uses in production stays with you, and so does *allow*.
+- Embed sessions, and keys bound to one workflow, cannot use staging.
 
 ## Monitoring
 

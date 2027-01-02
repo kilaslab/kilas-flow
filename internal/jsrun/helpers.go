@@ -1,10 +1,13 @@
 package jsrun
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"path"
 	"strings"
 	"sync"
@@ -52,13 +55,25 @@ type Helpers interface {
 	HTTPRequest(ctx context.Context, request HTTPRequest, body []byte) (HTTPResponse, []byte, error)
 	// ReadFile returns the bytes of the file the node's input item itemIndex
 	// holds under property.
-	ReadFile(ctx context.Context, itemIndex int, property string) ([]byte, error)
+	ReadFile(ctx context.Context, itemIndex int, property string) (File, error)
 	// WriteFile stores data as a file of this execution, unless ctx has
 	// ended by the time it would store it.
 	WriteFile(ctx context.Context, data []byte, fileName, mimeType string) (workflow.BinaryRef, error)
 	// StaticData returns the workflow's static data of one kind, "global" or
 	// "node", as a JSON object.
 	StaticData(kind string) (string, error)
+}
+
+// File is a file of so many bytes. It is read as it is handed to the code, which
+// closes it.
+type File struct {
+	io.ReadCloser
+	Size int64
+}
+
+// FileOf is bytes as a file.
+func FileOf(contents []byte) *File {
+	return &File{ReadCloser: io.NopCloser(bytes.NewReader(contents)), Size: int64(len(contents))}
 }
 
 // HTTPRequest is one request as the runtime built it from n8n's options:
@@ -105,12 +120,28 @@ type HostAnswer struct {
 	HTTP *HTTPResponse `json:"http,omitempty"`
 	// File is the file HelperWriteFile stored, as the code sees files.
 	File *wireBinary `json:"file,omitempty"`
-	// Data is a response body or a file's bytes, beside the rest.
-	Data []byte `json:"-"`
+	// Data is a response body, beside the rest, and Contents the file that
+	// HelperReadFile reads, unless it is in Data already.
+	Data     []byte `json:"-"`
+	Contents *File  `json:"-"`
 	// Failure rejects the code's promise with an Error saying it.
 	Failure string `json:"failure,omitempty"`
 	// Error is a named limit, which stops the code.
 	Error *WireError `json:"error,omitempty"`
+}
+
+// read has the file of an answer in memory, for code that runs in this process.
+func (answer HostAnswer) read() HostAnswer {
+	file := answer.Contents
+	if file == nil {
+		return answer
+	}
+	defer file.Close()
+	answer.Contents, answer.Data = nil, make([]byte, file.Size)
+	if _, err := io.ReadFull(file, answer.Data); err != nil {
+		return failed(fmt.Errorf("reading the file: %w", err))
+	}
+	return answer
 }
 
 // failed answers with err: a named limit stops the code, anything else
@@ -123,7 +154,8 @@ func failed(err error) HostAnswer {
 	return HostAnswer{Failure: err.Error()}
 }
 
-// ledger is what a job's host handed out: the files the code stored and the
+// ledger is what a job's host handed out: the files the code stored, those of the
+// nodes it read, and the
 // kinds of static data it read. Finish accepts a file or static data in a
 // result only as far as the ledger says the code could have it, whoever ran
 // the code.
@@ -143,13 +175,28 @@ func (l *ledger) stored(ref workflow.BinaryRef) {
 	l.files[ref.ID] = ref
 }
 
+// showed adds the files of a node that the code read. They were stored by this
+// execution, and the server says which they are, never the code.
+func (l *ledger) showed(files map[string]workflow.BinaryRef) {
+	if l == nil || len(files) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for id, ref := range files {
+		if _, known := l.files[id]; !known {
+			l.files[id] = ref
+		}
+	}
+}
+
 func (l *ledger) read(kind string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.static[kind] = true
 }
 
-// knownFiles is the input's files and the ones the code stored.
+// knownFiles is the input's files and the ones in the ledger.
 func (l *ledger) knownFiles(input map[string]workflow.BinaryRef) map[string]workflow.BinaryRef {
 	if l == nil {
 		return input
@@ -160,12 +207,8 @@ func (l *ledger) knownFiles(input map[string]workflow.BinaryRef) map[string]work
 		return input
 	}
 	known := make(map[string]workflow.BinaryRef, len(input)+len(l.files))
-	for id, ref := range input {
-		known[id] = ref
-	}
-	for id, ref := range l.files {
-		known[id] = ref
-	}
+	maps.Copy(known, l.files)
+	maps.Copy(known, input)
 	return known
 }
 
@@ -203,14 +246,15 @@ func (l *ledger) call(helpers Helpers) func(context.Context, HostRequest) HostAn
 			}
 			return HostAnswer{HTTP: &response, Data: body}
 		case HelperReadFile:
-			data, err := helpers.ReadFile(ctx, request.ItemIndex, request.Property)
+			file, err := helpers.ReadFile(ctx, request.ItemIndex, request.Property)
 			if err != nil {
 				return failed(err)
 			}
-			if size := int64(len(data)); size > MaxFileBytes {
-				return failed(FileLimitError("a file", size))
+			if file.Size > MaxFileBytes {
+				_ = file.Close()
+				return failed(FileLimitError("a file", file.Size))
 			}
-			return HostAnswer{Data: data}
+			return HostAnswer{Contents: &file}
 		case HelperWriteFile:
 			stored, err := l.writeFile(ctx, helpers, request.Data, request.FileName, request.MimeType)
 			if err != nil {

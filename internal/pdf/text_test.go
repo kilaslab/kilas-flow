@@ -323,3 +323,84 @@ func TestTextOfManyPagesIsRead(t *testing.T) {
 		t.Errorf("asked for %d MB", asked>>20)
 	}
 }
+
+// inStreams is the PDF of the given objects with all that are no streams themselves in
+// streams of a hundred, each followed by so many spaces.
+func inStreams(spaces int, objects ...string) []byte {
+	var out bytes.Buffer
+	out.WriteString("%PDF-1.7\n")
+	table := make([]byte, 7)
+	place := func(kind byte, at, index int) {
+		table = append(table, kind, byte(at>>24), byte(at>>16), byte(at>>8), byte(at), byte(index>>8), byte(index))
+	}
+	next, streams := len(objects)+1, []string{}
+	var heads, bodies strings.Builder
+	count := 0
+	end := func() {
+		if count == 0 {
+			return
+		}
+		streams = append(streams, streamOf(fmt.Sprintf("/Type /ObjStm /N %d /First %d /Filter /FlateDecode", count, heads.Len()),
+			packed(heads.String()+bodies.String()+strings.Repeat(" ", spaces))))
+		heads.Reset()
+		bodies.Reset()
+		count = 0
+	}
+	for index, object := range objects {
+		if strings.HasSuffix(object, "endstream") {
+			place(1, out.Len(), 0)
+			fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", index+1, object)
+			continue
+		}
+		place(2, next+len(streams), count)
+		fmt.Fprintf(&heads, "%d %d ", index+1, bodies.Len())
+		bodies.WriteString(object + " ")
+		if count++; count == 100 {
+			end()
+		}
+	}
+	end()
+	for index, stream := range streams {
+		place(1, out.Len(), 0)
+		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", next+index, stream)
+	}
+	at := out.Len()
+	place(1, at, 0)
+	fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\nstartxref\n%d\n%%%%EOF\n", next+len(streams),
+		streamOf(fmt.Sprintf("/Type /XRef /Root 1 0 R /Size %d /W [1 4 2] /Filter /FlateDecode", next+len(streams)+1), packed(string(table))), at)
+	return out.Bytes()
+}
+
+// Every object of a stream unpacked it again: 10,000 pages took 15 times as long.
+func TestTextUnpacksAStreamOfObjectsOnce(t *testing.T) {
+	const pages = 2000
+	objects := []string{catalog, fmt.Sprintf("<< /Type /Pages /Count %d /Kids [", pages), font}
+	var kids strings.Builder
+	for number := range pages {
+		fmt.Fprintf(&kids, "%d 0 R ", len(objects)+1)
+		objects = append(objects, fmt.Sprintf("<< /Type /Page /Parent 2 0 R /Contents %d 0 R /Resources << /Font << /F 3 0 R >> >> >>", len(objects)+2),
+			flate(fmt.Sprintf("BT /F 1 Tf (page %d) Tj", number+1)))
+	}
+	objects[1] += kids.String() + "] >>"
+	work := 0
+	want, err := Text(file("", objects...), Limits{GoOn: func() error { work++; return nil }})
+	if err != nil || strings.Count(want, "page ") != pages {
+		t.Fatalf("%d pages, %v", strings.Count(want, "page "), err)
+	}
+	for spaces, limit := range map[int]int{0: work + 1, maxHeldStream: 1 << 20} {
+		if spaces > 0 && testing.Short() {
+			continue
+		}
+		unpacked, asked := 0, int64(0)
+		got, err := Text(inStreams(spaces, objects...), Limits{
+			GoOn: func() error { unpacked++; return nil },
+			Grow: func(bytes int64) error { asked += bytes; return nil },
+		})
+		if err != nil || got != want {
+			t.Errorf("with %d spaces: another text, %v", spaces, err)
+		}
+		if unpacked > limit || asked > 3<<20 {
+			t.Errorf("with %d spaces: unpacked %d MB and asked for %d KB", spaces, unpacked, asked>>10)
+		}
+	}
+}

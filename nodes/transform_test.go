@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -119,21 +120,21 @@ func TestSplitOutCarriesTheFieldsItWasToldTo(t *testing.T) {
 }
 
 // A field that is not a list is one element, not an error: an API returning a
-// single object where it usually returns an array is ordinary.
+// single value where it usually returns an array is ordinary.
 func TestSplitOutTreatsANonListAsOneElement(t *testing.T) {
 	t.Parallel()
 
 	output, err := flowExecutor(t, nodes.SplitOutExecutorID).Execute(context.Background(),
 		flowNode(t, nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "result"}),
 		workflow.NodeInput{"main": {
-			{JSON: map[string]any{"result": map[string]any{"id": "only"}}},
+			{JSON: map[string]any{"result": "only"}},
 			{JSON: map[string]any{}},
 		}}, engine.Request{})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if len(output[0]) != 1 || output[0][0].JSON["id"] != "only" {
-		t.Fatalf("output = %#v, want the single object as one item and nothing for the absent field", output[0])
+	if len(output[0]) != 1 || output[0][0].JSON["result"] != "only" {
+		t.Fatalf("output = %#v, want the single text as one item and nothing for the absent field", output[0])
 	}
 }
 
@@ -163,6 +164,25 @@ func TestSortOrdersByFieldsAndDirections(t *testing.T) {
 	}
 	if descending[0][0].JSON["score"] != float64(10) {
 		t.Fatalf("sorted = %#v, want the largest first", descending[0])
+	}
+
+	// An item keeps an integer past 2^53 as one. Such an ID was sorted by its text:
+	// 9007199254740995 before 95.
+	ids := workflow.NodeInput{"main": {}}
+	for _, id := range []any{int64(9007199254740995), float64(95), int64(9007199254740994), float64(1000)} {
+		ids["main"] = append(ids["main"], workflow.Item{JSON: map[string]any{"id": id}})
+	}
+	output, err := flowExecutor(t, nodes.SortExecutorID).Execute(context.Background(),
+		flowNode(t, nodes.SortNodeType, map[string]any{"sortFieldsUI": "id"}), ids, engine.Request{})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	sorted := make([]any, 0, 4)
+	for _, item := range output[0] {
+		sorted = append(sorted, item.JSON["id"])
+	}
+	if got, want := fmt.Sprint(sorted), "[95 1000 9007199254740994 9007199254740995]"; got != want {
+		t.Errorf("sorted = %s, want %s", got, want)
 	}
 }
 

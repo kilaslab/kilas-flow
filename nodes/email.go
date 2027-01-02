@@ -26,6 +26,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -40,6 +41,7 @@ import (
 
 	"golang.org/x/net/html/charset"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/mail"
@@ -327,15 +329,15 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, sentBefore(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		named, inline := emailAttachmentNames(resolved, mapValue(resolved["options"]))
 		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
-			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+			return nil, sentBefore(ir.Name, request, index, len(items), fmt.Errorf("node %q: read the attachments: %w", ir.Name, err))
 		}
 		produced, err := executor.sendItem(ctx, &files, ir, resolved, item, request, credential)
 		if err != nil {
-			return nil, err
+			return nil, sentBefore(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced)
 	}
@@ -355,12 +357,17 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.H
 	textBody := textValue(resolved["text"], "")
 	htmlBody := textValue(resolved["html"], "")
 	// The body of the other format is one the node holds from before its
-	// Email format was changed, and the form no longer shows it.
+	// Email format was changed, and the form no longer shows it. It is sent
+	// only by a node that has none in the format it names, and never in place
+	// of one that came out empty.
+	format := textValue(resolved["emailFormat"], "")
 	switch {
-	case resolved["emailFormat"] == "text" && strings.TrimSpace(textBody) != "":
+	case format == "text" && chainParameterSet(ir.Parameters["text"]):
 		htmlBody = ""
-	case resolved["emailFormat"] == "html" && strings.TrimSpace(htmlBody) != "":
+	case format == "html" && chainParameterSet(ir.Parameters["html"]):
 		textBody = ""
+	default:
+		format = "text or html"
 	}
 
 	if from == "" {
@@ -370,7 +377,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.H
 		return workflow.Item{}, fmt.Errorf("node %q: toEmail is required", ir.Name)
 	}
 	if strings.TrimSpace(textBody) == "" && strings.TrimSpace(htmlBody) == "" {
-		return workflow.Item{}, fmt.Errorf("node %q: the message has no body; set text or html", ir.Name)
+		return workflow.Item{}, fmt.Errorf("node %q: the message has no body: %s is empty", ir.Name, format)
 	}
 	attachments, err := emailAttachments(ir, item, request, resolved, options)
 	if err != nil {
@@ -412,7 +419,7 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.He
 	}
 	// Only the mail is left while the server is waited for.
 	files.Keep(ctx, int64(len(message)))
-	if err := mail.Send(ctx, mail.SMTPSettings{
+	settings := mail.SMTPSettings{
 		Host: credential.Fields["host"], Port: credential.Fields["port"],
 		Secure: credentialBool(credential.Fields["secure"], true),
 		User:   credential.Fields["user"], Password: credential.Fields["password"],
@@ -420,7 +427,8 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.He
 		InsecureCerts:   credentialBool(textValue(options["allowUnauthorizedCerts"], ""), false),
 		From:            envelopeAddress(outgoing.from), Recipients: envelopeRecipients(recipients),
 		Message: message, Policy: executor.policy, AllowedHost: credential.AllowsHost,
-	}); err != nil {
+	}
+	if err := awaiting.For(ctx, int64(len(message)), func() error { return mail.Send(ctx, settings) }); err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	return nil
@@ -760,12 +768,12 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 			write("Content-Type: text/html; charset=utf-8")
 			write("Content-Transfer-Encoding: base64")
 			write("")
-			return writeBase64(&out, []byte(message.html))
+			return writeBase64(&out, strings.NewReader(message.html))
 		case strings.TrimSpace(message.html) == "":
 			write("Content-Type: text/plain; charset=utf-8")
 			write("Content-Transfer-Encoding: base64")
 			write("")
-			return writeBase64(&out, []byte(message.text))
+			return writeBase64(&out, strings.NewReader(message.text))
 		default:
 			boundary := boundaryOf("alt")
 			write("Content-Type: multipart/alternative; boundary=%q", boundary)
@@ -774,14 +782,14 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 			write("Content-Type: text/plain; charset=utf-8")
 			write("Content-Transfer-Encoding: base64")
 			write("")
-			if err := writeBase64(&out, []byte(message.text)); err != nil {
+			if err := writeBase64(&out, strings.NewReader(message.text)); err != nil {
 				return err
 			}
 			write("--%s", boundary)
 			write("Content-Type: text/html; charset=utf-8")
 			write("Content-Transfer-Encoding: base64")
 			write("")
-			if err := writeBase64(&out, []byte(message.html)); err != nil {
+			if err := writeBase64(&out, strings.NewReader(message.html)); err != nil {
 				return err
 			}
 			write("--%s--", boundary)
@@ -816,7 +824,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 		}
 		write("Content-Disposition: %s", emailPartHeader(attachment.disposition, map[string]string{"filename": attachment.fileName}))
 		write("")
-		if err := writeBase64(&out, attachment.contents); err != nil {
+		if err := writeBase64(&out, bytes.NewReader(attachment.contents)); err != nil {
 			return nil, err
 		}
 	}
@@ -843,16 +851,27 @@ func emailPartHeader(value string, parameters map[string]string) string {
 	return value + ";" + encoded
 }
 
-// writeBase64 writes bytes wrapped at 76 characters, the line length every
+// writeBase64 writes what it reads wrapped at 76 characters, the line length every
 // mail transport honours.
-func writeBase64(out *bytes.Buffer, contents []byte) error {
-	const lineBytes = 76 / 4 * 3
-	line := make([]byte, 0, 78)
-	for {
-		part := contents[:min(lineBytes, len(contents))]
-		contents = contents[len(part):]
-		line = append(base64.StdEncoding.AppendEncode(line[:0], part), "\r\n"...)
-		if _, err := out.Write(line); err != nil || len(contents) == 0 {
+func writeBase64(out io.Writer, contents io.Reader) error {
+	const lineBytes, most = 76 / 4 * 3, 500
+	part, lines := make([]byte, lineBytes*most), make([]byte, 0, 78*most)
+	for began := false; ; began = true {
+		count, err := io.ReadFull(contents, part)
+		ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+		if err != nil && !ended {
+			return err
+		}
+		if count == 0 && began {
+			return nil
+		}
+		lines = lines[:0]
+		for rest := part[:count]; len(lines) == 0 || len(rest) > 0; {
+			line := rest[:min(lineBytes, len(rest))]
+			rest = rest[len(line):]
+			lines = append(base64.StdEncoding.AppendEncode(lines, line), "\r\n"...)
+		}
+		if _, err := out.Write(lines); err != nil || ended {
 			return err
 		}
 	}

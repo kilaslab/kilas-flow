@@ -331,6 +331,9 @@ func kilasFlowToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			delete(parameters, "returnAll")
 		}
 	}
+	if kilasFlowParameters[selected] != nil {
+		keepRead(parameters, kilasFlowParameters[selected], kilasFlowCollections[selected])
+	}
 	if resource == "workflow" {
 		delete(parameters, "resource")
 	}

@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,13 @@ const (
 const (
 	SummaryModeNode    = "node"
 	SummaryModePerItem = "perItem"
+)
+
+// Where the extractor takes the shape of its answer from, under n8n's names.
+const (
+	ExtractorFromAttributes = "fromAttributes"
+	ExtractorFromExample    = "fromJson"
+	ExtractorFromSchema     = "manual"
 )
 
 // MaxClassifierCategories bounds how many branches one Text Classifier may
@@ -188,17 +196,45 @@ func chainSystemPrompt(parameters map[string]any, fallback string) string {
 	return fallback
 }
 
-// chainInputText reads the text a prompt-bearing chain runs on: the parameter
-// when it resolves to something, else the item's chatInput field, which is
-// what n8n's own default expression reads.
-func chainInputText(resolved map[string]any, key string, item workflow.Item) string {
-	if text := strings.TrimSpace(textValue(resolved[key], "")); text != "" {
-		return text
+// chainInputText reads the text a prompt-bearing chain runs on for the item at
+// index, its place in the node's whole input (request.ItemOffset added): the parameter when the node's stored parameters set it, else the
+// item's chatInput field, which is what n8n's own default expression reads.
+//
+// Only an unset parameter falls back. A set one that resolves to nothing is
+// refused by name: falling back there sent the model whatever chatInput held
+// (the previous chat turn, say) in place of the field the author pointed at,
+// and the run succeeded with an answer about the wrong text. chatInput is read
+// the way the Basic LLM Chain reads its field (chainFieldText), so a number or
+// an object there is text too. subject is how the error names the text.
+func chainInputText(stored, resolved map[string]any, key, subject string, item workflow.Item, index int) (string, error) {
+	if chainParameterSet(stored[key]) {
+		if text := strings.TrimSpace(textValue(resolved[key], "")); text != "" {
+			return text, nil
+		}
+		return "", fmt.Errorf("item %d: %s is empty: %s is set but resolved to no text; check the expression and the field it reads", index+1, subject, key)
 	}
-	if text, isText := item.JSON[defaultChainInputField].(string); isText {
-		return strings.TrimSpace(text)
+	if text := strings.TrimSpace(chainFieldText(item.JSON[defaultChainInputField])); text != "" {
+		return text, nil
 	}
-	return ""
+	return "", fmt.Errorf("item %d: %s is empty; set %s or give the item a %s field", index+1, subject, key, defaultChainInputField)
+}
+
+// chainParameterSet reports whether a stored parameter holds something: a
+// non-blank text, an expression with a non-blank source, or any other value.
+// Nothing, a blank text and an empty expression are unset.
+func chainParameterSet(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(typed) != ""
+	case map[string]any:
+		if expression.IsExpression(typed) {
+			source, _ := typed["value"].(string)
+			return strings.TrimSpace(source) != ""
+		}
+	}
+	return true
 }
 
 // fixedCollectionRows reads the rows of a fixed collection that stores them
@@ -232,6 +268,23 @@ func fixedCollectionRows(value any, container, name string) ([]map[string]any, e
 	return rows, nil
 }
 
+// fixedRows refuses an expression in the rows of a collection that is read
+// once, before any item: the model would be told the word "expression". Another
+// check than fixedCollectionRows, so that an active version goes on.
+func fixedRows(container, row string) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		rows, err := fixedCollectionRows(n.Parameters[container], container, row)
+		for index, fields := range rows {
+			for _, key := range slices.Sorted(maps.Keys(fields)) {
+				if expression.IsExpression(fields[key]) {
+					return fmt.Errorf("%s %d: %s must be a fixed value, not an expression: it is read once, before the items", row, index+1, key)
+				}
+			}
+		}
+		return err
+	}
+}
+
 // rowLiteral reads one row cell, treating an expression as present-but-unknown
 // so run time judges it.
 func rowLiteral(value any) string {
@@ -246,7 +299,7 @@ func informationExtractorNode() node.Definition {
 		Type:        InformationExtractorNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Information Extractor",
-		Description: "Extracts the attributes you name from text, as a JSON object the model fills in.",
+		Description: "Extracts information from text as JSON. What to extract is a list of attributes, a JSON example or a JSON schema.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "extractor"},
@@ -262,9 +315,31 @@ func informationExtractorNode() node.Definition {
 				Description: "The text to extract from. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
+				Key: "schemaType", Label: "Attributes come from", Kind: node.PropertyOptions, Default: ExtractorFromAttributes,
+				Options: []node.PropertyOption{
+					{Label: "List of attributes", Value: ExtractorFromAttributes},
+					{Label: "JSON example", Value: ExtractorFromExample},
+					{Label: "JSON schema", Value: ExtractorFromSchema},
+				},
+				Description: "A list takes texts, numbers, booleans and dates. An example or a schema can also have lists and objects in it. The answer is in output either way.",
+			},
+			{
+				Key: "jsonSchemaExample", Label: "JSON example", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Rows: 8, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
+				Description: "One example of the answer, as a JSON object or list, such as {\"customer\": \"Ada\", \"items\": [{\"name\": \"Tea\", \"amount\": 2}]}. Every field in it is required, with the type it has here. A list takes its shape from its first entry.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromExample}},
+			},
+			{
+				Key: "inputSchema", Label: "JSON schema", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Editor: node.EditorJSONSchema},
+				Description: "The answer as a JSON Schema. Only the fields under required have to be in it, and a description tells the model what to look for. $ref is not supported.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromSchema}},
+			},
+			{
 				Key: "attributes", Label: "Attributes", Kind: node.PropertyFixedCollection, Required: true,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add attribute"},
 				Description: "The attributes to extract, each with the type the model must answer in.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromAttributes}},
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Attribute",
 					Fields: []node.PropertyDefinition{
@@ -282,7 +357,9 @@ func informationExtractorNode() node.Definition {
 								{Label: "String", Value: "string"},
 								{Label: "Number", Value: "number"},
 								{Label: "Boolean", Value: "boolean"},
+								{Label: "Date", Value: "date"},
 							},
+							Description: "A date is answered as text in the form 2027-01-31.",
 						},
 						{
 							Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: true,
@@ -296,6 +373,7 @@ func informationExtractorNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     InformationExtractorExecutorID,
 		Validate:       validateInformationExtractor,
+		ValidateNew:    fixedRows("attributes", "attribute"),
 	}
 }
 
@@ -330,9 +408,14 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 		seen[name] = true
 		kind := rowLiteral(row["type"])
 		switch kind {
-		case "", "string", "number", "boolean":
+		case "", "string", "number", "boolean", "date":
 		default:
-			return nil, fmt.Errorf("attribute %d has type %q, want string, number, or boolean", index+1, kind)
+			return nil, fmt.Errorf("attribute %d has type %q, want string, number, boolean, or date", index+1, kind)
+		}
+		switch value := row["required"].(type) {
+		case nil, bool:
+		default:
+			return nil, fmt.Errorf("attribute %d has required set to %v; turn it on or off", index+1, value)
 		}
 		attributes = append(attributes, extractorAttribute{
 			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind,
@@ -345,12 +428,111 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 	return attributes, nil
 }
 
+// extractorShapeSettings are the settings that can hold the shape of the
+// answer. Only the one that schemaType names is read.
+var extractorShapeSettings = map[string]string{
+	ExtractorFromAttributes: "attributes",
+	ExtractorFromExample:    "jsonSchemaExample",
+	ExtractorFromSchema:     "inputSchema",
+}
+
+// extractorSource is where the shape comes from. A step saved before there was
+// a choice has its list.
+func extractorSource(parameters map[string]any) (string, error) {
+	source, isText := parameters["schemaType"].(string)
+	if parameters["schemaType"] == nil || (isText && source == "") {
+		return ExtractorFromAttributes, nil
+	}
+	if _, known := extractorShapeSettings[source]; !known {
+		return "", fmt.Errorf("schemaType must be %q, %q or %q, set as a value, not an expression",
+			ExtractorFromAttributes, ExtractorFromExample, ExtractorFromSchema)
+	}
+	return source, nil
+}
+
+// extractorReads are the settings of a step without the shapes it does not use:
+// an expression left in one of them is no reason for an item to fail.
+func extractorReads(parameters map[string]any, source string) map[string]any {
+	read := maps.Clone(parameters)
+	for other, setting := range extractorShapeSettings {
+		if other != source {
+			delete(read, setting)
+		}
+	}
+	return read
+}
+
+// extractorShapeVaries reports an example or a schema that an expression
+// builds, which each item has its own of.
+func extractorShapeVaries(parameters map[string]any, source string) bool {
+	if source == ExtractorFromAttributes {
+		return false
+	}
+	setting := extractorShapeSettings[source]
+	return len(expression.ParameterExpressions(map[string]any{setting: parameters[setting]})) > 0
+}
+
+// extractorShape is the JSON Schema the model's answer is held to, and what the
+// model is asked. An example and a schema read through the output parser's own
+// reader, so both mean here what they mean on a Structured Output Parser.
+func extractorShape(parameters map[string]any, source string) (schema map[string]any, ask string, err error) {
+	ask = "Extract the requested attributes from the text below."
+	setting, present := extractorShapeSettings[source], false
+	switch source {
+	case ExtractorFromExample:
+		schema, present, err = ai.ReadExampleSchema(parameters, setting)
+	case ExtractorFromSchema:
+		schema, present, err = ai.ReadJSONSchema(parameters, setting)
+		ask += " Leave out a field the text does not give, or write null where the schema allows it; never make one up."
+	default:
+		attributes, err := extractorAttributes(parameters)
+		if err != nil {
+			return nil, "", err
+		}
+		if slices.ContainsFunc(attributes, func(attribute extractorAttribute) bool { return attribute.optional }) {
+			ask += " Write null for an attribute that may be null when the text does not give it; never make one up."
+		}
+		return extractorSchema(attributes), ask, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if !present || len(schema) == 0 {
+		return nil, "", fmt.Errorf("%s is empty: say what to extract", setting)
+	}
+	if kind, _ := schema["type"].(string); kind != "" && kind != "object" && kind != "array" {
+		return nil, "", fmt.Errorf("%s must describe an object or a list, and it describes a %s", setting, kind)
+	}
+	if source == ExtractorFromExample {
+		properties, _ := schema["properties"].(map[string]any)
+		entry, _ := schema["items"].(map[string]any)
+		if len(properties) == 0 && len(entry) == 0 {
+			return nil, "", fmt.Errorf("%s has no field in it: show at least one to extract", setting)
+		}
+	}
+	if reference := ai.SchemaReference(schema); reference != "" {
+		return nil, "", fmt.Errorf("%s uses $ref (%s), which is not supported: write that part out where it is used", setting, reference)
+	}
+	return schema, ask, nil
+}
+
 func validateInformationExtractor(n workflow.Node) error {
-	_, err := extractorAttributes(n.Parameters)
+	return CheckExtractorShape(n.Parameters)
+}
+
+// CheckExtractorShape checks what an extractor is asked to extract, without
+// running it. Exported so the importer refuses what the node's validation
+// refuses, in the same words.
+func CheckExtractorShape(parameters map[string]any) error {
+	source, err := extractorSource(parameters)
+	if err != nil || extractorShapeVaries(parameters, source) {
+		return err
+	}
+	_, _, err = extractorShape(parameters, source)
 	return err
 }
 
-// extractorSchema builds the JSON Schema the model's answer is held to: every
+// extractorSchema builds the JSON Schema of a list of attributes: every
 // attribute a property, and every property required unless its row says that the
 // text may lack it. Such a one may be null as well, which is what a model writes
 // for what it did not find.
@@ -359,10 +541,16 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 	required := make([]string, 0, len(attributes))
 	for _, attribute := range attributes {
 		kind := attribute.kind
-		if kind == "" {
+		property := map[string]any{}
+		switch kind {
+		case "":
 			kind = "string"
+		case "date":
+			// JSON has no date: it is a text in one form, as in n8n.
+			kind = "string"
+			property["format"], property["pattern"] = "date", `^\d{4}-\d{2}-\d{2}$`
 		}
-		property := map[string]any{"type": kind}
+		property["type"] = kind
 		if attribute.optional {
 			property["type"] = []any{kind, "null"}
 		}
@@ -383,21 +571,25 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 
 // executeInformationExtractor runs the extractor: one call per item, the
 // schema stated up front, the answer parsed and repaired by the chain's own
-// loop, and the parsed object under `output`, where every structured answer in
+// loop, and the parsed value under `output`, where every structured answer in
 // this product lands.
 func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	attributes, err := extractorAttributes(ir.Parameters)
+	source, err := extractorSource(ir.Parameters)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	parameters := extractorReads(ir.Parameters, source)
+	varies := extractorShapeVaries(parameters, source)
+	var schema map[string]any
+	var ask string
+	if !varies {
+		if schema, ask, err = extractorShape(parameters, source); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
 	if err != nil {
 		return nil, err
-	}
-	schema := extractorSchema(attributes)
-	ask := "Extract the requested attributes from the text below."
-	if slices.ContainsFunc(attributes, func(attribute extractorAttribute) bool { return attribute.optional }) {
-		ask += " Write null for an attribute that may be null when the text does not give it; never make one up."
 	}
 
 	items := input["main"]
@@ -409,17 +601,22 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 	for index, item := range items {
 		calls.BeginItem(index)
 		scope := expressionContext(item, input, request, index)
-		resolved, err := expression.Resolve(ir.Parameters, scope)
+		resolved, err := expression.Resolve(parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if varies {
+			if schema, ask, err = extractorShape(resolved, source); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		answering, err := model.forItem(scope)
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "text", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to extract from is empty; set text or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "text", "the text to extract from", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		var prompt strings.Builder
 		prompt.WriteString(ask)
@@ -493,11 +690,12 @@ func textClassifierNode() node.Definition {
 					{
 						Key: "fallback", Label: "When no clear match", Kind: node.PropertyOptions, Default: ClassifierFallbackDiscard,
 						Options: []node.PropertyOption{
-							{Label: "Pick the closest category", Value: ClassifierFallbackDiscard},
+							{Label: "Discard the item", Value: ClassifierFallbackDiscard},
 							{Label: "Output on extra 'other' branch", Value: ClassifierFallbackOther},
+							{Label: "Pick the closest category", Value: ClassifierFallbackClosest},
 						},
-						Description: "Hold the model to the categories, or let it answer other, which routes the item to an " +
-							"extra Other output after the categories.",
+						Description: "What happens to a text that fits none of the categories: it leaves on no output, it goes to " +
+							"an extra Other output after the categories, or the model has to pick the closest category.",
 					},
 					{
 						Key: "fallbackCategory", Label: "Fallback category", Kind: node.PropertyString,
@@ -509,24 +707,51 @@ func textClassifierNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TextClassifierExecutorID,
 		Validate:       validateTextClassifier,
+		ValidateNew:    fixedRows("categories", "category"),
 		PortsFor:       classifierPorts,
 	}
 }
 
-// The classifier's fallback options, under n8n's names: discard holds the
-// model to the categories, other adds an Other branch after them.
+// The classifier's fallback options. discard and other are n8n's: a text that
+// fits no category is dropped, or goes to an Other branch after them. closest
+// is this product's own: the model is held to the categories.
 const (
 	ClassifierFallbackDiscard = "discard"
 	ClassifierFallbackOther   = "other"
+	ClassifierFallbackClosest = "closest"
 )
 
 // classifierOtherCategory is the category the model answers with when the
 // Other branch is on, and the label of that branch.
 const classifierOtherCategory = "other"
 
+// classifierFallback is the node's fallback, discard when it names none.
+func classifierFallback(parameters map[string]any) string {
+	fallback, _ := mapValue(parameters[modelOptionsKey])["fallback"].(string)
+	if fallback = strings.TrimSpace(fallback); fallback == "" {
+		return ClassifierFallbackDiscard
+	}
+	return fallback
+}
+
+// classifierNoMatch is the answer that discards a text: none, or the first
+// of its longer spellings no category already uses.
+func classifierNoMatch(categories []classifierCategory) string {
+	taken := make(map[string]bool, len(categories))
+	for _, category := range categories {
+		taken[category.name] = true
+	}
+	for _, name := range []string{"none", "none_of_these", "no_match"} {
+		if !taken[name] {
+			return name
+		}
+	}
+	return "no_category_fits"
+}
+
 // classifierHasOther reports whether the Other branch is on.
 func classifierHasOther(parameters map[string]any) bool {
-	return strings.TrimSpace(textValue(mapValue(parameters[modelOptionsKey])["fallback"], ClassifierFallbackDiscard)) == ClassifierFallbackOther
+	return classifierFallback(parameters) == ClassifierFallbackOther
 }
 
 // classifierCategory is one branch.
@@ -567,12 +792,14 @@ func classifierCategories(parameters map[string]any) ([]classifierCategory, erro
 	switch fallback := options["fallback"].(type) {
 	case nil:
 	case string:
-		if fallback != "" && fallback != ClassifierFallbackDiscard && fallback != ClassifierFallbackOther {
-			return nil, fmt.Errorf("fallback must be %s or %s, not %q", ClassifierFallbackDiscard, ClassifierFallbackOther, fallback)
+		switch strings.TrimSpace(fallback) {
+		case "", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest:
+		default:
+			return nil, fmt.Errorf("fallback must be %s, %s or %s, not %q", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest, fallback)
 		}
 	default:
 		// The ports depend on it, so it cannot wait for an expression.
-		return nil, fmt.Errorf("fallback must be %s or %s, set as a value, not an expression", ClassifierFallbackDiscard, ClassifierFallbackOther)
+		return nil, fmt.Errorf("fallback must be %s, %s or %s, set as a value, not an expression", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest)
 	}
 	if classifierHasOther(parameters) {
 		if seen[classifierOtherCategory] {
@@ -621,15 +848,22 @@ func classifierPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workf
 }
 
 // classifierChoices are the categories the model may answer with: the
-// declared ones, and other when the Other branch is on, last, as its output
-// is.
+// declared ones, then other when the Other branch is on, last, as its output
+// is, or the no-match answer when a text that fits none is discarded. The
+// no-match answer has no output; it is always the last choice.
 func classifierChoices(parameters map[string]any, categories []classifierCategory) []classifierCategory {
-	if !classifierHasOther(parameters) {
-		return categories
+	choices := append([]classifierCategory(nil), categories...)
+	switch classifierFallback(parameters) {
+	case ClassifierFallbackOther:
+		choices = append(choices, classifierCategory{
+			name: classifierOtherCategory, description: "Text that matches none of the other categories",
+		})
+	case ClassifierFallbackDiscard:
+		choices = append(choices, classifierCategory{
+			name: classifierNoMatch(categories), description: "Text that matches none of the categories above",
+		})
 	}
-	return append(append([]classifierCategory(nil), categories...), classifierCategory{
-		name: classifierOtherCategory, description: "Text that matches none of the other categories",
-	})
+	return choices
 }
 
 // classifierSchema holds the model to exactly one of the declared categories.
@@ -697,6 +931,11 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 	for index, category := range categories {
 		ports[category.name] = index
 	}
+	discarded := ""
+	if classifierFallback(ir.Parameters) == ClassifierFallbackDiscard {
+		discarded = categories[len(categories)-1].name
+		delete(ports, discarded)
+	}
 
 	output := make(workflow.NodeOutput, len(ir.Definition.Outputs))
 	for index := range output {
@@ -717,9 +956,9 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "inputText", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to classify is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "inputText", "the text to classify", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		messages := withFormatInstructions(
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, classifierSystemPrompt)}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
@@ -743,6 +982,10 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 		classification, isText := parsed["classification"].(string)
 		if !isObject || !isText {
 			return nil, fmt.Errorf("node %q: the classifier's answer carried no classification", ir.Name)
+		}
+		if discarded != "" && classification == discarded {
+			// Fits none of the categories: the item leaves on no output.
+			continue
 		}
 		port, known := ports[classification]
 		if !known || port >= len(output) {
@@ -777,11 +1020,13 @@ func chainSummarizationNode() node.Definition {
 		Subtitle:    "{{ $parameter.operationMode }}",
 		Inputs:      chainModelInputs(),
 		Outputs:     mainOutput(),
-		// WholeBatch: the together mode answers once for the whole batch, so
-		// the runner must not split this node into one-item calls even under a
-		// tolerated failure — each call would summarize one item and every
-		// downstream reader would see a different summary.
-		WholeBatch: true,
+		// Whole-batch in the together mode only: it answers once for the
+		// whole batch, so the runner must not split it into one-item calls
+		// even under a tolerated failure — each call would summarize one item
+		// and every downstream reader would see a different summary. The
+		// each-item mode answers per item, and split it lets one failed item
+		// fail alone rather than every item with it.
+		WholeBatchFor: chainSummarizationIsTogether,
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "operationMode", Label: "Operation mode", Kind: node.PropertyOptions, Required: true, Default: SummaryModeNode,
@@ -801,6 +1046,12 @@ func chainSummarizationNode() node.Definition {
 		ExecutorID:     ChainSummarizationExecutorID,
 		Validate:       validateChainSummarization,
 	}
+}
+
+// chainSummarizationIsTogether reports whether version 1 of the summarization
+// chain runs in its together mode, which is its default.
+func chainSummarizationIsTogether(parameters map[string]any) bool {
+	return textValue(parameters["operationMode"], SummaryModeNode) != SummaryModePerItem
 }
 
 func validateChainSummarization(n workflow.Node) error {
@@ -848,9 +1099,9 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		}
 		models = append(models, answering)
 		systems = append(systems, chainSystemPrompt(resolved, summarySystemPrompt))
-		text := chainInputText(resolved, "textToSummarize", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to summarize is empty; set textToSummarize or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "textToSummarize", "the text to summarize", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		texts = append(texts, text)
 	}
@@ -926,6 +1177,7 @@ func chainRetrievalQaNode() node.Definition {
 					},
 					{
 						Key: "contextField", Label: "Context field", Kind: node.PropertyString, Default: "context",
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then.",
 					},
 				},
@@ -953,8 +1205,8 @@ func qaContext(item workflow.Item, field string) (string, error) {
 	if field == "" {
 		field = "context"
 	}
-	value, present := item.JSON[field]
-	if !present || value == nil {
+	value := itemPath(item.JSON, field)
+	if value == nil {
 		return "", nil
 	}
 	switch typed := value.(type) {
@@ -998,7 +1250,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	}
 	// The retriever is resolved before the first item, so a misconfigured
 	// store fails the run before any model call is spent.
-	search, retrieverName, err := executor.qaRetriever(ir, input, request)
+	retriever, search, retrieverName, err := executor.qaRetriever(ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -1006,7 +1258,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	if err != nil {
 		return nil, fmt.Errorf("node %q: System prompt template: %w", ir.Name, err)
 	}
-	contextField := strings.TrimSpace(textValue(mapValue(ir.Parameters[modelOptionsKey])["contextField"], "context"))
+	fieldWritten := mapValue(ir.Parameters[modelOptionsKey])["contextField"]
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -1025,13 +1277,23 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		if err != nil {
 			return nil, err
 		}
-		question := chainInputText(resolved, "prompt", item)
-		if question == "" {
-			return nil, fmt.Errorf("node %q: the question is empty; set prompt or give the item a %s field", ir.Name, defaultChainInputField)
+		question, err := chainInputText(ir.Parameters, resolved, "prompt", "the question", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		// reference is the reference text as the user turn carries it;
 		// filled is the same documents as a {context} slot receives them.
 		var reference, filled string
+		if readsItem(retriever) {
+			reader := subNodeReader{executor: executor.retrieval, request: request}
+			read, err := reader.readOne(ctx, retriever, evaluation)
+			if err != nil {
+				return nil, err
+			}
+			if search, retrieverName, err = executor.retrieval.retrieverFrom(ir, read, request); err != nil {
+				return nil, err
+			}
+		}
 		if search != nil {
 			passages, err := retrievedPassages(ctx, search, question, fmt.Sprintf("node %q: retriever %q", ir.Name, retrieverName))
 			if err != nil {
@@ -1049,7 +1311,13 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 			}
 			reference = "Reference text:\n" + written.String() + "\nQuestion: " + question
 		} else {
-			context, contextErr := qaContext(item, contextField)
+			field := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["contextField"], "context"))
+			// The expression gives the field's name. Its text in place of the
+			// name would answer from the question alone.
+			if expression.IsExpression(fieldWritten) && itemPath(item.JSON, field) == nil {
+				return nil, fmt.Errorf("node %q: item %d has no field named what the expression in Context field gave; it must give a field's name, not the text", ir.Name, request.ItemOffset+index+1)
+			}
+			context, contextErr := qaContext(item, field)
 			if contextErr != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, contextErr)
 			}
@@ -1151,20 +1419,25 @@ func (template qaSystemTemplate) turns(evaluation expression.Context, filled, qu
 	return system, reference, nil
 }
 
-// qaRetriever reads the retriever port: nil when nothing is attached, else
-// the store search the chain runs per question and the retriever's name.
-func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (ai.Tool, string, error) {
+// qaRetriever reads the retriever port: nil when nothing is attached, else the
+// retriever, the store search the chain runs per question and the retriever's
+// name. There is no search yet for a store that has to be read for each item.
+func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (map[string]any, ai.Tool, string, error) {
 	descriptor, found, err := soleDescriptor(input["retriever"], "retriever")
 	if err != nil {
-		return nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if !found {
-		return nil, "", nil
+		return nil, nil, "", nil
 	}
 	if executor.retrieval == nil {
-		return nil, "", fmt.Errorf("node %q: a retriever is attached, but this server runs the chain without vector store retrieval", ir.Name)
+		return nil, nil, "", fmt.Errorf("node %q: a retriever is attached, but this server runs the chain without vector store retrieval", ir.Name)
 	}
-	return executor.retrieval.retrieverFrom(ir, descriptor, request)
+	if readsItem(descriptor) {
+		return descriptor, nil, "", nil
+	}
+	search, name, err := executor.retrieval.retrieverFrom(ir, descriptor, request)
+	return descriptor, search, name, err
 }
 
 // ---------------------------------------------------------------- Sentiment
@@ -1253,9 +1526,9 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "inputText", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to analyse is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "inputText", "the text to analyse", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		messages := withFormatInstructions(
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, sentimentSystemPrompt)}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},

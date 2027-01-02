@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -22,8 +23,8 @@ type Runner interface {
 	// AdmitMonth answers with an *execution.MonthlyLimitError once the tenant has
 	// used its runs for the month.
 	AdmitMonth(ctx context.Context, tenantID string) error
-	// WorkflowTimezone is the zone a trigger's filter reads the clock in.
-	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
+	// TriggerContext is what a trigger's filter knows of its workflow.
+	TriggerContext(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (expression.WorkflowContext, error)
 }
 
 // SubscriptionStore reads what the tenant's active workflows listen for: the
@@ -303,8 +304,8 @@ func (service *Service) admits(ctx context.Context, tenant repository.TenantScop
 	}
 	return triggerfilter.CheckFilter(target.Filter, workflow.Item{JSON: decoded}, triggerfilter.Clock{
 		Now: service.clock(), Context: ctx,
-		Timezone: func() (string, error) {
-			return service.runner.WorkflowTimezone(ctx, tenant, target.WorkflowID, target.WorkflowVersionID)
+		Workflow: func() (expression.WorkflowContext, error) {
+			return service.runner.TriggerContext(ctx, tenant, target.WorkflowID, target.WorkflowVersionID)
 		},
 	})
 }

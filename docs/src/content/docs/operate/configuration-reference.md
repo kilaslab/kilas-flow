@@ -506,6 +506,36 @@ process's limit of open files with this. One more is answered 503.
 How many of them one workspace may have in one
 server process. One more is answered 429.
 
+## endpoints
+
+This section says where the API that workflows serve is reached.
+
+### endpoints.public_url
+
+`KILASFLOW_ENDPOINTS_PUBLIC_URL` (string). Default: empty.
+
+A host of its own for the API, such as
+https://api.example.com, without a path. The default workspace
+(auth.bootstrap_tenant) is then served at its root, as
+https://api.example.com/v1/products, and the API page, the editor and
+the OpenAPI documents give that address. The host answers the API and
+nothing else: no dashboard and no /api.
+
+Point the name at this server, or at the proxy in front of it, which has
+to pass the Host on. Every workspace also stays at
+/endpoints/<handle> on the instance, so addresses given out before keep
+working. Empty serves the API at the handle only. A value that is no
+http or https origin, or that is the instance's own host, stops the
+server from starting.
+
+### endpoints.workspace_hosts
+
+`KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS` (bool). Default: `true`.
+
+Lets each workspace serve its API at a domain of its own,
+which it proves with a DNS record. Turned off, none can be set, and those
+that were set answer no API.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.
@@ -717,6 +747,25 @@ oldest finished ones beyond that are deleted, with their node runs and
 their stored binary payloads. Set it beside retention, which goes by age
 alone, so that many calls in a short time can't fill the disk. The runs of
 one workspace never push out those of another, and a run that waits stays.
+
+### execution.make_room
+
+`KILASFLOW_EXECUTION_MAKE_ROOM` (string). Default: `auto`.
+
+Deletes the oldest finished runs, with their stored binary
+payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+as there is that much room again. Each workspace keeps its newest 100 runs,
+and a run that is queued, at work or waiting always stays. If the disk fills
+up all the same, webhooks, forms, chats and API endpoints get a 503 until
+there is room. After a minute of that, where the runs are what fills it, newer
+ones go too, down to the last one of each workspace.
+
+auto switches this on for a new server and leaves it off where a database
+from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+Such a server only says in its log that the disk runs low.
+
+It can't see the disk of a PostgreSQL server: set retention_runs there.
 
 ### execution.wait_sweep_interval
 
@@ -1041,7 +1090,8 @@ nobody can act on.
 Every process of one installation shares it, and nothing else may: a
 server deletes files whose execution its own database does not have,
 so an installation with another database, a staging copy included,
-needs a directory of its own.
+needs a directory of its own. A file that was being written when a server
+was killed is deleted a day later.
 
 ### binary.max_bytes
 
@@ -1494,6 +1544,55 @@ server logs once which it got. Zero means unset.
 The group every JavaScript worker process runs
 as, set together with javascript_worker_uid. Zero means unset.
 
+### code.python_enabled
+
+`KILASFLOW_CODE_PYTHON_ENABLED` (bool). Default: `false`.
+
+Runs Python Code nodes, including the ones imported from
+n8n. It is an experiment: what it can do may still change, and nobody
+independent has reviewed its security yet, so switch it on only where you
+trust everyone who can edit workflows. Python has its
+standard library, and no pip, network, files or threads. It is there for the
+server's own workspace alone, never for another tenant or an embed
+session. It runs on Linux only, and only where the kernel grants a worker
+every layer of confinement, as javascript_engine: node does, so not in a
+container under Docker's default seccomp profile. Where it cannot run, the
+server starts without it and says why in its log and on the node. Turned
+off, it costs no memory, and an imported Python node is kept as it is,
+without running.
+
+### code.python_timeout
+
+`KILASFLOW_CODE_PYTHON_TIMEOUT` (duration). Default: `10s`.
+
+Bounds the running time of the code in one Python Code
+node run. A node's own time limit may lower it, never raise it. At most
+5m.
+
+### code.python_memory_mb
+
+`KILASFLOW_CODE_PYTHON_MEMORY_MB` (integer). Default: `0`.
+
+The memory, in MiB, that the code of one Python Code
+node may fill, from 64 to 2048; the interpreter takes about 20 of it.
+Code that needs more is stopped with a memory-limit error. Budget up to
+python_max_concurrent workers of this size. Zero means 512, or half the
+container's memory limit where that is less.
+
+### code.python_max_concurrent
+
+`KILASFLOW_CODE_PYTHON_MAX_CONCURRENT` (integer). Default: `0`.
+
+Bounds how many Python Code nodes run at once, and
+so how many worker processes run them; more wait their turn. Zero means
+one per CPU, and in a container with a memory limit no more than one per
+128 MiB of it.
+
+Python workers run as javascript_worker_uid and javascript_worker_gid
+where those are set, and the javascript_max_input_bytes,
+javascript_max_output_bytes and javascript_max_console_bytes limits hold
+for Python too.
+
 ## ai
 
 This section holds the deployment decisions the AI nodes need.
@@ -1652,6 +1751,17 @@ KilasFlow never signs in and never stores a sign-in: its owner does it
 with the agent's own program, in login_root, or puts what
 `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
 environment of the process that runs agents.
+
+### codingagent.subscription_unconfined
+
+`KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED` (bool). Default: `false`.
+
+Lets subscription_tenant work with confine off,
+which is the only way on a Mac or on Windows: their kernels have no
+landlock. An agent is then not kept to its folder, so a program it runs
+could read the sign-in and any file this server's user can. It is for a
+laptop that is one person's own, whose workflows only that person writes.
+The server warns at every start while it is on.
 
 ### codingagent.subscription_max_permission
 

@@ -264,6 +264,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "typeOptions": {
               "editor": "code",
               "editorLanguage": "javaScript",
+              "fieldNames": "one",
               "jsonValue": false,
               "maxValue": 0,
               "minValue": 0,
@@ -410,6 +411,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         "typeOptions": {
           "editor": "code",
           "editorLanguage": "javaScript",
+          "fieldNames": "one",
           "jsonValue": false,
           "maxValue": 0,
           "minValue": 0,
@@ -431,6 +433,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         ]
       }
     ],
+    "portsFromParameters": false,
     "sharedSettings": [
       {
         "assignments": [
@@ -588,6 +591,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "typeOptions": {
               "editor": "code",
               "editorLanguage": "javaScript",
+              "fieldNames": "one",
               "jsonValue": false,
               "maxValue": 0,
               "minValue": 0,
@@ -734,6 +738,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         "typeOptions": {
           "editor": "code",
           "editorLanguage": "javaScript",
+          "fieldNames": "one",
           "jsonValue": false,
           "maxValue": 0,
           "minValue": 0,
@@ -757,6 +762,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
     ],
     "source": "string",
     "subtitle": "string",
+    "trial": false,
     "type": "string",
     "unavailable": "string",
     "version": 1,
@@ -771,10 +777,11 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
 ]
 ```
 
-Can be missing: `codex`, `credentialTypeParameter`, `credentials`, `description`, `documentationUrl`, `eventCatalogue`, `hostEvents`, `icon`, `iconColor`, `loopEntry`, `subtitle`, `unavailable`, `webhook`.
+Can be missing: `codex`, `credentialTypeParameter`, `credentials`, `description`, `documentationUrl`, `eventCatalogue`, `hostEvents`, `icon`, `iconColor`, `loopEntry`, `portsFromParameters`, `subtitle`, `trial`, `unavailable`, `webhook`.
 
 | Field | Description |
 | --- | --- |
+| `trial` | The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on. |
 | `version` | Node type version. A decimal such as 1, 4.2, or a YYYYMM value such as 202502. Omit it to use the registered default. |
 
 **Embed sessions** need `workflow:read`. It answers with the nodes of the session’s own tenant.

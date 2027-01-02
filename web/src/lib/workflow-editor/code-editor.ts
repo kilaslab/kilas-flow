@@ -14,7 +14,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { go, goLanguage } from '@codemirror/lang-go';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
-import { python } from '@codemirror/lang-python';
+import { python, pythonLanguage } from '@codemirror/lang-python';
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting, type LanguageSupport } from '@codemirror/language';
 import { Annotation, EditorState, type Extension } from '@codemirror/state';
 import {
@@ -59,9 +59,9 @@ export type CodeEditorOptions = {
 /**
  * What a Code node's JavaScript can reach besides its own variables.
  *
- * Only what the runtime actually answers: `$prevNode`, `$secrets`,
- * `$jmespath` and `$evaluateExpression` exist in n8n but are refused here with
- * a named error, and offering them would complete a line that cannot run.
+ * Only what the runtime actually answers: `$secrets` and `$evaluateExpression`
+ * exist in n8n but are refused here with a named error, and offering them would
+ * complete a line that cannot run.
  * The per-mode roots are listed for both modes, since which one applies is
  * another field of the same node.
  */
@@ -76,8 +76,10 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: '$json', type: 'variable', detail: 'item JSON', info: "The current item's JSON." },
 	{ label: '$binary', type: 'variable', detail: 'item binary', info: "The current item's binary attachments." },
 	{ label: '$itemIndex', type: 'variable', detail: 'item index' },
-	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier." },
+	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier, and $node['Loop'].context.noItemsLeft how far a loop is." },
 	{ label: '$items', type: 'function', detail: '(name, output?, run?)', info: "n8n's older way to read a node's items." },
+	{ label: '$prevNode', type: 'variable', detail: 'name, outputIndex, runIndex', info: 'The node that handed the current item over.' },
+	{ label: '$jmespath', type: 'function', detail: '(data, query)', info: "Picks data with a JMESPath query: $jmespath($json, 'rows[*].name')." },
 	{ label: '$workflow', type: 'variable', detail: 'id, name, active' },
 	{ label: '$execution', type: 'variable', detail: 'id, mode, test, resumeUrl' },
 	{ label: '$env', type: 'variable', detail: 'allowlisted environment' },
@@ -94,6 +96,15 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: 'require', type: 'function', detail: 'crypto, lodash, luxon, util, buffer, url' },
 	{ label: 'console.log', type: 'function', detail: 'kept with the node run' }
 ];
+
+/** What a Python Code node's code is given: its items, and no more of n8n's names. */
+export const PYTHON_NODE_GLOBALS: readonly Completion[] = [
+	{ label: '_items', type: 'variable', detail: 'all items', info: 'The input items, in "Run once for all items" mode. A field is _items[0]["json"]["name"].' },
+	{ label: '_item', type: 'variable', detail: 'current item', info: 'The current input item, in "Run once for each item" mode. A field is _item["json"]["name"].' }
+];
+
+/** One step in, as each language writes it; Python reads it, so it has to match code that was pasted. */
+const INDENT: Partial<Record<CodeLanguage, string>> = { go: '\t', python: '    ' };
 
 /** `$('Name')` for each node the code can read, the form n8n's own examples use. */
 export function nodeReferenceCompletions(names: readonly string[]): Completion[] {
@@ -151,7 +162,7 @@ export function languageSupport(language: CodeLanguage, nodeNames: readonly stri
 				})
 			];
 		case 'python':
-			return python();
+			return [python(), pythonLanguage.data.of({ autocomplete: ifNotIn(['String', 'FormatString', 'Comment'], completeFromList(PYTHON_NODE_GLOBALS)) })];
 		case 'json':
 			return json();
 	}
@@ -245,8 +256,8 @@ export function codeEditorExtensions(options: CodeEditorOptions): Extension[] {
 		closeBrackets(),
 		autocompletion({ icons: false }),
 		highlightActiveLine(),
-		indentUnit.of(options.language === 'go' ? '\t' : '  '),
-		EditorState.tabSize.of(options.language === 'go' ? 4 : 2),
+		indentUnit.of(INDENT[options.language] ?? '  '),
+		EditorState.tabSize.of(options.language === 'go' || options.language === 'python' ? 4 : 2),
 		keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
 		syntaxHighlighting(codeHighlightStyle),
 		codeEditorTheme,

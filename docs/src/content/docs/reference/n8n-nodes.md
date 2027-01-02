@@ -101,11 +101,10 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 Not in the report, and the same in the Gmail node:
 
-- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
-  their names.
+- With **Simplify** on, the `labelIds` stay beside `labels`, which has their names.
 - With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
-  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
-- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  it, such as `from.value`, `textAsHtml` and `headers`.
+- n8n's names, such as `From`, `labels` and `from.value`, come with **Message fields** on **With
   details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
@@ -155,10 +154,18 @@ trigger.
 ### Merge
 
 - The SQL Query mode is `blocking`.
-- Where two inputs have a field of the same name, the last input's value stays, as n8n does it
-  by default. Another choice is `lossy`.
-- A join on two fields with different names uses the first name for both inputs. Rename
-  one of the fields before the Merge.
+- Combining by position with *Include Any Unpaired Items* and *Always Add Input Number* is
+  `lossy`: the fields of an unpaired item get no number here.
+- A match on fields with a number on every clashing name takes two inputs, no more.
+- Version 1's *Merge By Index* with a left join is `lossy`.
+
+Not in the report: objects that both items have are merged, as in n8n, and a list of the
+later item replaces the other.
+
+### Split Out
+
+Not in the report: an object is split into its values in the order of their names. n8n has
+them in the order they were written.
 
 ### Switch
 
@@ -167,22 +174,32 @@ expression gives 0. It is `blocking` when the number of outputs is an expression
 
 ### Wait
 
-A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
-an email, and the report says so. For a person's answer, use a form or [a message that waits
-for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
+A Wait for a webhook call keeps its HTTP method. Without one it is a GET, n8n's default, where
+a new Wait here takes a POST. A `HEAD` is `lossy` and becomes a GET. So are its authentication
+and its response. Programs that preview links end a GET wait too, so for a person's answer use
+a form or [a message that waits for a response](/guides/ask-a-person/). A Wait imported before
+0.2.0 goes on with a POST until you set its *HTTP method*.
 
 ### Loop Over Items
 
-Versions 1 and 2 are `blocking` when another node reads `noItemsLeft`, `currentRunIndex`
-or `maxRunIndex` from the loop. Connect the loop's `done` output to what the If's true
-branch led to, and delete the If. `done` gives the output of all batches, where n8n's If
-passed on the last one only, so check the nodes after it.
+- Versions 1 and 2 have one output. It becomes `loop`, and an If on `noItemsLeft` that leaves the loop
+  works as in n8n.
+- Such a loop is `blocking` when code gathers its batches with an earlier run of a step, as in
+  `$items('Step', 0, run)`: only the latest run is kept. Connect `done`, which gives the output of all
+  batches, in place of that code.
+- `$('Step').item` of a later step in the loop reads the round before, where one item came back into the
+  loop, and is an error where more did. In n8n it gives nothing. `.first()`, `.last()` and `.all()` read
+  the same in both.
+- A loop that ended starts again by itself when new items come in. In n8n it needs *Reset* for that.
 
 ### Form
 
 - A Custom HTML field shows its text only, and custom CSS is dropped.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
+- An answer is stored under its field's label. n8n uses the **Custom Field Name** of a
+  newer form (from 2.4). The report names each such field. Change the expressions that
+  read it.
 - An ending that returns a file is `blocking`. Show a completion screen.
 - The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 
@@ -248,6 +265,10 @@ Not in the report:
 
 ### Sort
 
+An import sets **Order of texts** to ignore case, with items without the field last, as in n8n.
+One difference is left: in a field that has numbers and texts such as `"10"` and `"2"`, the
+texts sort as numbers here.
+
 A comparator you wrote in **Code** runs as it is, with two differences. Neither is in
 the report:
 
@@ -257,6 +278,8 @@ the report:
 
 ### Date & Time
 
+- The difference between dates in several units, and the result without the input fields,
+  come in as n8n has them.
 - Version 1 formats with Moment. Its tokens become Luxon's: `YYYY-MM-DD[T]HH:mm` is
   `yyyy-MM-dd'T'HH:mm` here. Luxon has nothing for `Do`, `dd` or a small `am`, so the
   report says what they write instead.
@@ -277,10 +300,20 @@ the report:
 Not in the report: what n8n remembered from earlier executions stays in n8n. The first
 run lets every item through once.
 
+### Split Out
+
+An object splits into its values, in the order of their names. n8n takes them in the order
+they were added.
+
+### Summarize
+
+The fields of the result keep n8n's names, such as `sum_order_total` for `order.total`. Columns
+that join texts with different separators get the first one, and the report says so.
+
 ### Rename Keys
 
-Renaming by regular expression is `blocking`, and yet the workflow activates. Until you
-handle those fields some other way, they keep their names.
+Renames by regular expression become **Patterns**. A pattern that looks ahead or back, such
+as `a(?=b)`, is `blocking`: the step stops until you write it another way.
 
 ### Compare Datasets
 
@@ -311,7 +344,8 @@ placeholder, and the reason names it.
 
 - It writes CSV, XLSX, JSON, text, and a file from base64. HTML, iCalendar, ODS, RTF,
   the old XLS format and encodings other than UTF-8 become placeholders.
-- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order.
+- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order. Name
+  them in the option **Columns** to set the order.
 
 ### Extract From File
 
@@ -335,7 +369,9 @@ placeholder, and the reason names it.
 ### Crypto
 
 Signing works with RSA or elliptic-curve PEM keys over SHA1, SHA256, SHA384 or SHA512.
-Another algorithm makes the node a placeholder.
+Another algorithm makes the node a placeholder, and so does a hash or HMAC of a file: the
+node here reads text. The secret or private key that n8n keeps in a credential (version 2)
+goes on the node.
 
 ### Compression
 
@@ -440,7 +476,7 @@ of the missing ones.
 | Excel | Workbook: Delete. Sheet: Clear, Delete, Update, Append or Update. Table: Convert to Range, Delete |
 | GitHub | Anything but issues, files, repositories, releases, reviews, users and organizations. The GitHub Trigger |
 | Google Analytics | Universal Analytics, which Google has shut down |
-| Google Docs | Signing in with a service account. Updates that do more than insert, replace and delete text |
+| Google Docs | Updates that do more than insert, replace and delete text |
 | Google Sheets | Version 3. Creating and deleting tabs or spreadsheets in versions 1 and 2 |
 | Notion | Version 1. The User resource, downloading files, mentions and equations |
 | Outlook | Calendars, contacts, events, Send and Wait. Draft: Get, Update, Delete. Folder: all but Get Many |
@@ -479,8 +515,8 @@ split the read.
 
 - Sign in with a Basic, Header, Bearer, Query, Custom or OAuth2 credential, or with a
   service's own type that KilasFlow has. Digest and OAuth1 are `blocking`.
-- Pagination and batching are dropped. The node sends one request for each item, without
-  pauses. Build a loop to read more pages or to slow it down.
+- [Pagination](/guides/lists-in-pages/) and batching are kept. Without a limit in n8n, the step
+  gets at most 1,000 pages for each item, and fails if there are more. A tool has no batches.
 - Certificates are always checked. A server with a private or self-signed one fails.
 
 Not in the report:
@@ -490,6 +526,8 @@ Not in the report:
   [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes).
 - An object inside the JSON for the query fails the item. Lists work.
+- As an agent's tool, it sends `null` for a body field whose expression finds nothing. In n8n,
+  and as a step here, the field is left out.
 
 ### PostgreSQL and MySQL
 
@@ -502,6 +540,10 @@ Not in the report:
 
 Not in the report:
 
+- JSON and array columns are objects and lists, as in n8n. Arrays of `bigint` and `numeric`
+  follow *Output large-format numbers as*, so they hold text by default. An array of an enum
+  stays text, `{a,b}`: select it as `moods::text[]`. MariaDB has no JSON type, so such a column
+  is text there.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - A `bytea` or `BLOB` value that is no text comes as hex: `\x89504e47` from PostgreSQL,
@@ -603,16 +645,35 @@ Not in the report:
   were read from. In n8n each deletion moves the rows below it.
 - Not in the report: deleting a spreadsheet needs the `drive.file` permission. Connect
   an older credential again. Only the file's owner can delete it.
+- Not in the report: on a sheet without a header row, the columns come out in alphabetical order.
+  Write the header row first to choose the order.
+
+### Google Calendar
+
+Not in the report:
+
+- **First occurrence** in Get many also lists a series that was created before **After**. n8n leaves
+  it out.
+- n8n's node up to version 1.2 adds `nextOccurrence` to a recurring event. Use **Return next
+  occurrence** in Get, or **Next occurrence** in Get many.
 
 ### Google Drive
 
 Not in the report: a workflow imported with an older version lists files where n8n uploads one or
 makes a folder. Import it again, or set **Operation** by hand.
 
+### Google service accounts
+
+Google Drive, Docs, Sheets, Gmail and their triggers that signed in with a service account import
+that way. Attach a [Google Service Account](/concepts/credentials/#google-service-accounts)
+credential. For Gmail it has to name the user to act as.
+
+n8n's Calendar and Tasks nodes don't have this sign-in, so an export leaves it out and says so.
+
 ### Google Docs
 
-Not in the report: Create can put a document only in a folder that this app made. The
-credential asks Google for no more than `drive.file`.
+Not in the report: with OAuth2, Create can put a document only in a folder that this app made.
+The credential asks Google for no more than `drive.file`.
 
 ### Google Tasks
 
@@ -834,6 +895,9 @@ the n8n credential is not used.
 - In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
   n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
   the model filled in.
+- In every tool, `$itemIndex` is the place of the item the agent answers, and
+  `$('Name').item` is the item it came from. `$input` holds that one item alone, where n8n
+  gives all of them.
 
 ### Human review
 
@@ -882,9 +946,10 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 
 - These import: messaging a model, reading and drawing images, and transcribing,
   translating and speaking audio.
-- The operation `response`, the default from version 2, becomes a placeholder. Use an
-  OpenAI node, a Basic LLM Chain or an AI Agent with an OpenAI Chat Model, and copy the
-  prompt.
+- From version 2, a message goes out as a chat completion. The steps after it still read
+  the answer under `output[0].content[0].text`. A message with a picture or a file in it, one
+  of OpenAI's own tools, a stored prompt or a conversation that OpenAI keeps becomes a
+  placeholder.
 - The Assistant and Thread resources are `blocking`, because OpenAI shut that API down.
   Rebuild the step as an AI Agent.
 
@@ -897,9 +962,10 @@ Not in the report:
 
 ### Google Gemini
 
-Messaging a model imports. Images, audio, video, documents and files become
-placeholders, and so does a message with a built-in tool such as Google Search. Attach a
-`googleGeminiApi` credential.
+Messaging a model imports, and the steps after it still read the answer under
+`content.parts[0].text`. Images, audio, video, documents and files become placeholders, and
+so does a message with a built-in tool such as Google Search. Attach a `googleGeminiApi`
+credential.
 
 ### Embeddings
 
@@ -939,7 +1005,7 @@ Not in the report:
 
 It reads the files that items carry, or their text. A file is stored as one text, which
 the splitter cuts. n8n starts a new document at each page of a PDF, each row of a CSV and
-each value of a JSON file. Word and EPUB files can't be read.
+each value of a JSON file. An EPUB file can't be read.
 
 ### Question and Answer Chain
 
@@ -962,8 +1028,7 @@ text in a script without spaces between words gives larger chunks.
 A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 `blocking`. These are not in the report:
 
-- A Word or EPUB file fails the node. Extract its text first. An item without text fails
-  it too.
+- An EPUB file fails the node, and so does an item without text.
 - An item that splits into more than 100 chunks fails. Raise **Max chunks**, up to
   1,000.
 - With JSON input, the fields are read in the order of their names, not in the item's
@@ -979,17 +1044,26 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 ### Information Extractor
 
-A JSON example or a JSON schema becomes a list of attributes when it is flat: texts,
-numbers and true or false. A list, an object, a whole number or a fixed set of
-choices in it is `blocking`. Add that attribute by hand.
+A JSON example and a JSON schema cross as they are, with lists, objects and expressions in
+them. These differ:
 
-Every attribute is required here, so the model is asked for all of them. In n8n it may
-leave out one that is not marked **Required**.
+- **Required** of an attribute carries across. One imported from n8n is optional unless it was
+  switched on there. One added here is required until you switch it off. An optional attribute
+  is `null` in the output, or left out, when the text does not state it.
+- Before version 1.2 the model could leave any field of an example out. Such an example
+  becomes a JSON schema in which nothing is required.
+- A schema with `$ref` in it is `blocking`. Write the shared part out where it is used.
+- n8n's own built-in example or schema is not in the file, so it is `blocking`. Write
+  yours.
 
 ### Text Classifier
 
 With **Allow Multiple Classes To Be True** on, it becomes a placeholder. An item leaves
 on one output here.
+
+**Discard Item** and **Output on Extra 'Other' Branch** work as in n8n. KilasFlow also
+has **Pick the closest category**. n8n has no such option, so on export that node
+discards the item instead, and the report says so.
 
 ### App nodes as tools
 
@@ -1038,7 +1112,7 @@ Not in the report:
 | n8n node type | KilasFlow node type |
 | --- | --- |
 | `n8n-nodes-base.code` (JavaScript) | `kilasflow.jsCode` |
-| `n8n-nodes-base.code` (Python) | `kilasflow.foreignCode`, which does not run |
+| `n8n-nodes-base.code` (Python) | `kilasflow.pyCode` where [Python is on](/guides/code-python/), or else `kilasflow.foreignCode`, which does not run |
 | `n8n-nodes-base.function` (legacy) | `kilasflow.foreignCode`, which does not run |
 | `n8n-nodes-base.functionItem` (legacy) | `kilasflow.foreignCode`, which does not run |
 

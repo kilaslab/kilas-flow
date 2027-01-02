@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"net/url"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	nethtml "golang.org/x/net/html"
+
+	"github.com/kilaslab/kilas-flow/internal/expression"
 )
 
 // FormField is one field a hosted form declares.
@@ -246,7 +249,7 @@ func FormFieldsFromRows(entries []any) []FormField {
 			field.Multiple, _ = row["multipleFiles"].(bool)
 			field.Accept = strings.TrimSpace(text(row["acceptFileTypes"]))
 		}
-		field.Value = fieldValueText(row["fieldValue"])
+		field.Value = text(row["fieldValue"])
 		field.HTML = text(row["html"])
 		if field.Kind == formFieldHTML {
 			// Content, not a control: there is nothing to require.
@@ -260,12 +263,12 @@ func FormFieldsFromRows(entries []any) []FormField {
 		optionRows, _ := options["values"].([]any)
 		for _, optionRow := range optionRows {
 			switch typed := optionRow.(type) {
-			case string:
-				if option := strings.TrimSpace(typed); option != "" {
-					field.Options = append(field.Options, option)
-				}
 			case map[string]any:
 				if option := strings.TrimSpace(text(typed["option"])); option != "" {
+					field.Options = append(field.Options, option)
+				}
+			default:
+				if option := strings.TrimSpace(text(optionRow)); option != "" {
 					field.Options = append(field.Options, option)
 				}
 			}
@@ -275,24 +278,22 @@ func FormFieldsFromRows(entries []any) []FormField {
 	return fields
 }
 
+// text is a setting of a page as it is shown. An expression gives a number, a switch or a
+// date as what it is, and so does a form defined using JSON.
 func text(value any) string {
-	typed, _ := value.(string)
-	return typed
-}
-
-// fieldValueText reads a value that may be stored as text or as a number or a
-// boolean, which is how a hidden field's value arrives from a JSON definition.
-func fieldValueText(value any) string {
 	switch typed := value.(type) {
-	case nil:
-		return ""
 	case string:
 		return typed
-	case float64, bool, int, int64:
+	case float64:
+		// Not the shortest form, which is 6.28e+12 for a phone number.
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case bool, int, int64, json.Number:
 		return fmt.Sprint(typed)
-	default:
-		return ""
 	}
+	if at, isDate := expression.DateOf(value); isDate {
+		return expression.DateText(at)
+	}
+	return ""
 }
 
 // RenderForm builds the hosted page.
@@ -485,7 +486,7 @@ func renderField(field FormField, state fieldState) string {
 		return "<div class=\"field\" id=\"field-" + strconv.Itoa(state.index) + "\">\n<label for=\"" + name + "\">" + name + mark + "</label>\n" + control + "\n" + problem + "</div>\n"
 	}
 	identity := " id=\"" + name + "\" name=\"" + name + "\""
-	value := html.EscapeString(fieldValueText(state.value))
+	value := html.EscapeString(text(state.value))
 	switch field.Kind {
 	case formFieldHidden:
 		return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + html.EscapeString(field.Value) + "\">\n"

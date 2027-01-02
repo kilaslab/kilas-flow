@@ -30,12 +30,19 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | File<br />`file` | string<br />A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
 | Binary Property<br />`binaryPropertyName` | string<br />The item's binary property to upload. Leave empty to send the File field instead. |
 | Caption<br />`caption` | string<br />Text shown under the attachment. |
-| Parse Mode<br />`parseMode` | options<br />How Telegram reads the markup in the text. One of `Markdown`, `MarkdownV2` or `HTML`. |
+| Parse Mode<br />`parseMode` | options<br />How Telegram reads the markup in the text. Text that it cannot read this way, such as a single \_ in Markdown, goes out as plain text. One of `Markdown`, `MarkdownV2` or `HTML`. |
 | Reply Markup<br />`replyMarkup` | json<br />An inline keyboard or reply keyboard, as the Bot API's JSON. |
 | Reply To Message ID<br />`replyToMessageId` | number<br />Answer a specific message. |
 | Message Thread ID<br />`messageThreadId` | number<br />The topic of a group to post in, as `message_thread_id` of a message in it says. Leave empty for the general topic. |
 | Disable Notification<br />`disableNotification` | boolean<br />Deliver silently. |
 | Disable Link Preview<br />`disableLinkPreview` | boolean<br />Show no preview of a link in the text. |
+| File Name<br />`fileName` | string<br />The name the uploaded file gets in the chat, with its ending, such as invoice.pdf. The file's own unless set. |
+| Protect Content<br />`protectContent` | boolean<br />Keep people from forwarding and saving the message. |
+| Duration<br />`duration` | number<br />How long it plays, in seconds. |
+| Width<br />`width` | number<br />In pixels. |
+| Height<br />`height` | number<br />In pixels. |
+| Performer<br />`performer` | string<br />Who plays it, as Telegram's music player shows. |
+| Track Title<br />`trackTitle` | string<br />What it is called, as Telegram's music player shows. |
 | Media<br />`media` | json<br />The Bot API's media array for an album. |
 | Latitude<br />`latitude` | number<br />Latitude of the point. |
 | Longitude<br />`longitude` | number<br />Longitude of the point. |

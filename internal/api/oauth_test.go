@@ -163,6 +163,7 @@ func startConnect(t *testing.T, handler http.Handler, fake *fakeGoogle, credenti
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/credentials/"+credentialID+"/oauth/start", nil)
 	request.Header.Set("Origin", "https://editor.example")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

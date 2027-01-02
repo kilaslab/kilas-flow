@@ -53,8 +53,10 @@ const (
 // word a reason differently, suggest another node, or import the node outright,
 // and the placeholder still says what it was told; importing the workflow
 // again refreshes them. replacementType is the stable part, a node type the
-// editor resolves against the catalogue it has now. Translating the
-// importer's prose is out of scope: the report is English everywhere.
+// editor resolves against the catalogue it has now. The report is English
+// everywhere but in the editor, which says the common sentences in its own
+// language: one reworded here is reworded in import-reasons.id.ts too, or read
+// in English there.
 
 // workflowToolType is the node an agent tool with no tool form here is rebuilt
 // as: a Workflow Tool whose sub-workflow runs the step node that does exist.

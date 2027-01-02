@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -67,7 +66,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	for index, item := range items {
 		node, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		resolved[index] = node
 	}
@@ -189,12 +188,12 @@ func (run *sheetsRun) sheetsOf(resolved []workflow.IRNode, docID string, ref she
 		var err error
 		if document, set := named(index, "documentId"); set && document != firstDocument {
 			if target.docID, err = sheetsDocumentID(resolved[index].Parameters["documentId"]); err != nil {
-				return nil, run.errorf("item %d: %v", index, err)
+				return nil, run.errorf("item %d: %v", run.itemNumber(index), err)
 			}
 		}
 		if sheet, set := named(index, "sheetName"); set && sheet != firstSheet {
 			if target.ref, err = sheetsSheetRef(resolved[index].Parameters["sheetName"]); err != nil {
-				return nil, run.errorf("item %d: %v", index, err)
+				return nil, run.errorf("item %d: %v", run.itemNumber(index), err)
 			}
 		}
 		at := slices.IndexFunc(targets, func(known sheetsTarget) bool { return known.docID == target.docID && known.ref == target.ref })
@@ -222,11 +221,13 @@ func (run *sheetsRun) onSheet(operation string, items []workflow.Item, resolved 
 	// for it.
 	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(resolved[0].Parameters["options"])["useAppend"])
 	if operation != SheetsOperationRead && !appendsAtOnce {
-		release, err := sheetsWriters.acquire(run.ctx, run.request.Execution.TenantID, target.docID)
+		holds, release, err := sheetsWriters.acquire(run.ctx, run.request.Execution.TenantID, target.docID)
 		if err != nil {
 			return nil, run.errorf("other runs are writing this spreadsheet: %w", err)
 		}
-		defer release()
+		before := run.ctx
+		run.ctx = holds
+		defer func() { run.ctx = before; release() }()
 	}
 	tab, err := run.findTab(target.ref)
 	if err != nil {
@@ -280,21 +281,23 @@ func (run *sheetsRun) errorf(format string, args ...any) error {
 	return fmt.Errorf("node %q: %w", run.ir.Name, fmt.Errorf(format, args...))
 }
 
-// itemNumber is the place in the input of an item in hand, for an error about it.
+// itemNumber is the place in the input of an item in hand, for an error about it. The
+// first is 1, as in the errors of the other steps.
 func (run *sheetsRun) itemNumber(index int) int {
 	if index < len(run.origin) {
-		return run.origin[index]
+		index = run.origin[index]
 	}
-	return index
+	return run.request.ItemOffset + index + 1
 }
 
 // --- Locators ------------------------------------------------------------------
 
 var (
 	sheetsDocumentIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	sheetsDocumentURL       = regexp.MustCompile(`/spreadsheets/d/([A-Za-z0-9_-]+)`)
-	sheetsGidInURL          = regexp.MustCompile(`[#?&]gid=([0-9]+)`)
-	sheetsGidText           = regexp.MustCompile(`^(?:gid=)?([0-9]+)$`)
+	// A browser signed in to several accounts has /u/0/ in its links.
+	sheetsDocumentURL = regexp.MustCompile(`/spreadsheets/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]+)`)
+	sheetsGidInURL    = regexp.MustCompile(`[#?&]gid=([0-9]+)`)
+	sheetsGidText     = regexp.MustCompile(`^(?:gid=)?([0-9]+)$`)
 )
 
 // sheetsDocumentID reads the spreadsheet a locator names: its ID, or the ID
@@ -532,11 +535,11 @@ func sheetsCellText(value any) string {
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)
 		}
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return ""
 		}
-		return string(encoded)
+		return encoded
 	}
 }
 
@@ -561,6 +564,10 @@ func clonePaired(origin *workflow.PairedItem) *workflow.PairedItem {
 type sheetsFilter struct {
 	column string
 	value  string
+	// nothing is a value that an expression did not find, such as a field the item
+	// does not have. No row has it: read as empty text it would be every row whose
+	// cell is empty, and a customer looked up without an address is not one of those.
+	nothing bool
 }
 
 func (run *sheetsRun) readAll(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
@@ -765,7 +772,8 @@ func readFilters(raw any) []sheetsFilter {
 		if column == "" {
 			continue
 		}
-		filters = append(filters, sheetsFilter{column: column, value: sheetsCellText(fields["lookupValue"])})
+		value, set := fields["lookupValue"]
+		filters = append(filters, sheetsFilter{column: column, value: sheetsCellText(value), nothing: set && value == nil})
 	}
 	return filters
 }
@@ -775,6 +783,9 @@ func readFilters(raw any) []sheetsFilter {
 // the first row found at all. AND walks the rows once.
 func matchFilters(candidates []map[string]any, filters []sheetsFilter, anyOf, firstOnly bool) []map[string]any {
 	matches := func(candidate map[string]any, filter sheetsFilter) bool {
+		if filter.nothing {
+			return false
+		}
 		if checked, isBool := candidate[filter.column].(bool); isBool {
 			// A checkbox reads TRUE in the sheet and true here.
 			return strings.EqualFold(filter.value, strconv.FormatBool(checked))

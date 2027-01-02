@@ -103,9 +103,9 @@ test('a schedule is deleted through its row menu, and focus moves to the next on
 	await apiJson(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
 	for (const cron of ['0 1 * * *', '0 2 * * *']) await createSchedule(server.baseURL, { workflowId: workflow.id, cron, active: true });
 	await page.goto(`${server.baseURL}/schedules`);
-	const name = 'E2E Row Schedule (0 1 * * *)';
+	const name = 'E2E Row Schedule (At 01:00, every day, UTC)';
 	await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
-	await destroyWithKeyboard(page, name, 'Delete', `Delete ${name}?`, 'Delete', actions(page, 'E2E Row Schedule (0 2 * * *)'));
+	await destroyWithKeyboard(page, name, 'Delete', `Delete ${name}?`, 'Delete', actions(page, 'E2E Row Schedule (At 02:00, every day, UTC)'));
 	await expect(actions(page, name)).toHaveCount(0);
 	const left = await apiJson(server.baseURL, 'GET', '/schedules');
 	expect(left.map((schedule: { cron: string }) => schedule.cron)).toEqual(['0 2 * * *']);
@@ -121,7 +121,7 @@ test('a schedule that cannot be deleted keeps its row and says why in the dialog
 			: route.fallback()
 	);
 	await page.goto(`${server.baseURL}/schedules`);
-	const name = 'E2E Kept Schedule (0 3 * * *)';
+	const name = 'E2E Kept Schedule (At 03:00, every day, UTC)';
 	await openMenu(page, name);
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog');
@@ -234,7 +234,7 @@ test('every list draws its row actions as 24 px icon buttons with a tooltip, and
 		{ path: '/datastores', row: page.getByRole('list', { name: 'Data tables' }).getByRole('listitem'), inline: 'Rename E2E Row Pattern' },
 		{ path: '/settings', row: page.getByRole('list', { name: 'API keys' }).getByRole('listitem'), inline: null },
 		{ path: '/settings', row: page.getByRole('list', { name: 'Variables' }).getByRole('listitem'), inline: 'Edit E2E_ROW_PATTERN' },
-		{ path: '/schedules', row: page.getByRole('list', { name: 'Schedules' }).getByRole('listitem'), inline: 'Edit E2E Row Pattern (0 1 * * *)' },
+		{ path: '/schedules', row: page.getByRole('list', { name: 'Schedules' }).getByRole('listitem'), inline: 'Edit E2E Row Pattern (At 01:00, every day, UTC)' },
 		{ path: '/apis', row: page.getByRole('list', { name: 'Endpoint keys' }).getByRole('listitem'), inline: null }
 	];
 	for (const { path, row: all, inline } of lists) {

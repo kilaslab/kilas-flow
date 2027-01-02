@@ -212,3 +212,42 @@ func sizeOfPattern(tree *syntax.Regexp) int {
 	}
 	return size
 }
+
+// Replacer replaces the first match of a regular expression that a workflow brings
+// outside an expression. It reads the pattern and the replacement, with its $1, as
+// JavaScript does, and has the limits of an expression for each text. It is not for
+// several goroutines at once.
+type Replacer struct {
+	pattern *pattern
+	with    string
+	place   Context
+	engine  evaluator
+}
+
+// NewReplacer reads the pattern, which is written without the slashes around it. ctx
+// ends a replacement that is still running.
+func NewReplacer(ctx context.Context, source, with string, ignoreCase bool) (*Replacer, error) {
+	flags := ""
+	if ignoreCase {
+		flags = "i"
+	}
+	read, err := newPattern(source, flags)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := compiledPatterns.get(read); err != nil {
+		return nil, err
+	}
+	return &Replacer{pattern: read, with: with, place: Context{Done: ctx.Done()}}, nil
+}
+
+// Replace is text with its first match replaced.
+func (replacer *Replacer) Replace(text string) (string, error) {
+	replacer.engine = evaluator{ctx: &replacer.place, kept: replacer.engine.kept}
+	defer replacer.engine.leave()
+	made, err := replacer.engine.replacePattern(replacer.pattern, text, replacer.with, false)
+	if err != nil {
+		return "", err
+	}
+	return made.(string), nil
+}

@@ -84,6 +84,9 @@ func redisCondition(parameters map[string]any) string {
 	return textValue(parameters["condition"], redisStoreAlways)
 }
 
+// redisKeyLabels are the parameters that name a key, which has to be each item's own.
+var redisKeyLabels = map[string]string{"key": "Key", "list": "List"}
+
 // redisRequiredText names, per operation, the text parameters that must be
 // set. Shared by save-time validation and the run.
 var redisRequiredText = map[string][]string{
@@ -230,7 +233,7 @@ func redisNode() node.Definition {
 				}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("With a text in front of an expression that comes to nothing, every item without a value uses one key."),
 		ExecutorID:     RedisExecutorID,
 		Validate:       validateRedis,
 	}
@@ -295,9 +298,10 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	// on its own configuration rather than on a connection.
 	perItem := make([]map[string]any, 0, len(items))
 	for index, item := range items {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		context := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		operation := textValue(resolved["operation"], redisOperationInfo)
 		required, known := redisRequiredText[operation]
@@ -306,7 +310,12 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		}
 		for _, key := range required {
 			if redisText(resolved, key) == "" {
-				return nil, fmt.Errorf("node %q: %s is required for the %s operation", ir.Name, key, operation)
+				return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %s is required for the %s operation", ir.Name, key, operation))
+			}
+			if label := redisKeyLabels[key]; label != "" && !workflow.KeepsOldResults(ir.Settings) {
+				if err := refuseSharedKey(ir.Parameters[key], redisText(resolved, key), label, context); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
 			}
 		}
 		perItem = append(perItem, resolved)
@@ -336,7 +345,7 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		operation := textValue(parameters["operation"], redisOperationInfo)
 		produced, err := run.one(operation, parameters, items[index])
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %s: %w", ir.Name, operation, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %s: %w", ir.Name, operation, err))
 		}
 		output = append(output, produced...)
 		// Info describes the server, not an item: it is asked once however

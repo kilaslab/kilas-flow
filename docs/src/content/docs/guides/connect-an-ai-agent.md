@@ -66,6 +66,14 @@ hermes mcp add kilasflow --url https://flows.example.com/mcp --auth header
 Another agent takes the same two things as a remote MCP server with the *streamable HTTP*
 transport and an `Authorization: Bearer` header.
 
+### Every command
+
+The agent gets the tools a job needs, which keeps its list short. One that also looks after
+your workflows can have every command its key may use: schedules, variables, earlier
+versions, rows of data tables, the API's request log and more. Put `?tools=all` after the
+address, as in `https://flows.example.com/mcp?tools=all`. It works with a key, not with an
+app that signs in, and the key may do no more than before.
+
 ### Add the plugin
 
 It teaches the agent which jobs to hand to KilasFlow and how to build them.
@@ -92,13 +100,16 @@ In Claude Code the plugin also connects: skip the command above, type
 > Build it in KilasFlow and test it.
 
 The agent looks up the nodes, saves the workflow, runs it and reads what each step did.
-It then gives you a link to the workflow. Two things are yours to do there:
+It then gives you a link to the workflow. Three things are yours to do there:
 
 - **Add the credentials.** The agent can use the ones you have saved, but can't read or
   add any.
 - **Switch it on.** Until then its schedule doesn't start it. To let the agent do this
   for the workflows it makes itself, tick **Switch on the workflows it makes itself** when
-  you make its key. Yours stay out of its reach.
+  you make its key. It may then also try them on
+  [staging](/concepts/api-endpoints/#staging), promote them and go back. Yours stay out of
+  its reach, and only you can let staging share a credential or data table that the
+  workflow uses live.
 
 ## Claude, ChatGPT and OpenAI Dots
 
@@ -146,6 +157,8 @@ server {
 | Read, make and change workflows in your workspace | Switch your workflows on or off, or delete one |
 | Run a workflow and read the results | Read a saved credential, or save one |
 | Use your saved credentials in a workflow | Use Execute Command or a coding agent node |
+| Bring in an n8n workflow, and make a REST API of a data table | Make a key for that API, or a data table and its columns |
+| Read your data tables, when you tick that for the key | Read them through an app that signed in |
 
 What the agent reads goes to its model, and that includes the data in your runs, such as
 customers' messages. A workflow it builds can send a credential to the hosts you allow

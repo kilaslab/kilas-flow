@@ -238,8 +238,14 @@ func compileRegexp(patternStr, flags string) (p *regexpPattern, err error) {
 		}
 	}
 
+	shown, expanded := patternStr, false
 	if unicode {
-		patternStr = convertRegexpToUnicode(patternStr)
+		converted := convertRegexpToUnicode(patternStr)
+		patternStr, err = expandProperties(converted)
+		if expanded = patternStr != converted; err != nil {
+			err = fmt.Errorf("Invalid regular expression: /%s/%s: %w", shown, flags, err)
+			return
+		}
 	} else {
 		patternStr = convertRegexpToUtf16(patternStr)
 	}
@@ -264,6 +270,10 @@ func compileRegexp(patternStr, flags string) (p *regexpPattern, err error) {
 		if err1 != nil {
 			var syntaxError *syntax.Error
 			if !errors.As(err1, &syntaxError) || syntaxError.Code != syntax.ErrInvalidRepeatSize {
+				if expanded {
+					err = fmt.Errorf("Invalid regular expression: /%s/%s", shown, flags)
+					return
+				}
 				err = fmt.Errorf("Invalid regular expression (re2): %s (%v)", re2Str, err1)
 				return
 			}
@@ -280,6 +290,10 @@ func compileRegexp(patternStr, flags string) (p *regexpPattern, err error) {
 	if wrapper == nil {
 		wrapper2, err = compileRegexp2(patternStr, multiline, dotAll, ignoreCase, unicode)
 		if err != nil {
+			if expanded {
+				err = fmt.Errorf("Invalid regular expression: /%s/%s", shown, flags)
+				return
+			}
 			err = fmt.Errorf("Invalid regular expression (regexp2): %s (%v)", patternStr, err)
 			return
 		}
@@ -295,6 +309,7 @@ func compileRegexp(patternStr, flags string) (p *regexpPattern, err error) {
 		dotAll:         dotAll,
 		sticky:         sticky,
 		unicode:        unicode,
+		maybeEmpty:     global && wrapper != nil && mayMatchEmpty(re2Str),
 	}
 	return
 }
@@ -1048,11 +1063,9 @@ func (r *Runtime) regexpproto_stdSplitter(call FunctionCall) Value {
 	}
 
 	for _, result := range results {
-		if result.indexes[0] == result.indexes[1] {
-			// FIXME Ugh, this is a hack
-			if result.indexes[0] == 0 || result.indexes[0] == targetLength {
-				continue
-			}
+		// An empty match splits nothing off right behind the last one, nor at the end.
+		if result.indexes[0] == result.indexes[1] && (result.indexes[0] == lastIndex || result.indexes[0] == targetLength) {
+			continue
 		}
 
 		if lastIndex != result.indexes[0] {

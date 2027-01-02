@@ -206,7 +206,7 @@ func lex(source string) ([]token, error) {
 
 // multiCharacterOperators is ordered longest first, so `===` never lexes as
 // `==` followed by `=`.
-var multiCharacterOperators = []string{"...", "===", "!==", "?.", "??", "=>", "==", "!=", "<=", ">=", "&&", "||"}
+var multiCharacterOperators = []string{"...", "===", "!==", "?.", "??", "=>", "==", "!=", "<=", ">=", "&&", "||", "**"}
 
 func lexPunct(source string, position int) (string, error) {
 	for _, operator := range multiCharacterOperators {
@@ -654,7 +654,11 @@ func (p *parser) parseMultiplicative() (node, error) {
 	return p.parseBinary(p.parseUnary, "*", "/", "%")
 }
 
-func (p *parser) parseUnary() (node, error) {
+func (p *parser) parseUnary() (node, error) { return p.parseSigned("") }
+
+// parseSigned reads a value with what stands before it, such as `-` or `!`. after is
+// the one already read.
+func (p *parser) parseSigned(after string) (node, error) {
 	if p.at("!") || p.at("-") || p.at("+") {
 		operator := p.peek().text
 		p.pos++
@@ -663,7 +667,7 @@ func (p *parser) parseUnary() (node, error) {
 			return nil, err
 		}
 		defer leave()
-		operand, err := p.parseUnary()
+		operand, err := p.parseSigned(operator)
 		if err != nil {
 			return nil, err
 		}
@@ -676,13 +680,36 @@ func (p *parser) parseUnary() (node, error) {
 			return nil, err
 		}
 		defer leave()
-		operand, err := p.parseUnary()
+		operand, err := p.parseSigned("typeof")
 		if err != nil {
 			return nil, err
 		}
 		return typeofNode{operand: operand}, nil
 	}
-	return p.parsePostfix()
+	return p.parsePower(after)
+}
+
+// parsePower reads `2 ** 3`, which starts on the right: `2 ** 3 ** 2` is 2 ** 9.
+//
+// `-2 ** 2` is refused, as JavaScript does: whether it is 4 or -4 has to be said.
+func (p *parser) parsePower(after string) (node, error) {
+	base, err := p.parsePostfix()
+	if err != nil || !p.accept("**") {
+		return base, err
+	}
+	if after != "" {
+		return nil, fmt.Errorf("expression has %s before a value with **: put brackets around the part that comes first", after)
+	}
+	leave, err := p.nested()
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	exponent, err := p.parseUnary()
+	if err != nil {
+		return nil, err
+	}
+	return binaryNode{op: "**", left: base, right: exponent}, nil
 }
 
 func (p *parser) parsePostfix() (node, error) {
@@ -930,4 +957,24 @@ func (p *parser) parseArrow() (node, error) {
 		return nil, err
 	}
 	return newArrow(params, patterns, body), nil
+}
+
+// Unescape is the text of a quoted literal, given what stands between its
+// quotes. It is false for one an expression could not read.
+func Unescape(raw string) (string, bool) {
+	var out strings.Builder
+	for index := 0; index < len(raw); {
+		if raw[index] != '\\' {
+			out.WriteByte(raw[index])
+			index++
+			continue
+		}
+		value, next, err := scanEscape(raw, index)
+		if err != nil {
+			return "", false
+		}
+		out.WriteString(value)
+		index = next
+	}
+	return out.String(), true
 }

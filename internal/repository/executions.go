@@ -112,9 +112,13 @@ type nodeRunKey struct {
 // ExecutionFilter narrows an execution history listing. The zero value lists
 // the newest executions across every workflow in the tenant.
 type ExecutionFilter struct {
+	// WorkflowID lists the runs of one workflow, on both its sides.
 	WorkflowID string
-	Statuses   []execution.Status
-	Trigger    execution.Trigger
+	// Environment keeps the runs of one side: EnvironmentProduction or
+	// EnvironmentStaging. Empty keeps both.
+	Environment string
+	Statuses    []execution.Status
+	Trigger     execution.Trigger
 	// StartedAfter and StartedBefore bound the listing by when a run started:
 	// at or after the first, strictly before the second. A zero time leaves
 	// that side open.
@@ -304,6 +308,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	// A retry of a test run is a test run too, whichever revision it runs:
 	// it repeats the trial, it does not promote it to real traffic.
 	run.Test = options.Test || plan != nil && plan.Test
+	run.FromStaging = plan != nil && plan.FromStaging
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -349,6 +354,10 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	}
 	if workflowID == "" {
 		return execution.Record{}, fmt.Errorf("workflow ID is required")
+	}
+	if _, staging := workflow.ProductionID(workflowID); staging && run.retryOfExecution == "" {
+		// Staging answers requests and nothing else starts it.
+		return execution.Record{}, fmt.Errorf("%w: workflow", ErrNotFound)
 	}
 	if catalog == nil {
 		return execution.Record{}, fmt.Errorf("workflow catalog is required for manual run")
@@ -413,7 +422,9 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		// activation already let in, so it keeps that version's rule
 		// (workflow.CompileAdmitted): only an absent field refuses it.
 		var ir workflow.IR
-		if trigger == execution.TriggerManual {
+		if trigger == execution.TriggerManual && run.DestinationNodeID != "" {
+			ir, err = workflow.CompileUpTo(document, catalog, workflow.StopAt{NodeID: run.DestinationNodeID, Exclusive: run.Exclusive})
+		} else if trigger == execution.TriggerManual {
 			ir, err = workflow.Compile(document, catalog)
 		} else {
 			ir, err = workflow.CompileAdmittedUnpinned(document, catalog)
@@ -550,7 +561,7 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 //
 // For a consumed message the claim is taken here, and only under its trigger's
 // lease: without that the answer is ErrLeaseLost, and for a message that has a
-// run already ErrAlreadyQueued.
+// run already ErrAlreadyQueued, and so does one with the ID of a run there is.
 func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -589,7 +600,9 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := claim.take(tx, tenant.ID, executionID); err != nil {
 			return err
 		}
-		if err := tx.Create(&model).Error; err != nil {
+		if err := tx.Create(&model).Error; errors.Is(err, gorm.ErrDuplicatedKey) {
+			return fmt.Errorf("%w: %w", ErrAlreadyQueued, err)
+		} else if err != nil {
 			return err
 		}
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
@@ -775,7 +788,16 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 
 	query := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant.ID)
 	if filter.WorkflowID != "" {
-		query = query.Where("workflow_id = ?", filter.WorkflowID)
+		switch filter.Environment {
+		case EnvironmentProduction:
+			query = query.Where("workflow_id = ?", filter.WorkflowID)
+		case EnvironmentStaging:
+			query = query.Where("workflow_id = ?", workflow.StagingID(filter.WorkflowID))
+		default:
+			query = query.Where("workflow_id IN ?", []string{filter.WorkflowID, workflow.StagingID(filter.WorkflowID)})
+		}
+	} else if filter.Environment != "" {
+		query = query.Where(requestsOf(filter.Environment == EnvironmentStaging))
 	}
 	if len(filter.Statuses) > 0 {
 		statuses := make([]string, 0, len(filter.Statuses))
@@ -1453,8 +1475,9 @@ func (store *GORMExecutionStore) NodeResponsesAfter(ctx context.Context, tenant 
 
 // UpdateRuntime writes a claimed execution's outcome and releases its lease.
 //
-// The record it returns lists the node runs without their payloads (see
-// settledNodeRunColumns); Get reads those.
+// The record it returns is the one it was given, as it ended. Only that of a run that did
+// not succeed is read back with its node runs, without their payloads (see
+// settledNodeRunColumns), to say where it stopped.
 func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant TenantScope, record execution.Record) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1492,6 +1515,8 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// before is set for a run that ended so before: the answer to that write was lost
 	// on its way, and this is the same once more.
 	var before int64
+	succeeded := false
+	store.readWaitAhead(ctx, record.LastWait.ID)
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1523,8 +1548,11 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			if cancelled.Error != nil {
 				return cancelled.Error
 			}
-			affected = cancelled.RowsAffected
-			if affected == 0 {
+			if affected = cancelled.RowsAffected; affected > 0 {
+				if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+					return err
+				}
+			} else {
 				return tx.Model(&executionModel{}).Where("tenant_id = ? AND id = ? AND lease_owner = '' AND finished_at = ?", tenant.ID, record.ID, record.FinishedAt).
 					Count(&before).Error
 			}
@@ -1534,6 +1562,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			record.SetRedactedOutput(execution.Redacted{})
 			output, errorPayload = []byte("null"), cancellationError
 			return recordUsage(tx, tenant.ID, record.ID)
+		}
+		succeeded = record.Status == execution.StatusSucceeded
+		if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+			return err
 		}
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
@@ -1557,8 +1589,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if before > 0 {
 		return store.Get(ctx, tenant, record.ID)
 	}
-	settled, err := store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...)
-	if err != nil {
+	settled := record
+	if succeeded {
+		settled.LeaseOwner, settled.StaticData, settled.LastWait = "", nil, execution.EndedWait{}
+	} else if settled, err = store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...); err != nil {
 		return execution.Record{}, err
 	}
 	// The payloads as just stored; the input never changes after creation.
@@ -2329,6 +2363,8 @@ type ChildExecution struct {
 	// Test carries the parent's test mark onto the child, recorded on the
 	// child's plan so its own page and API read it too.
 	Test bool
+	// FromStaging is recorded there too: the call came from a run on staging.
+	FromStaging bool
 	// Queued leaves the run to whichever worker claims it instead of the
 	// caller. It is then a run of its own, with no parent: it takes one of the
 	// tenant's slots, may wait, and outlives its caller. Who asked for it is
@@ -2410,13 +2446,24 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
-		if !call.Test {
+		if !call.Test && !call.FromStaging {
 			return nil
 		}
-		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
+		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: call.Test, FromStaging: call.FromStaging}).Error
 	})
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
+	}
+	if call.ExecutionID != "" && errors.Is(err, gorm.ErrDuplicatedKey) {
+		// Begun by the caller before, whose connection was gone when the answer came. It
+		// has to be the caller's still: with its lease over it can be a worker's.
+		held, heldErr := store.ExtendLease(ctx, tenant, model.ID, call.LeaseOwner, leaseUntil)
+		if err = heldErr; err == nil && !held {
+			err = fmt.Errorf("sub-workflow run %s went to another worker while the database was away", model.ID)
+		}
+		if err == nil {
+			document, err = store.begunWith(ctx, tenant, &model, document)
+		}
 	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
@@ -2425,8 +2472,23 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		store.wakes.executionQueued(store.db, tenant.ID, model.ID)
 	}
 	record := executionFromModel(model)
-	record.Test = call.Test
+	record.Test, record.FromStaging = call.Test, call.FromStaging
 	return record, document, nil
+}
+
+// begunWith is the document a called run was stored with, where it is not the one at hand:
+// the workflow may have been published anew since.
+func (store *GORMExecutionStore) begunWith(ctx context.Context, tenant TenantScope, model *executionModel, document workflow.Document) (workflow.Document, error) {
+	var begun executionModel
+	if err := store.db.WithContext(ctx).Select("workflow_version_id", "trigger_node_id").
+		Where("tenant_id = ? AND id = ?", tenant.ID, model.ID).Take(&begun).Error; err != nil {
+		return document, mapNotFound(err, "execution")
+	}
+	if begun.WorkflowVersionID == model.WorkflowVersionID {
+		return document, nil
+	}
+	model.WorkflowVersionID, model.TriggerNodeID = begun.WorkflowVersionID, begun.TriggerNodeID
+	return store.RanDocument(ctx, tenant, executionFromModel(*model))
 }
 
 // ActiveDocument reads the document a sub-workflow call to the workflow would
@@ -2454,7 +2516,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 	// another tenant simply does not exist here, so a call naming one is
 	// refused as "not found" rather than reaching across.
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "active workflow")
 	}
 	if parent.ActiveVersionID == nil {
@@ -2473,7 +2535,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 // in activeCallableVersion.
 func latestCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (workflow.Version, error) {
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "workflow")
 	}
 	var versionModel workflowVersionModel

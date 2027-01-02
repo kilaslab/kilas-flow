@@ -443,6 +443,41 @@ func TestImportRefusesDuplicateNodeNames(t *testing.T) {
 	}
 }
 
+// Two nodes of one ID are no such problem: n8n connects by name, and a file a
+// script or a model wrote often repeats an ID.
+func TestImportGivesARepeatedNodeIDANewOne(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "One ID",
+	  "nodes": [
+	    {"id":"n8n-2","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1},
+	    {"id":"n8n-2","name":"One","type":"n8n-nodes-base.noOp","typeVersion":1},
+	    {"id":"c","name":"Two","type":"n8n-nodes-base.noOp","typeVersion":1}
+	  ],
+	  "connections": {
+	    "Manual": {"main": [[{"node":"One","type":"main","index":0}]]},
+	    "One": {"main": [[{"node":"Two","type":"main","index":0}]]}
+	  }
+	}`)
+	result.Document.ID = "one-id"
+	if _, err := workflow.Compile(result.Document, registry(t)); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	names := map[string]string{}
+	for _, node := range result.Document.Nodes {
+		names[node.ID] = node.Name
+	}
+	var edges []string
+	for _, edge := range result.Document.Connections {
+		edges = append(edges, names[edge.Source.NodeID]+" > "+names[edge.Target.NodeID])
+	}
+	slices.Sort(edges)
+	if !slices.Equal(edges, []string{"Manual > One", "One > Two"}) {
+		t.Errorf("connections = %v, want the file's own", edges)
+	}
+}
+
 func TestImportReportsAConnectionToAMissingNode(t *testing.T) {
 	t.Parallel()
 
@@ -674,6 +709,9 @@ func TestExportNamesWhatItCannotCarry(t *testing.T) {
 	if !hasLossyReason(exported.Lossy, "kilasflow.sqlite") {
 		t.Errorf("lossy = %#v, want the SQLite node named", exported.Lossy)
 	}
+	if !slices.ContainsFunc(exported.Lossy, func(lossy n8n.Lossy) bool { return lossy.NodeName == "Query" && lossy.Field == "credentials" }) {
+		t.Errorf("lossy = %#v, want the credential that SQLite had named", exported.Lossy)
+	}
 	// Named and kept, not named and dropped. This test used to assert the
 	// omission, and the omission was the defect: every edge touching an
 	// omitted node went with it, so this three-node workflow came out as one
@@ -787,6 +825,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.apiTemplateIo ↔ kilasflow.apiTemplateIo",
 		"n8n-nodes-base.code ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.code ↔ kilasflow.jsCode",
+		"n8n-nodes-base.code ↔ kilasflow.pyCode",
 		"n8n-nodes-base.compareDatasets ↔ kilasflow.compareDatasets",
 		"n8n-nodes-base.compression ↔ kilasflow.compression",
 		"n8n-nodes-base.convertToFile ↔ kilasflow.convertToFile",
@@ -1878,7 +1917,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Odd","type":"n8n-nodes-base.someUnmappedThing","typeVersion":1,"position":[220,0],"parameters":{}},
 	    {"id":"c","name":"Cron","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[440,0],
-	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":5,"triggerAtHour":9}]}}}
+	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":6,"triggerAtHour":9}]}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Odd","type":"main","index":0}]]}}
 	}`
@@ -1898,7 +1937,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	if counts[n8n.SeverityDropped] == 0 {
 		t.Errorf("no dropped issue for pinData: %#v", result.Unsupported)
 	}
-	// Every 5 months is counted from January here and from activation in n8n, so
+	// Every 6 months is counted from January here and from activation in n8n, so
 	// the difference is stated. An interval the two count alike — every 30
 	// seconds, every other Monday — is carried exactly and says nothing, which is
 	// why this fixture uses one that is not.
@@ -2556,8 +2595,9 @@ func TestMergeModesSurviveImport(t *testing.T) {
 	result := importFixture(t, fixture)
 	merged := nodeByName(result.Document, "Join")
 	for key, want := range map[string]any{
-		"mode": "combine", "combineBy": "combineByFields",
-		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything",
+		// The way to combine is the node's mode here, which its form goes by.
+		"mode": "combineByFields", "combineBy": nil,
+		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything", "matchesFirst": nil,
 	} {
 		if merged.Parameters[key] != want {
 			t.Errorf("%s = %#v, want %#v", key, merged.Parameters[key], want)
@@ -3059,6 +3099,17 @@ func TestASubWorkflowTriggerImportsAsARootThatCompiles(t *testing.T) {
 			t.Errorf("a blocking issue for a workflow that is now fully mapped: %#v", issue)
 		}
 	}
+	// Fields given as an example are the same declaration.
+	byExample, _ := importOne(t, "n8n-nodes-base.executeWorkflowTrigger", 1.1,
+		`{"inputSource":"jsonExample","jsonExample":"{\"customerId\":\"a\",\"items\":[1],\"paid\":true}"}`)
+	want := map[string]any{"inputSource": "fields", "workflowInputs": map[string]any{"values": []any{
+		map[string]any{"name": "customerId", "type": "string"},
+		map[string]any{"name": "items", "type": "array"},
+		map[string]any{"name": "paid", "type": "boolean"},
+	}}}
+	if !reflect.DeepEqual(byExample.Parameters, want) {
+		t.Errorf("parameters = %#v, want the example's fields", byExample.Parameters)
+	}
 	// The compiler admits it as a root: a node with no inputs that produces
 	// items is a trigger, so nothing had to learn this type's name.
 	document := result.Document
@@ -3299,9 +3350,9 @@ func TestEveryRefusedScriptRefusesInTheSameWords(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Code","type":"n8n-nodes-base.code","typeVersion":2,"position":[220,0],
-	     "parameters":{"jsCode":"return [{ json: { letter: /\\p{L}/u.test('é') } }];"}},
+	     "parameters":{"jsCode":"return [{ json: { letter: /[a]/v.test('é') } }];"}},
 	    {"id":"c","name":"Sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[440,0],
-	     "parameters":{"type":"code","code":"return /\\p{L}/u.test(a.json.s) ? -1 : 1;"}},
+	     "parameters":{"type":"code","code":"return /[a]/v.test(a.json.s) ? -1 : 1;"}},
 	    {"id":"d","name":"Python","type":"n8n-nodes-base.code","typeVersion":2,"position":[660,0],
 	     "parameters":{"language":"python","pythonCode":"return _input.all()"}},
 	    {"id":"e","name":"Runnable sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[880,0],
@@ -4127,6 +4178,20 @@ func TestImportReportsAgentBatchingAsDropped(t *testing.T) {
 	}
 	if !reported {
 		t.Errorf("options.batching was not reported as dropped: %#v", result.Unsupported)
+	}
+
+	// So is any other option the agent does not read, and batching of two chains.
+	for nodeType, options := range map[string]string{
+		"agent":            `{"maxTokensFromMemory":300}`,
+		"textClassifier":   `{"batching":{"batchSize":2}}`,
+		"chainRetrievalQa": `{"batching":{"batchSize":2}}`,
+	} {
+		_, result := importOne(t, "@n8n/n8n-nodes-langchain."+nodeType, 1.1, `{"options":`+options+`}`)
+		if !slices.ContainsFunc(result.Unsupported, func(issue n8n.ImportIssue) bool {
+			return issue.Severity == n8n.SeverityDropped && strings.HasPrefix(issue.Field, "options.")
+		}) {
+			t.Errorf("%s: %s was not reported: %#v", nodeType, options, result.Unsupported)
+		}
 	}
 }
 
@@ -5487,4 +5552,19 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 	if !ordered {
 		t.Errorf("ordered read diagnostics = %+v, want one on orderBy", lossy)
 	}
+}
+
+// The dashboard and the command line send null for the pinned data of an export that is
+// too large for a request, and the report says what became of it.
+func TestImportReportsPinsLeftOutOfALargeFile(t *testing.T) {
+	result := importFixture(t, strings.Replace(annotatedFixture, `{"Edit": [{"json":{"pinned":true}}], "Ghost": [{"json":{"stale":true}}]}`, `{"Edit": null}`, 1))
+	if len(result.Document.PinData) != 0 {
+		t.Errorf("pinData = %v, want none", result.Document.PinData)
+	}
+	for _, issue := range result.Unsupported {
+		if issue.Field == "pinData" && issue.NodeName == "Edit" && issue.Severity == n8n.SeverityDropped && strings.Contains(issue.Reason, "larger than an import takes") {
+			return
+		}
+	}
+	t.Errorf("the report %+v does not say that the pin of Edit was left out", result.Unsupported)
 }

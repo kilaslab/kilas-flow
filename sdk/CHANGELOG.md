@@ -9,6 +9,8 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## 0.2.0
 
+- **Additive**: `allowPopups` on `mountWorkflowEditor`, `mountExecutions` and `mountDatastore`
+  lets links in the frame open in a tab of their own. Off by default, as before.
 - **Fix**: `editor.run()` waits until the run has ended, as documented. It rejected after 15
   seconds unless the host set `commandTimeoutMs`.
 - **Fix**: the editor's frame gets `allow="clipboard-read; clipboard-write"`, so copying and
@@ -24,10 +26,18 @@ until the server surface it targets is considered stable; see `README.md`.
   `problem.errors[0].value.code` is `monthly_execution_limit_reached`, with `limit`, `used`
   and `resetsAt`, and `listWorkflowTriggers` lists every trigger with the problem
   `monthly_limit`.
+- **Additive**: staging for a workflow's API endpoints. `stageWorkflow`, `unstageWorkflow`,
+  `promoteWorkflowStaging` and `rollbackWorkflow` change it, and `getWorkflowStaging` reads
+  it. `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`
+  and `listExecutions` take `environment: 'staging'`, and so does `createEndpointKey`.
+- **Additive**: `setEndpointHost({ host })` serves a tenant's API endpoints at the root of a
+  host of its own, and `deleteEndpointHost()` stops it.
 - **Additive**: `publishEvent` and `callTool` take `customData`, labels that every run
   they start carries, such as the customer or the order.
 - **Additive**: `activateWorkflow` and `publishWorkflowVersion` answer the workflow with
   `notices`, what to look at in a version that is now live.
+- **Additive**: `listenForWebhookRequest`, `getWebhookListen` and `stopWebhookListen` let a
+  webhook trigger take one real request while its workflow is being built.
 - **Additive**: `listWorkflowTriggers` says how the triggers of an active workflow
   that poll or hold a connection open are doing, and what is wrong with one that
   starts nothing. `listWorkflows` counts those as `failingTriggers`.

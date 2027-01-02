@@ -5,6 +5,7 @@
 	import type { Node } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { importReason } from '#lib/workflow-editor/import-reasons.svelte.js';
 	import { placeholderNotes } from '#lib/workflow-editor/placeholder.js';
 
 	/**
@@ -94,7 +95,7 @@
 			</p>
 		{/if}
 		{#if notes.reason}
-			<p class="text-xs leading-5 wrap-anywhere text-foreground" data-unsupported-reason>{notes.reason}</p>
+			<p class="text-xs leading-5 wrap-anywhere text-foreground" data-unsupported-reason>{importReason(notes.reason)}</p>
 		{/if}
 		<p class="text-xs leading-5 text-muted-foreground">{m.properties_unsupported_blocks()}</p>
 	</section>
@@ -102,7 +103,7 @@
 	{#if notes.hint}
 		<section class="grid gap-1" aria-labelledby={replacementID} data-unsupported-replacement>
 			<h3 id={replacementID} class="text-xs font-semibold">{m.properties_unsupported_suggestion_heading()}</h3>
-			<p class="text-xs leading-5 wrap-anywhere text-foreground">{notes.hint}</p>
+			<p class="text-xs leading-5 wrap-anywhere text-foreground">{importReason(notes.hint)}</p>
 		</section>
 	{/if}
 

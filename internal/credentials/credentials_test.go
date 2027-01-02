@@ -265,6 +265,20 @@ func TestQueryAuthPlacesItsParameter(t *testing.T) {
 	if got := request.URL.RawQuery; got != "a=1&api_key=k-1" {
 		t.Errorf("query = %q, want %q", got, "a=1&api_key=k-1")
 	}
+
+	// A ";" in the address is text: its part was left out of the request that was signed.
+	for typeID, fields := range map[string]map[string]string{
+		"httpQueryAuth":  {"name": "api_key", "value": "k-1"},
+		"httpCustomAuth": {"json": `{"qs":{"api_key":"k-1"}}`},
+	} {
+		request, _ = http.NewRequest(http.MethodGet, "https://api.test/x?ids=1;2&b=3", nil)
+		if err := credentials.Apply(request, typeID, fields); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := request.URL.RawQuery, "api_key=k-1&b=3&ids=1;2"; got != want {
+			t.Errorf("%s: query = %q, want %q", typeID, got, want)
+		}
+	}
 }
 
 func TestCustomAuthAppliesItsTemplate(t *testing.T) {

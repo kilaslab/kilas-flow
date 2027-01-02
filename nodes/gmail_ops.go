@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/mail"
@@ -16,8 +18,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -41,10 +46,8 @@ const (
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
-	// gmailDeleteScope is the only scope of Gmail's that deletes mail for good,
-	// past the trash. A credential does not ask for it by itself: it is all that
-	// an account can do with its mail.
-	gmailDeleteScope = "https://mail.google.com/"
+	// gmailAttachmentDefault is the file a row of Attachments names by itself.
+	gmailAttachmentDefault = "data"
 )
 
 // gmailMessageID is the message (or draft) the operation acts on: the
@@ -314,6 +317,7 @@ func (executor *GmailExecutor) downloadAttachments(ctx context.Context, ir workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, part.fileName, err)
 		}
+		awaiting.Got(ctx, -reference.Size)
 		out[prefix+strconv.Itoa(index)] = reference
 	}
 	return out, nil
@@ -336,14 +340,58 @@ type gmailMail struct {
 	inReplyTo, references               string
 	body                                string
 	html                                bool
-	attachments                         []emailAttachment
+	attachments                         []gmailFile
 }
 
-// raw is the RFC 5322 message. The header block is written by hand, so a
+// gmailFile is a stored file that a mail carries.
+type gmailFile struct {
+	property, name, mediaType string
+	size                      int64
+	open                      func() (io.ReadCloser, error)
+}
+
+// googleJSON is a request's body that is JSON already.
+type googleJSON []byte
+
+// request is the mail as Gmail's API takes it: the message in the thread, in an object
+// of its own for a draft. The files go from the store into it, in both of their
+// encodings at once.
+func (outgoing gmailMail) request(ir workflow.IRNode, threadID string, draft bool) (googleJSON, error) {
+	size := int64(len(outgoing.body)) + 4<<10
+	for _, file := range outgoing.attachments {
+		size += file.size*4/3*78/76 + 1<<10
+	}
+	var out bytes.Buffer
+	out.Grow(int(size*4/3) + bytes.MinRead)
+	if draft {
+		out.WriteString(`{"message":`)
+	}
+	out.WriteString(`{"raw":"`)
+	encoder := base64.NewEncoder(base64.RawURLEncoding, &out)
+	if err := errors.Join(outgoing.write(ir, encoder), encoder.Close()); err != nil {
+		return nil, err
+	}
+	out.WriteByte('"')
+	if threadID != "" {
+		thread, err := json.Marshal(threadID)
+		if err != nil {
+			return nil, err
+		}
+		out.WriteString(`,"threadId":`)
+		out.Write(thread)
+	}
+	out.WriteByte('}')
+	if draft {
+		out.WriteByte('}')
+	}
+	return out.Bytes(), nil
+}
+
+// write writes the RFC 5322 message. The header block is written by hand, so a
 // line break in any header value is refused: it would start a header of the
 // caller's choosing (a Bcc to an outsider), and the values can come from a
 // webhook or a model.
-func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
+func (outgoing gmailMail) write(ir workflow.IRNode, out io.Writer) error {
 	headers := []struct{ name, value string }{
 		{"from", outgoing.from}, {"to", outgoing.to}, {"cc", outgoing.cc}, {"bcc", outgoing.bcc},
 		{"replyTo", outgoing.replyTo}, {"subject", outgoing.subject},
@@ -351,13 +399,11 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	}
 	for _, header := range headers {
 		if strings.ContainsAny(header.value, "\r\n") {
-			return nil, fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, header.name)
+			return fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, header.name)
 		}
 	}
-	var out bytes.Buffer
-	out.Grow(attachmentsText(outgoing.attachments))
 	write := func(format string, arguments ...any) {
-		_, _ = out.WriteString(foldMailHeader(fmt.Sprintf(format, arguments...)) + "\r\n")
+		_, _ = io.WriteString(out, foldMailHeader(fmt.Sprintf(format, arguments...))+"\r\n")
 	}
 	if outgoing.from != "" {
 		write("From: %s", gmailEncodeAddresses(outgoing.from))
@@ -393,16 +439,15 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 		write("Content-Type: %s; charset=utf-8", contentType)
 		write("Content-Transfer-Encoding: base64")
 		write("")
-		err := writeBase64(&out, []byte(outgoing.body))
-		return out.Bytes(), err
+		return writeBase64(out, strings.NewReader(outgoing.body))
 	}
 	if len(outgoing.attachments) == 0 {
 		// Gmail's API takes the 8-bit body as written.
 		write("Content-Type: %s; charset=utf-8", contentType)
 		write("Content-Transfer-Encoding: 8bit")
 		write("")
-		out.WriteString(outgoing.body)
-		return out.Bytes(), nil
+		_, err := io.WriteString(out, outgoing.body)
+		return err
 	}
 	boundary := boundaryOf("mixed")
 	write("Content-Type: multipart/mixed; boundary=%q", boundary)
@@ -411,23 +456,28 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	write("Content-Type: %s; charset=utf-8", contentType)
 	write("Content-Transfer-Encoding: base64")
 	write("")
-	if err := writeBase64(&out, []byte(outgoing.body)); err != nil {
-		return nil, err
+	if err := writeBase64(out, strings.NewReader(outgoing.body)); err != nil {
+		return err
 	}
-	for _, attachment := range outgoing.attachments {
+	for _, file := range outgoing.attachments {
 		// FormatMediaType quotes a plain name and writes any other (non-ASCII,
 		// a quote, a control character) as an RFC 2231 parameter.
 		write("--%s", boundary)
-		write("Content-Type: %s", mime.FormatMediaType(attachment.mediaType, map[string]string{"name": attachment.fileName}))
+		write("Content-Type: %s", mime.FormatMediaType(file.mediaType, map[string]string{"name": file.name}))
 		write("Content-Transfer-Encoding: base64")
-		write("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": attachment.fileName}))
+		write("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": file.name}))
 		write("")
-		if err := writeBase64(&out, attachment.contents); err != nil {
-			return nil, err
+		contents, err := file.open()
+		if err == nil {
+			err = writeBase64(out, contents)
+			_ = contents.Close()
+		}
+		if err != nil {
+			return fmt.Errorf("node %q: read attachment %q: %w", ir.Name, file.property, err)
 		}
 	}
 	write("--%s--", boundary)
-	return out.Bytes(), nil
+	return nil
 }
 
 // mailLineLimit is how long a line of a mail may be (RFC 5322, 2.1.1).
@@ -587,22 +637,27 @@ func gmailAttachmentProperties(options map[string]any) []string {
 	properties := []string{}
 	for _, entry := range entries {
 		row, _ := entry.(map[string]any)
-		properties = append(properties, splitBinaryList(textValue(row["property"], ""))...)
+		name, set := row["property"]
+		if !set {
+			// The form shows the default, which a file of n8n's leaves out.
+			name = gmailAttachmentDefault
+		}
+		properties = append(properties, splitBinaryList(textValue(name, ""))...)
 	}
 	return properties
 }
 
-// gmailCopies is how often an attachment is in memory at once: as it is, as text in the
-// mail, and as that text again, twice, in the request to Gmail.
-const gmailCopies = 5
+// gmailCopies is how often an attachment is in memory at once: as the text of a text, in
+// the request to Gmail.
+const gmailCopies = 1.9
 
-func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, options map[string]any) ([]emailAttachment, error) {
+func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, options map[string]any) ([]gmailFile, error) {
 	properties := gmailAttachmentProperties(options)
 	if len(properties) == 0 {
 		return nil, nil
 	}
-	attachments := make([]emailAttachment, 0, len(properties))
-	total := 0
+	attachments := make([]gmailFile, 0, len(properties))
+	total := int64(0)
 	for _, property := range properties {
 		reference, present := item.Binary[property]
 		if !present || reference.ID == "" {
@@ -611,18 +666,16 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if request.Binaries == nil {
 			return nil, fmt.Errorf("node %q: attaches binary %q, but this run has no binary store", ir.Name, property)
 		}
-		contents, err := func() ([]byte, error) {
-			body, stored, err := request.Binaries.Get(reference.ID)
-			if err != nil {
-				return nil, err
-			}
-			defer body.Close()
-			return readWhole(body, stored.Size, maxEmailAttachmentBytes)
-		}()
+		open := func() (io.ReadCloser, error) {
+			body, _, err := request.Binaries.Get(reference.ID)
+			return body, err
+		}
+		body, stored, err := request.Binaries.Get(reference.ID)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, err)
 		}
-		if len(contents) > maxEmailAttachmentBytes {
+		_ = body.Close()
+		if stored.Size > maxEmailAttachmentBytes {
 			return nil, fmt.Errorf("node %q: attaches binary %q, which is larger than the %d MiB one attachment may be",
 				ir.Name, property, maxEmailAttachmentBytes>>20)
 		}
@@ -634,12 +687,12 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if err != nil || media == "" {
 			media = "application/octet-stream"
 		}
-		total += len(contents)
+		total += stored.Size
 		if total > maxGmailAttachmentsBytes {
 			return nil, fmt.Errorf("node %q: the attachments come to more than the %d MiB Gmail sends in one message",
 				ir.Name, maxGmailAttachmentsBytes>>20)
 		}
-		attachments = append(attachments, emailAttachment{fileName: name, mediaType: media, contents: contents, disposition: "attachment"})
+		attachments = append(attachments, gmailFile{property: property, name: name, mediaType: media, size: stored.Size, open: open})
 	}
 	return attachments, nil
 }
@@ -648,7 +701,8 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 
 // reply answers a message in its thread: Re: subject, In-Reply-To and
 // References from the original, to its sender (Reply-To when set) and, unless
-// replyToSenderOnly, to everyone else it went to except this mailbox.
+// replyToSenderOnly, to everyone else it went to except this mailbox. With
+// replyToRecipientsOnly it goes to those alone.
 func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, threadID string) ([]workflow.Item, error) {
 	messageID := gmailMessageID(ir, item, request)
 	if messageID == "" {
@@ -672,20 +726,33 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 		threadID = textValue(original["threadId"], "")
 	}
 	options := gmailOptions(ir)
-	sender := strings.TrimSpace(textValue(headers["reply-to"], textValue(headers["from"], "")))
-	recipients := gmailAddressList(sender)
+	sender := gmailWithAddress(textValue(headers["reply-to"], ""))
+	if len(sender) == 0 {
+		sender = gmailWithAddress(textValue(headers["from"], ""))
+	}
+	recipients := sender
 	var copies []string
 	if !boolValue(options["replyToSenderOnly"]) {
 		own, err := executor.ownAddress(ctx, ir, request)
 		if err != nil {
 			return nil, err
 		}
-		recipients = gmailWithout(append(recipients, gmailAddressList(textValue(headers["to"], ""))...), own)
+		others := gmailAddressList(textValue(headers["to"], ""))
 		copies = gmailWithout(gmailAddressList(textValue(headers["cc"], "")), own)
+		if boolValue(options["replyToRecipientsOnly"]) {
+			for _, address := range slices.Concat(sender, gmailAddressList(textValue(headers["from"], ""))) {
+				others, copies = gmailWithout(others, gmailBareAddress(address)), gmailWithout(copies, gmailBareAddress(address))
+			}
+			if recipients = gmailWithout(others, own); len(recipients) == 0 {
+				return nil, fmt.Errorf("node %q: the message being answered went to nobody but this mailbox: turn off Reply to recipients only to answer its sender", ir.Name)
+			}
+		} else {
+			recipients = gmailWithout(slices.Concat(sender, others), own)
+		}
 	}
 	if len(recipients) == 0 {
 		// Mail that this mailbox sent to itself is answered to itself.
-		recipients = gmailAddressList(sender)
+		recipients = sender
 	}
 	if len(recipients) == 0 {
 		return nil, fmt.Errorf("node %q: the message being answered names no sender to reply to", ir.Name)
@@ -706,13 +773,9 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 		outgoing.inReplyTo = originalID
 		outgoing.references = gmailReferences(headers, originalID)
 	}
-	raw, err := outgoing.raw(ir)
+	requestBody, err := outgoing.request(ir, threadID, false)
 	if err != nil {
 		return nil, err
-	}
-	requestBody := map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}
-	if threadID != "" {
-		requestBody["threadId"] = threadID
 	}
 	var sent map[string]any
 	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, requestBody, &sent); err != nil {
@@ -741,6 +804,12 @@ func gmailAddressList(value string) []string {
 		}
 	}
 	return out
+}
+
+// gmailWithAddress are the addresses of a header without the entries that are a
+// name alone, as some programs write Reply-To.
+func gmailWithAddress(header string) []string {
+	return slices.DeleteFunc(gmailAddressList(header), func(entry string) bool { return !strings.Contains(entry, "@") })
 }
 
 func gmailBareAddress(value string) string {
@@ -844,9 +913,13 @@ func (executor *GmailExecutor) remove(ctx context.Context, ir workflow.IRNode, i
 	}
 	path := gmailAPIRoot + "/users/me/" + collection + "/" + url.PathEscape(id)
 	if _, _, err := executor.google.do(ctx, request, ir, GmailCredentialType, http.MethodDelete, path, nil, nil); err != nil {
-		if (collection == "messages" || collection == "threads") && googleAPIStatus(err, http.StatusForbidden) {
-			return nil, fmt.Errorf("%w. Deleting mail for good needs the scope %s: add it to Scope in the credential and press Connect again, "+
-				"or put the mail in the trash, by adding the label TRASH", err, gmailDeleteScope)
+		// A credential does not ask for this scope by itself: it is all that an
+		// account can do with its mail.
+		var refusal *GoogleAPIError
+		if (collection == "messages" || collection == "threads") && errors.As(err, &refusal) && refusal.Status == http.StatusForbidden &&
+			refusal.Reason != googleerr.APIOff && refusal.Account == nil {
+			refusal.Hint = fmt.Sprintf("Deleting mail for good needs the scope %s: add it to Scope in the credential and press Connect again, "+
+				"or put the mail in the trash, by adding the label TRASH", credentials.GmailDeleteScope)
 		}
 		return nil, err
 	}
@@ -938,16 +1011,12 @@ func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNo
 	if threadID != "" {
 		outgoing.inReplyTo, outgoing.references = executor.lastInThread(ctx, ir, request, threadID)
 	}
-	raw, err := outgoing.raw(ir)
+	message, err := outgoing.request(ir, threadID, true)
 	if err != nil {
 		return nil, err
 	}
-	message := map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}
-	if threadID != "" {
-		message["threadId"] = threadID
-	}
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/drafts", nil, map[string]any{"message": message}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/drafts", nil, message, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil

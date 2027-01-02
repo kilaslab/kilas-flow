@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,35 @@ func TestDocumentLoaderEmitsPageContentAndHonoursSplitter(t *testing.T) {
 	}
 }
 
+// The fields' names may come from expressions. The text of one was looked up as
+// a name, so another field of the item was read, and the metadata was lost.
+func TestDocumentLoaderReadsExpressionsInItsFieldNames(t *testing.T) {
+	t.Parallel()
+
+	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
+	load := func(textField, metadataField string) ([]workflow.Item, error) {
+		output, err := nodes.ExecuteDocumentLoaderForTest(t.Context(), workflow.IRNode{
+			ID: "load", Name: "Loader", Type: nodes.DocumentLoaderNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"textField": said(textField), "metadataField": said(metadataField)},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{
+			"where": "body", "body": "the article", "content": "the teaser", "about": map[string]any{"source": "n"},
+		}}}}, engine.Request{})
+		if err != nil {
+			return nil, err
+		}
+		return output[0], nil
+	}
+	documents, err := load("{{ $json.where }}", "{{ 'about' }}")
+	if err != nil || len(documents) != 1 || documents[0].JSON["text"] != "the article" || documents[0].JSON["metadata"].(map[string]any)["source"] != "n" {
+		t.Errorf("documents = %v, %v", documents, err)
+	}
+	for want, fields := range map[string][2]string{"textField": {"{{ $json.missing }}", "{{ 'about' }}"}, "metadataField": {"{{ 'body' }}", "{{ $json.missing }}"}} {
+		if _, err := load(fields[0], fields[1]); err == nil || !strings.Contains(err.Error(), "the expression in "+want+" gave nothing") {
+			t.Errorf("%s from nothing: %v", want, err)
+		}
+	}
+}
+
 func TestDocumentLoaderCopiesDriveIdentityIntoMetadata(t *testing.T) {
 	t.Parallel()
 
@@ -80,6 +110,22 @@ func TestDocumentLoaderCopiesDriveIdentityIntoMetadata(t *testing.T) {
 	metadata, _ := output[0][0].JSON["metadata"].(map[string]any)
 	if metadata["id"] != "file-1" || metadata["name"] != "manual.pdf" {
 		t.Fatalf("metadata = %#v, want Drive identity copied in", metadata)
+	}
+
+	// The id an upserting store writes under comes from there, stays the same
+	// on every run, and tells the chunks of one document apart. A number is an
+	// id as much as a text is.
+	chunk := func(id any) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"pageContent": "part", "metadata": map[string]any{"id": id}}}
+	}
+	got := nodes.DocumentIDsForTest([]workflow.Item{
+		chunk("file-1"), chunk("file-1"), chunk(7.0),
+		{JSON: map[string]any{"pageContent": "own", "id": 12.0}},
+		{JSON: map[string]any{"pageContent": "by file", "metadata": map[string]any{"fileId": "f-9"}}},
+		{JSON: map[string]any{"pageContent": "none"}},
+	})
+	if want := []string{"file-1", "file-1#1", "7", "12", "f-9", ""}; !slices.Equal(got, want) {
+		t.Errorf("document ids = %q, want %q", got, want)
 	}
 }
 

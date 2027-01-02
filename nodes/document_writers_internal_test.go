@@ -12,11 +12,11 @@ import (
 func TestDocumentWritersGoOneAfterTheOther(t *testing.T) {
 	t.Parallel()
 	writers := newDocumentWriters()
-	release, err := writers.acquire(t.Context(), "a", "sheet")
+	_, release, err := writers.acquire(t.Context(), "a", "sheet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := writers.acquire(t.Context(), "b", "sheet")
+	_, other, err := writers.acquire(t.Context(), "b", "sheet")
 	if err != nil {
 		t.Fatalf("another tenant waits: %v", err)
 	}
@@ -24,13 +24,13 @@ func TestDocumentWritersGoOneAfterTheOther(t *testing.T) {
 
 	ending, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := writers.acquire(ending, "a", "sheet"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, _, err := writers.acquire(ending, "a", "sheet"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a second writer got %v, want it to wait until its run ends", err)
 	}
 
 	next := make(chan error, 1)
 	go func() {
-		release, err := writers.acquire(t.Context(), "a", "sheet")
+		_, release, err := writers.acquire(t.Context(), "a", "sheet")
 		if err == nil {
 			release()
 		}

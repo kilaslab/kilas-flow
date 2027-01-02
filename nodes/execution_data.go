@@ -151,7 +151,7 @@ func executeExecutionData(ctx context.Context, ir workflow.IRNode, input workflo
 		for rowIndex, row := range rows {
 			key, value, err := resolvedExecutionDataRow(row, scope)
 			if err != nil {
-				return nil, fmt.Errorf("node %q: item %d, saved field %d: %w", ir.Name, index, rowIndex+1, err)
+				return nil, fmt.Errorf("node %q: item %d, saved field %d: %w", ir.Name, request.ItemOffset+index+1, rowIndex+1, err)
 			}
 			values[key] = value
 		}

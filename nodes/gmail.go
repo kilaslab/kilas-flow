@@ -47,7 +47,7 @@ func gmailNode() node.Definition {
 		Subtitle:       "{{ $parameter.operation }}",
 		Inputs:         mainInput(),
 		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Credentials:    googleCredentials(GmailCredentialType),
 		Parameters:     gmailParameters(),
 		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GmailExecutorID,
@@ -125,8 +125,9 @@ func gmailTrigger() node.Definition {
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
 		IconColor:   "#ea4335",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Credentials: googleCredentials(GmailCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthAsUser),
 			{
 				Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
@@ -170,17 +171,21 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	output := make([]workflow.Item, 0, len(items))
 	var files engine.HeldFiles
 	defer files.Release(ctx)
+	var labels gmailLabelNames
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		if err := files.Hold(ctx, request.Binaries, gmailCopies, maxEmailAttachmentBytes,
 			attachedFiles(item, gmailAttachmentProperties(gmailOptions(resolved))...)...); err != nil {
-			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: read the attachments: %w", ir.Name, err))
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
+		}
+		if err := labels.add(ctx, executor.google, resolved, request, produced); err != nil {
 			return nil, err
 		}
 		output = append(output, produced...)
@@ -326,12 +331,12 @@ func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, ite
 	if err != nil {
 		return nil, err
 	}
-	raw, err := outgoing.raw(ir)
+	message, err := outgoing.request(ir, "", false)
 	if err != nil {
 		return nil, err
 	}
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, message, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
@@ -410,8 +415,8 @@ func gmailMessageFieldsProperty(shown []node.VisibilityCondition) node.PropertyD
 	return node.PropertyDefinition{
 		Key: "messageFields", Label: "Message fields", Kind: node.PropertyOptions, Default: "plain",
 		Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: gmailFieldsDetailed}},
-		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. " +
-			"Simplify off: from, to, cc, date, subject, text and html, read out of the message.",
+		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc, Subject and labels. " +
+			"Simplify off: from, to, cc, date, subject, text, html and headers, read out of the message.",
 		VisibleWhen: shown,
 	}
 }
@@ -435,6 +440,55 @@ func shapeGmailMessage(raw, parameters map[string]any) map[string]any {
 		}
 	}
 	return simplified
+}
+
+// gmailLabelNames are the labels of a mailbox, which Gmail names apart from the
+// messages that have them. A run asks for them once, when a message needs them.
+type gmailLabelNames struct {
+	asked bool
+	list  []any
+}
+
+// add puts the labels of every simplified message beside their IDs, as n8n does.
+func (names *gmailLabelNames) add(ctx context.Context, google *GoogleClient, ir workflow.IRNode, request engine.Request, items []workflow.Item) error {
+	if ir.Parameters["messageFields"] != gmailFieldsDetailed || !gmailSimple(ir.Parameters) {
+		return nil
+	}
+	messages := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		messages = append(messages, item.JSON)
+		thread, _ := item.JSON["messages"].([]any)
+		for _, message := range thread {
+			if message, isMessage := message.(map[string]any); isMessage {
+				messages = append(messages, message)
+			}
+		}
+	}
+	for _, message := range messages {
+		ids := stringList(message["labelIds"])
+		if len(ids) == 0 {
+			continue
+		}
+		if !names.asked {
+			var answer struct {
+				Labels []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"labels"`
+			}
+			if err := google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/labels", nil, nil, &answer); err != nil {
+				return err
+			}
+			names.asked = true
+			for _, label := range answer.Labels {
+				names.list = append(names.list, map[string]any{"id": label.ID, "name": label.Name})
+			}
+		}
+		message["labels"] = slices.DeleteFunc(slices.Clone(names.list), func(label any) bool {
+			return !slices.Contains(ids, mapValue(label)["id"].(string))
+		})
+	}
+	return nil
 }
 
 // wholeGmailMessage is Gmail's own message with what it says beside it, under
@@ -464,6 +518,16 @@ func wholeGmailMessage(raw map[string]any) map[string]any {
 	if id := gmailUnfold(textValue(headers["message-id"], "")); id != "" {
 		out["messageId"] = id
 	}
+	// Each header as the mail has it, name and all.
+	lines := map[string]any{}
+	list, _ := payload["headers"].([]any)
+	for _, entry := range list {
+		row := mapValue(entry)
+		if name := strings.TrimSpace(textValue(row["name"], "")); name != "" {
+			lines[strings.ToLower(name)] = name + ": " + textValue(row["value"], "")
+		}
+	}
+	out["headers"] = lines
 	if at, err := netmail.ParseDate(gmailUnfold(textValue(headers["date"], ""))); err == nil {
 		out["date"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
 	}
@@ -735,6 +799,18 @@ func gmailPollMoment(claim poller.Claim) int64 {
 }
 
 func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
+	items, next, err := pollerHandler.poll(ctx, claim)
+	if err != nil {
+		return items, next, err
+	}
+	var labels gmailLabelNames
+	if err := labels.add(ctx, pollerHandler.google, irFromNode(claim.Node), claim.Request, items); err != nil {
+		return nil, claim.Cursor.Cursor, err
+	}
+	return items, next, nil
+}
+
+func (pollerHandler *GmailPoller) poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
 	ir := irFromNode(claim.Node)
 	if strings.TrimSpace(claim.Cursor.Cursor) == "" {
 		return pollerHandler.bootstrap(ctx, claim, ir)
@@ -744,6 +820,13 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 	if cursor.At == 0 && claim.Cursor.LastPollAt != nil {
 		// A cursor from before At was kept.
 		cursor.At = claim.Cursor.LastPollAt.Unix()
+	}
+	if now := gmailPollMoment(claim); cursor.At > now {
+		// The clock was ahead at the last poll and has been set right since.
+		cursor.At = now
+		if cursor.From > now {
+			cursor.From = 0
+		}
 	}
 	if len(cursor.Pending) > 0 {
 		return pollerHandler.pollPending(ctx, claim, ir, cursor)
@@ -985,8 +1068,8 @@ func gmailLeftOut(ir workflow.IRNode, raw map[string]any) bool {
 	return slices.Contains(labels, "SPAM") || slices.Contains(labels, "TRASH")
 }
 
-// gmailOwnMail is true for a draft, and for a message this mailbox sent, unless
-// the trigger's filters ask for them. A new message is one of these as much as one
+// gmailOwnMail is true for a draft, for mail set to go out later, and for a message
+// this mailbox sent, unless the trigger's filters ask for them. A new message is one of these as much as one
 // that arrives: a workflow that answers every new mail would answer its own answer
 // at the next poll, and that one at the next. Mail somebody sends to themselves is
 // in the inbox as well, and counts as arrived.
@@ -996,6 +1079,9 @@ func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	labels, search := stringList(raw["labelIds"]), gmailQuery(ir, time.UTC)
 	ids, _ := gmailFilterLabels(filters)
+	if slices.Contains(labels, "SCHEDULED") {
+		return !gmailAsksForScheduled.MatchString(search)
+	}
 	if slices.Contains(labels, "DRAFT") {
 		return !slices.Contains(ids, "DRAFT") && !boolValue(filters["includeDrafts"]) && !gmailAsksForDrafts.MatchString(search)
 	}
@@ -1029,6 +1115,8 @@ const (
 var (
 	gmailAsksForSent   = regexp.MustCompile(gmailTerm + `((in|is|label):["(]*sent|from:["(]*me)` + gmailTermEnd)
 	gmailAsksForDrafts = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*drafts?` + gmailTermEnd)
+	// Mail set to go out later: a search finds it by this name.
+	gmailAsksForScheduled = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*scheduled` + gmailTermEnd)
 )
 
 type gmailListedMessage struct {
@@ -1048,6 +1136,9 @@ func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller
 	if from > 0 {
 		// The bound comes first, where nothing the user wrote can reach it.
 		after := fmt.Sprintf("after:%d", from)
+		if !gmailAsksForScheduled.MatchString(q) {
+			after += " -in:scheduled"
+		}
 		if q != "" {
 			after += " (" + q + ")"
 		}
@@ -1094,9 +1185,6 @@ func (pollerHandler *GmailPoller) profileHistoryID(ctx context.Context, claim po
 }
 
 func googleAPIStatus(err error, status int) bool {
-	if err == nil {
-		return false
-	}
-	needle := fmt.Sprintf("google api status %d", status)
-	return strings.Contains(err.Error(), needle)
+	var refusal *GoogleAPIError
+	return errors.As(err, &refusal) && refusal.Status == status
 }

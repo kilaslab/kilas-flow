@@ -26,10 +26,10 @@ The editor shows a field when it applies, and a field is required only then.
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
 | Resource<br />`resource` | options, required, default `row`<br />One of `row`. |
-| Operation<br />`operation` | options, required, default `get`<br />What the tool does with its table. Get reads rows; the writes take their values from $fromAI. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. One of `insert`, `get`, `update`, `upsert` or `delete`. |
+| Operation<br />`operation` | options, required, default `get`<br />What the tool does with its table. Get reads rows; the writes take their values from $fromAI. Increment adds to a number column in one atomic step. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. One of `insert`, `get`, `update`, `upsert`, `increment` or `delete`. |
 | Data table<br />`dataTableId` | resourceLocator, required<br />Which data table this acts on. Modes: `list`, `name` and `id`. |
 | Name<br />`name` | string<br />The table's name. |
-| Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
+| Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. A date without an offset is one of the workflow's time zone. On update and upsert, a column set to $fromAI that the model leaves out keeps its value. |
 | Column<br />`counterColumn` | string, required<br />The number column to add to. A column name, never an expression. |
 | Amount<br />`amount` | number, default `1`<br />Added in one statement; negative subtracts; an empty cell counts as zero. |
 | Must match<br />`match` | options, default `any`<br />Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |

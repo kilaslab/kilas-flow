@@ -283,8 +283,9 @@ func TestAnAllItemsCodeNodeToleratesAThrowWithOneErrorItem(t *testing.T) {
 		failed := output[port][0].JSON
 		// The text is n8n's: the error's message and its line, with neither
 		// the node's name the run's error starts with nor the error's type.
-		if failed[engine.ErrorItemKey] != "the batch broke [line 1]" || len(failed) != 1 {
-			t.Errorf("%s: the error item = %#v, want the message alone under %q", onError, failed, engine.ErrorItemKey)
+		// The error output keeps the fields of the first item, as n8n's does.
+		if failed[engine.ErrorItemKey] != "the batch broke [line 1]" || len(failed) != 1+port {
+			t.Errorf("%s: the error item = %#v, want the message under %q", onError, failed, engine.ErrorItemKey)
 		}
 		if port == 1 && len(output[0]) != 0 {
 			t.Errorf("%s: main = %#v, want it empty", onError, output[0])

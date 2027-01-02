@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -74,7 +76,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 	for index, item := range items {
 		node, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		resolved[index] = node
 	}
@@ -89,7 +91,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 			return nil, err
 		}
 		if len(targets) == 1 {
-			produced, err := executor.appendRows(ctx, resolved, items, request, box, resource)
+			produced, err := executor.appendRows(ctx, resolved, items, targets[0], request, box, resource)
 			if err != nil {
 				return nil, err
 			}
@@ -101,7 +103,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 			for position, index := range target {
 				own[position], parameters[position] = items[index], resolved[index]
 			}
-			produced, err := executor.appendRows(ctx, parameters, own, request, box, resource)
+			produced, err := executor.appendRows(ctx, parameters, own, target, request, box, resource)
 			if err != nil {
 				return nil, err
 			}
@@ -119,7 +121,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 	for index, item := range items {
 		produced, err := executor.runItem(ctx, resolved[index], request)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		for position := range produced {
 			produced[position].Paired = item.Paired
@@ -434,7 +436,8 @@ func (executor *MicrosoftExcelExecutor) readRows(ctx context.Context, ir workflo
 		return nil, err
 	}
 	if cells.Values == nil {
-		return nil, fmt.Errorf("node %q: Microsoft Graph answered with no cells for the range", ir.Name)
+		// Graph leaves the cells out of a range without an end, such as the whole rows 2:9.
+		return nil, fmt.Errorf("node %q: Microsoft Graph answered with no cells, which it does for whole rows: name the first and the last cell, such as A2:D9", ir.Name)
 	}
 	if keyRow >= len(cells.Values) {
 		return nil, fmt.Errorf("node %q: the header row %d is past the %d rows read", ir.Name, keyRow, len(cells.Values))
@@ -592,6 +595,9 @@ func excelColumnFilter(raw any) map[string]bool {
 				kept[name] = true
 			}
 		}
+	case float64, int, int64:
+		// A column named by a number, such as a year.
+		kept[textValue(typed, "")] = true
 	}
 	return kept
 }
@@ -681,8 +687,8 @@ func (executor *MicrosoftExcelExecutor) lookup(ctx context.Context, ir workflow.
 // --- Appending ------------------------------------------------------------------
 
 // appendRows writes the batch's rows below a sheet's used range, or at the
-// end of a table, in one request.
-func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved []workflow.IRNode, items []workflow.Item, request engine.Request, box outlookMailbox, resource string) ([]workflow.Item, error) {
+// end of a table, in one request. places are the items' places in the step's input.
+func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved []workflow.IRNode, items []workflow.Item, places []int, request engine.Request, box outlookMailbox, resource string) ([]workflow.Item, error) {
 	first := resolved[0]
 	mode := strings.TrimSpace(textValue(first.Parameters["dataMode"], ExcelDataModeDefine))
 	switch mode {
@@ -708,11 +714,12 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		if target, err = excelSheetPath(first); err != nil {
 			return nil, err
 		}
-		release, err := excelWriters.acquire(ctx, request.Execution.TenantID, target)
+		holds, release, err := excelWriters.acquire(ctx, request.Execution.TenantID, target)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: other runs are writing this sheet: %w", first.Name, err)
 		}
 		defer release()
+		ctx = holds
 		answer, err := executor.graph.object(ctx, first, request, box, http.MethodGet, target+"/usedRange", nil, nil, "read the sheet's used range")
 		if err != nil {
 			return nil, err
@@ -729,14 +736,39 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 	}
 
 	var values [][]any
+	unsaved := map[string]bool{}
+	lay := func(index int, fields map[string]any) error {
+		missed := 0
+		for name := range fields {
+			if !slices.Contains(columns, name) {
+				unsaved[name] = true
+				missed++
+			}
+		}
+		if missed == len(fields) && missed > 0 {
+			// The row would be empty, and the run say that it was added.
+			return fmt.Errorf("node %q: item %d: none of the fields can be saved, because there is no column with this name: %s. "+
+				"The columns are: %s", first.Name, request.ItemOffset+places[index]+1, fieldList(slices.Sorted(maps.Keys(fields))), fieldList(columns))
+		}
+		values = append(values, excelRowFor(columns, fields))
+		return nil
+	}
 	switch mode {
 	case ExcelDataModeRaw:
 		if values, err = excelRawRows(first, resource == ExcelResourceWorksheet); err != nil {
 			return nil, err
 		}
+		if slices.ContainsFunc(resolved, func(node workflow.IRNode) bool {
+			return !reflect.DeepEqual(node.Parameters["data"], first.Parameters["data"])
+		}) {
+			warnOnRun(first, request, fmt.Sprintf("Raw mode writes the rows of the first item only, and the %d items after it have rows of their own. "+
+				"Use Map each column below for a row of each item", len(items)-1))
+		}
 	case ExcelDataModeAutoMap:
-		for _, item := range items {
-			values = append(values, excelRowFor(columns, item.JSON))
+		for index, item := range items {
+			if err := lay(index, item.JSON); err != nil {
+				return nil, err
+			}
 		}
 	case ExcelDataModeDefine:
 		for index := range items {
@@ -748,8 +780,13 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 			for _, entry := range entries {
 				defined[textValue(entry["column"], "")] = entry["fieldValue"]
 			}
-			values = append(values, excelRowFor(columns, defined))
+			if err := lay(index, defined); err != nil {
+				return nil, err
+			}
 		}
+	}
+	if len(unsaved) > 0 {
+		warnOnRun(first, request, "Not saved, because there is no column with this name: "+fieldList(slices.Sorted(maps.Keys(unsaved))))
 	}
 	if len(values) == 0 {
 		return nil, fmt.Errorf("node %q: there are no rows to append", first.Name)

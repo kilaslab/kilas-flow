@@ -45,6 +45,7 @@ Every event has the same fields. Secrets are removed from `data` before it is se
 | `at` | string |  |
 | `data` | any, optional | Redacted, type-specific detail. |
 | `dataOmitted` | boolean, optional | The event had data that is not sent here. The run itself has it. |
+| `environment` | string, optional | staging for a run on the workflow's staging side. Absent for production. |
 | `executionId` | string |  |
 | `id` | integer | Monotonic per execution; send back as Last-Event-ID to resume. |
 | `nodeId` | string, optional |  |

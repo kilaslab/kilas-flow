@@ -25,14 +25,21 @@ type spreadsheetKind struct {
 	tabs bool
 	// readable is true when format is one of the two operations.
 	readable bool
+	// reader is the label of the operation that reads a file the automatic
+	// choice does not.
+	reader string
 }
 
 var (
 	kindCSV  = spreadsheetKind{format: ExtractOperationCSV, readable: true}
 	kindTSV  = spreadsheetKind{format: ExtractOperationCSV, tabs: true, readable: true}
 	kindXLSX = spreadsheetKind{format: ExtractOperationXLSX, readable: true}
-	// kindODS is read by the ODS operation, not by detect per file.
-	kindODS = unreadableKind("an ODS spreadsheet")
+	// These have an operation of their own.
+	kindODS  = spreadsheetKind{format: "an ODS spreadsheet", reader: "Extract from ODS"}
+	kindJSON = spreadsheetKind{format: "JSON", reader: "Extract from JSON file"}
+	kindPDF  = spreadsheetKind{format: "a PDF", reader: "Extract from PDF"}
+	kindDOCX = spreadsheetKind{format: "a Word document", reader: "Extract from Word document"}
+	kindHTML = spreadsheetKind{format: "an HTML page", reader: "Extract from text file"}
 )
 
 func unreadableKind(name string) spreadsheetKind { return spreadsheetKind{format: name} }
@@ -50,9 +57,10 @@ var spreadsheetMediaTypes = map[string]spreadsheetKind{
 	"application/vnd.ms-excel.sheet.macroenabled.12":                    unreadableKind("a macro-enabled XLSM workbook"),
 	"application/vnd.ms-excel.sheet.binary.macroenabled.12":             unreadableKind("a binary XLSB workbook"),
 	"application/vnd.apple.numbers":                                     unreadableKind("a Numbers spreadsheet"),
-	"application/json":                                                  unreadableKind("JSON"),
-	"application/pdf":                                                   unreadableKind("a PDF"),
-	"text/html":                                                         unreadableKind("an HTML page"),
+	"application/json":                                                  kindJSON,
+	"application/pdf":                                                   kindPDF,
+	docxMediaType:                                                       kindDOCX,
+	"text/html":                                                         kindHTML,
 	"application/rtf":                                                   unreadableKind("an RTF document"),
 	"text/rtf":                                                          unreadableKind("an RTF document"),
 }
@@ -78,10 +86,11 @@ var spreadsheetExtensions = map[string]spreadsheetKind{
 	".xlsb":    unreadableKind("a binary XLSB workbook"),
 	".ods":     kindODS,
 	".numbers": unreadableKind("a Numbers spreadsheet"),
-	".json":    unreadableKind("JSON"),
-	".pdf":     unreadableKind("a PDF"),
-	".html":    unreadableKind("an HTML page"),
-	".htm":     unreadableKind("an HTML page"),
+	".json":    kindJSON,
+	".pdf":     kindPDF,
+	".docx":    kindDOCX,
+	".html":    kindHTML,
+	".htm":     kindHTML,
 	".rtf":     unreadableKind("an RTF document"),
 }
 
@@ -137,10 +146,9 @@ func detectSpreadsheetFormat(fileName, mediaType string) (string, bool, error) {
 			describe, spreadsheetAutoAdvice)
 	}
 	if !chosen.readable {
-		if chosen == kindODS {
-			// Detect per file chooses between CSV and XLSX only; the ODS
-			// reader is an operation of its own.
-			return "", false, fmt.Errorf("the file %s is %s, which detect per file does not read: it reads CSV and XLSX; choose the ODS operation to read it", describe, chosen.format)
+		if chosen.reader != "" {
+			return "", false, fmt.Errorf("the file %s is %s, which detect per file does not read: it reads CSV and XLSX; choose the operation %q",
+				describe, chosen.format, chosen.reader)
 		}
 		return "", false, fmt.Errorf("the file %s is %s, which Extract From File does not read: it reads CSV and XLSX; save the file as one of those", describe, chosen.format)
 	}

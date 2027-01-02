@@ -75,7 +75,7 @@ const claudeTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 func agentSignIn(agent config.CodingAgent, claudeToken string) codingagent.SignIn {
 	return codingagent.SignIn{
 		Tenant: agent.SubscriptionTenant, MaxPermission: codingagent.Permission(agent.SubscriptionMaxPermission),
-		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken),
+		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken), Unconfined: agent.SubscriptionUnconfined,
 	}
 }
 
@@ -106,6 +106,17 @@ type codingAgents struct {
 // else.
 func codingAgentsOff(reason string) map[string]string {
 	return map[string]string{nodes.CodingAgentNodeType: reason, nodes.AgentSkillNodeType: reason}
+}
+
+// codingAgentCatalogue is what the node is held to when it is saved. While it is
+// switched off there is nothing to hold it to, and the catalogue says that it is.
+func codingAgentCatalogue(agent config.CodingAgent) []nodes.CatalogueOption {
+	if agent.Mode != config.CodingAgentHost && agent.Mode != config.CodingAgentRunner {
+		return nil
+	}
+	return []nodes.CatalogueOption{nodes.WithCodingAgentCeilings(codingagent.Ceilings{
+		Permission: codingagent.Permission(agent.MaxPermission), Subscription: codingagent.Permission(agent.SubscriptionMaxPermission),
+	})}
 }
 
 func setupCodingAgents(cfg config.Config, configPath string, role processRole, people func(context.Context, string) (int, error), log *slog.Logger) (*codingAgents, error) {
@@ -163,6 +174,10 @@ func logSignIns(agent config.CodingAgent, local *codingagent.Local, log *slog.Lo
 	if agent.SubscriptionTenant != "" {
 		log.Info("one tenant's coding agents may use this machine's own subscriptions",
 			"tenant", agent.SubscriptionTenant, "signed_in", local.SignIns(), "max_permission", agent.SubscriptionMaxPermission, "login_root", agent.LoginRoot)
+		if !agent.Confine {
+			log.Warn("the subscriptions are used by agents that are NOT confined: a program an agent runs could read the sign-in; keep this to a machine that is yours alone",
+				"tenant", agent.SubscriptionTenant)
+		}
 	}
 }
 

@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"html"
 	"net/http"
@@ -58,13 +57,13 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	}
 
 	outgoing := gmailMail{to: to, subject: subject, body: gmailSendAndWaitBody(message, plan.buttons, plan.attribution), html: true}
-	raw, err := outgoing.raw(resolved)
+	mailed, err := outgoing.request(resolved, "", false)
 	if err != nil {
 		return nil, err
 	}
 	var sent map[string]any
 	if err := executor.google.json(ctx, request, resolved, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send",
-		nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &sent); err != nil {
+		nil, mailed, &sent); err != nil {
 		return nil, err
 	}
 	return nil, plan.suspend()

@@ -34,6 +34,8 @@ import type {
 	Definition,
 	DeleteRowsOutputBody,
 	EmbedSessionResource,
+	EndpointHostBody,
+	EndpointHostResource,
 	EndpointKeyBody,
 	EndpointKeyResource,
 	EndpointListResource,
@@ -52,6 +54,7 @@ import type {
 	FilterCondition,
 	GetDatastoreEndpointWorkflowParams,
 	GetDatastoreRow200,
+	GetEndpointsOpenapiParams,
 	GetEndpointStatsParams,
 	GetNodeIconTheme,
 	GetTenantUsageParams,
@@ -68,13 +71,16 @@ import type {
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
 	ListEndpointRequestsParams,
+	ListEndpointsParams,
 	ListNotificationDeliveriesParams,
+	ListEndpointHostsOutputBody,
 	ListTenantsOutputBody,
 	ListTenantUsersOutputBody,
 	LoadOptionsInputBody,
 	LoadOptionsResource,
 	LoadSchemaResource,
 	LoginInputBody,
+	MoveVersionInputBody,
 	NotificationDeliveryResource,
 	OverviewResource,
 	PreviewScheduleParams,
@@ -92,6 +98,8 @@ import type {
 	ScheduleResource,
 	ScheduleTimezonesResource,
 	SetUserPasswordInputBody,
+	StageWorkflowInputBody,
+	StagingResource,
 	StreamTicketResource,
 	TenantDeletionResource,
 	TenantResource,
@@ -116,6 +124,7 @@ import type {
 	WorkflowResource,
 	WorkflowSummary,
 	WorkflowTriggerResource,
+	WebhookListenResource,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 } from './generated/models.js';
@@ -268,6 +277,8 @@ export interface ExecutionListQuery {
 	startedAfter?: string;
 	/** Only executions that started before this RFC 3339 time. */
 	startedBefore?: string;
+	/** Only runs of this side of the workflows. Both when left out. */
+	environment?: 'production' | 'staging';
 	limit?: number;
 	cursor?: string;
 	/**
@@ -487,6 +498,8 @@ export interface DatastoreImportOptions {
 	upsertOn?: string;
 	/** The file's format; a string defaults to csv, an array of rows to json. */
 	format?: DatastoreImportFormat;
+	/** The IANA time zone of a date without an offset. The server's default is UTC. */
+	timezone?: string;
 	/** Answer with an import job and write in the background. */
 	async?: boolean;
 	signal?: AbortSignal;
@@ -845,6 +858,46 @@ export class KilasFlowClient {
 		);
 	}
 
+	/**
+	 * What a workflow has on staging beside production: the revisions, where
+	 * staging answers, and in `needs` each credential, data table, workflow and
+	 * collection that staging uses a counterpart for.
+	 */
+	getWorkflowStaging(workflowId: string, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/staging`, { signal });
+	}
+
+	/**
+	 * Serves a revision, the latest when none is named, at the workflow's staging
+	 * address with the counterparts chosen for it. Production does not change.
+	 * Choices are kept, so name only new ones. Without one that is needed it
+	 * rejects with a `422` whose `problem.errors` carry the value
+	 * `{ code: 'staging.missing', need }`. Needs a tenant-wide key, as every
+	 * change of staging does.
+	 */
+	stageWorkflow(workflowId: string, staging: StageWorkflowInputBody = {}, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('PUT', `/workflows/${encodeURIComponent(workflowId)}/staging`, { body: staging, signal });
+	}
+
+	/** Takes a workflow off staging. Its choices are kept, and production does not change. */
+	unstageWorkflow(workflowId: string, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('DELETE', `/workflows/${encodeURIComponent(workflowId)}/staging`, { signal });
+	}
+
+	/**
+	 * Publishes exactly the revision on staging, with production's own credentials
+	 * and data. Give `versionId` to be refused with `409` when staging runs another
+	 * one by now.
+	 */
+	promoteWorkflowStaging(workflowId: string, move: MoveVersionInputBody = {}, signal?: AbortSignal): Promise<ActivationResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/staging/promote`, { body: move, signal });
+	}
+
+	/** Publishes the revision production ran before this one. Again goes back one further, and `409` says there is none. */
+	rollbackWorkflow(workflowId: string, move: MoveVersionInputBody = {}, signal?: AbortSignal): Promise<ActivationResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/rollback`, { body: move, signal });
+	}
+
 	/** Restores a revision's document into a new draft. Shares publish's audit reason. */
 	restoreWorkflowVersion(
 		workflowId: string,
@@ -889,6 +942,36 @@ export class KilasFlowClient {
 	 */
 	listWorkflowWebhooks(workflowId: string, signal?: AbortSignal): Promise<WebhookRouteResource[]> {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks`, { signal });
+	}
+
+	/**
+	 * Lets a webhook trigger of a workflow that is not active take one real
+	 * request, for five minutes or `seconds`, without running anything. While it
+	 * waits, and once the request came, another call answers how it stands;
+	 * `restart` waits for the next one. Pass the answer's `request` to
+	 * `runWorkflow` as its input. Rejects with a `409` while the workflow is
+	 * active, because a request then runs it.
+	 */
+	listenForWebhookRequest(
+		workflowId: string,
+		nodeId: string,
+		options: { seconds?: number; restart?: boolean } = {},
+		signal?: AbortSignal
+	): Promise<WebhookListenResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, {
+			body: options,
+			signal
+		});
+	}
+
+	/** Says whether a trigger still waits for its test request, with the request once it came. */
+	getWebhookListen(workflowId: string, nodeId: string, signal?: AbortSignal): Promise<WebhookListenResource> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, { signal });
+	}
+
+	/** Stops waiting for a test request, and deletes the one that came. */
+	stopWebhookListen(workflowId: string, nodeId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, { signal });
 	}
 
 	/**
@@ -1499,8 +1582,8 @@ export class KilasFlowClient {
 	 * and method, with the public URL each answers at. Refused to embed sessions
 	 * and to keys bound to one workflow.
 	 */
-	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
-		return this.#transport.request('GET', '/endpoints', { signal });
+	listEndpoints(signal?: AbortSignal, params: ListEndpointsParams = {}): Promise<EndpointListResource> {
+		return this.#transport.request('GET', '/endpoints', { query: { ...params }, signal });
 	}
 
 	/**
@@ -1509,8 +1592,8 @@ export class KilasFlowClient {
 	 * given before a run. Feed it to a client generator or an API reference.
 	 * Refused to embed sessions and to keys bound to one workflow.
 	 */
-	getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>> {
-		return this.#transport.request('GET', '/endpoints/openapi.json', { signal });
+	getEndpointsOpenAPI(signal?: AbortSignal, params: GetEndpointsOpenapiParams = {}): Promise<Record<string, unknown>> {
+		return this.#transport.request('GET', '/endpoints/openapi.json', { query: { ...params }, signal });
 	}
 
 	/**
@@ -1531,6 +1614,40 @@ export class KilasFlowClient {
 	 */
 	listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource> {
 		return this.#transport.request('GET', '/endpoints/requests', { query: { ...params }, signal });
+	}
+
+	/**
+	 * Serves the tenant's endpoints at the root of a host of its own, such as
+	 * `api.acme.com`, in place of the one it had. Give the name without a
+	 * scheme, port or path, and point it at the server first. Needs a
+	 * tenant-wide key.
+	 */
+	setEndpointHost(host: EndpointHostBody, signal?: AbortSignal): Promise<EndpointHostResource> {
+		return this.#transport.request('PUT', '/endpoints/host', { body: host, signal });
+	}
+
+	/**
+	 * Reads the host the tenant's endpoints are served at. With `host`, reads
+	 * the DNS record that proves a host before it is set, and whether the DNS
+	 * has it.
+	 */
+	getEndpointHost(host?: string, signal?: AbortSignal): Promise<EndpointHostResource> {
+		return this.#transport.request('GET', '/endpoints/host', { query: { host }, signal });
+	}
+
+	/** Lists every tenant's API host, for the operator. */
+	listEndpointHosts(signal?: AbortSignal): Promise<ListEndpointHostsOutputBody> {
+		return this.#transport.request('GET', '/endpoint-hosts', { signal });
+	}
+
+	/** Takes an API host from the tenant that has it, for the operator. Its `/endpoints/<handle>` address keeps answering. */
+	removeEndpointHost(host: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/endpoint-hosts/${encodeURIComponent(host)}`, { signal });
+	}
+
+	/** Stops serving the endpoints at the tenant's own host. Its `/endpoints/<handle>` address keeps answering. */
+	deleteEndpointHost(signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', '/endpoints/host', { signal });
 	}
 
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
@@ -2048,8 +2165,8 @@ export class KilasFlowClient {
 	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, format, async, signal } = isAbortSignal(options)
-			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+		const { upsertOn, format, timezone, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, timezone: undefined, async: undefined, signal: options }
 			: options;
 		const structured = typeof file !== 'string';
 		const chosen = format ?? (structured ? 'json' : 'csv');
@@ -2067,7 +2184,7 @@ export class KilasFlowClient {
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
 			body,
 			contentType: importMediaTypes[chosen],
-			query: { upsertOn, async: async || undefined },
+			query: { upsertOn, timezone, async: async || undefined },
 			signal
 		});
 	}

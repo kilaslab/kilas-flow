@@ -561,6 +561,10 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, err := env.workflows.EndpointHandle(ctx, tenant); err != nil {
 		env.t.Fatalf("EndpointHandle(%s) error = %v", id, err)
 	}
+	// The domain they are served at, which goes with the handle.
+	if err := env.workflows.SetEndpointHost(ctx, tenant, repository.EndpointHostClaim{Host: strings.ToLower(id) + ".example.test"}); err != nil {
+		env.t.Fatalf("SetEndpointHost(%s) error = %v", id, err)
+	}
 	// A key the tenant's API callers hold, which goes with the handle.
 	if _, _, err := repository.NewEndpointKeyStore(env.db.DB).CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "partner"}); err != nil {
 		env.t.Fatalf("CreateEndpointKey(%s) error = %v", id, err)
@@ -611,10 +615,10 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 
 	// What its Remove Duplicates nodes remember of earlier runs.
 	dedupe := repository.NewDedupeStore(env.db.DB)
-	if _, err := dedupe.ClaimDedupeKeys(ctx, tenant, stored.ID, "node:dedupe", []string{seed.cell}, 10); err != nil {
+	if _, err := dedupe.ClaimDedupeKeys(ctx, tenant, stored.ID, "node:dedupe", []string{seed.cell}, 10, repository.DedupeClaimant{}); err != nil {
 		env.t.Fatalf("ClaimDedupeKeys(%s) error = %v", id, err)
 	}
-	if _, err := dedupe.SwapDedupeMark(ctx, tenant, stored.ID, "workflow", "incremental", "", false, "7"); err != nil {
+	if _, err := dedupe.SwapDedupeMark(ctx, tenant, stored.ID, "workflow", "incremental", repository.DedupeMark{}, false, repository.DedupeMark{Value: "7"}); err != nil {
 		env.t.Fatalf("SwapDedupeMark(%s) error = %v", id, err)
 	}
 
@@ -651,6 +655,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
 	}
+	for _, trigger := range seedWebhooks(stored.LatestVersion.Document) {
+		if _, err := env.workflows.StartWebhookListen(ctx, tenant, stored, trigger.NodeID, time.Hour); err != nil {
+			env.t.Fatalf("StartWebhookListen(%s) error = %v", id, err)
+		}
+	}
 	if claimed, err := repository.NewEndpointAnswerStore(env.db.DB).Claim(ctx, id, "answer-"+id, "request", "cookies", seed.executionID, time.Hour); err != nil || !claimed {
 		env.t.Fatalf("Claim(%s) of an endpoint answer = %v, %v", id, claimed, err)
 	}
@@ -677,7 +686,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 
 	// A variable every workflow of the tenant reads as $vars.API_BASE.
-	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example"); err != nil {
+	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example", ""); err != nil {
 		env.t.Fatalf("CreateVariable(%s) error = %v", id, err)
 	}
 

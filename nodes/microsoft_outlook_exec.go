@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -253,12 +254,13 @@ func (executor *MicrosoftOutlookExecutor) mailbox(ctx context.Context, ir workfl
 }
 
 // outlookPlausiblePrincipal accepts a user principal name or an object ID:
-// no path, query or space characters, nothing encoded.
+// no path, query or space characters, nothing encoded. A guest account's name
+// has #EXT# in it, which Graph takes escaped.
 func outlookPlausiblePrincipal(principal string) bool {
 	if principal == "" || len(principal) > 256 || strings.Trim(principal, ".") == "" {
 		return false
 	}
-	return !strings.ContainsAny(principal, "/\\?#%:, \t\r\n")
+	return !strings.ContainsAny(principal, "/\\?%:, \t\r\n")
 }
 
 func outlookTruthy(value any) bool {
@@ -358,7 +360,8 @@ func outlookContains(values []string, want string) bool {
 	return false
 }
 
-// outlookList reads a list parameter: a list, or text separated by commas.
+// outlookList reads a list parameter: a list, text separated by commas, or the
+// one number that an expression gives.
 func outlookList(raw any) []string {
 	out := []string{}
 	switch typed := raw.(type) {
@@ -380,6 +383,8 @@ func outlookList(raw any) []string {
 				out = append(out, text)
 			}
 		}
+	case float64, int, int64:
+		out = append(out, textValue(typed, ""))
 	}
 	return out
 }
@@ -842,6 +847,7 @@ func (executor *MicrosoftOutlookExecutor) downloadAttachments(ctx context.Contex
 		if err != nil {
 			return nil, nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, name, safehttp.RedactError(err))
 		}
+		awaiting.Got(ctx, -reference.Size)
 		out[prefix+strconv.Itoa(index)] = reference
 	}
 	return out, skipped, nil

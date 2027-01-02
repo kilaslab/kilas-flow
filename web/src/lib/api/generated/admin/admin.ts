@@ -28,6 +28,7 @@ import type {
   CreatedAPIKeyResource,
   ErrorModel,
   GetTenantUsageParams,
+  ListEndpointHostsOutputBody,
   ListTenantUsersOutputBody,
   ListTenantsOutputBody,
   SetUserPasswordInputBody,
@@ -116,7 +117,198 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
 };
 
 
-export type listTenantsResponse200 = {
+export type listEndpointHostsResponse200 = {
+  data: ListEndpointHostsOutputBody
+  status: 200
+}
+
+export type listEndpointHostsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointHostsResponseSuccess = (listEndpointHostsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointHostsResponseError = (listEndpointHostsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointHostsResponse = (listEndpointHostsResponseSuccess | listEndpointHostsResponseError)
+
+export const getListEndpointHostsUrl = () => {
+
+
+
+
+  return `/api/v1/endpoint-hosts`
+}
+
+/**
+ * Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary List every workspace's API host
+ */
+export const listEndpointHosts = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listEndpointHostsResponse> => {
+
+  return apiFetch<listEndpointHostsResponse>(getListEndpointHostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEndpointHostsQueryKey = () => {
+    const queryKey = [
+    `/api/v1/endpoint-hosts`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listEndpointHosts>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getListEndpointHostsQueryOptions = <TData = Awaited<ReturnType<typeof listEndpointHosts>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpointHosts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEndpointHostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEndpointHosts>>> = ({ signal }) => listEndpointHosts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listEndpointHosts>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointHosts>>, TError> }
+}
+
+export type ListEndpointHostsQueryResult = NonNullable<Awaited<ReturnType<typeof listEndpointHosts>>>
+export type ListEndpointHostsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary List every workspace's API host
+ */
+export function createListEndpointHosts<TData = Awaited<ReturnType<typeof listEndpointHosts>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpointHosts>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointHosts>>, TError> } {
+
+
+
+  const query = createQuery(() => getListEndpointHostsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointHosts>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type removeEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type removeEndpointHostResponseSuccess = (removeEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type removeEndpointHostResponseError = (removeEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type removeEndpointHostResponse = (removeEndpointHostResponseSuccess | removeEndpointHostResponseError)
+
+export const getRemoveEndpointHostUrl = (host: string,) => {
+
+
+
+
+  return `/api/v1/endpoint-hosts/${host}`
+}
+
+/**
+ * The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Take a host from the workspace that has it
+ */
+export const removeEndpointHost = async (host: string, options?: Parameters<typeof apiFetch>[1]): Promise<removeEndpointHostResponse> => {
+
+  return apiFetch<removeEndpointHostResponse>(getRemoveEndpointHostUrl(host),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveEndpointHostMutationKey = () => ['removeEndpointHost'] as const;
+
+export const getRemoveEndpointHostMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof removeEndpointHost>>, TError,RemoveEndpointHostMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof removeEndpointHost>>, TError,RemoveEndpointHostMutationVariables, TContext> => {
+
+const mutationKey = getRemoveEndpointHostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeEndpointHost>>, RemoveEndpointHostMutationVariables> = (props) => {
+          const {host} = props ?? {};
+
+          return  removeEndpointHost(host,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveEndpointHostMutationResult = NonNullable<Awaited<ReturnType<typeof removeEndpointHost>>>
+
+    export type RemoveEndpointHostMutationError = ErrorType<ErrorModel>
+    export type RemoveEndpointHostMutationVariables = {host: string}
+
+    /**
+ * The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Take a host from the workspace that has it
+ */
+export const createRemoveEndpointHost = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof removeEndpointHost>>, TError,RemoveEndpointHostMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof removeEndpointHost>>,
+        TError,
+        RemoveEndpointHostMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getRemoveEndpointHostMutationOptions(options?.()) }), queryClient);
+    }
+    export type listTenantsResponse200 = {
   data: ListTenantsOutputBody
   status: 200
 }
@@ -724,7 +916,7 @@ export const getGetTenantUsageUrl = (id: string,
 }
 
 /**
- * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Get a tenant's usage
  */
 export const getTenantUsage = async (id: string,
@@ -776,7 +968,7 @@ export type GetTenantUsageQueryError = ErrorType<ErrorModel>
 
 
 /**
- * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Get a tenant's usage
  */
 export function createGetTenantUsage<TData = Awaited<ReturnType<typeof getTenantUsage>>, TError = ErrorType<ErrorModel>>(

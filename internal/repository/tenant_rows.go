@@ -129,6 +129,8 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		// tenant id reused later is served at a new address, never at the
 		// one the deleted tenant's callers still hold.
 		{table: "endpoint_handles", model: &endpointHandleModel{}},
+		// The host it was served at, free for another workspace to take.
+		{table: "endpoint_hosts", model: &endpointHostModel{}},
 		// The keys its API's callers held: refused from here on, and gone
 		// with the address they were for.
 		{table: "endpoint_keys", model: &endpointKeyModel{}},
@@ -167,6 +169,8 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "chat_memory_messages", model: &chatMemoryMessageModel{}},
 		// What the tenant's API answered its callers, kept for their retries.
 		{table: "endpoint_answers", model: &endpointAnswerModel{}},
+		// The requests kept for somebody who builds a webhook workflow.
+		{table: "webhook_listens", model: &webhookListenModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.

@@ -1,15 +1,20 @@
 <script lang="ts">
 	import Braces from '@lucide/svelte/icons/braces';
+	import Copy from '@lucide/svelte/icons/copy';
+	import KeyRound from '@lucide/svelte/icons/key-round';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
+	import { page } from '$app/state';
 	import { keepPreviousData } from '@tanstack/svelte-query';
 
-	import { createGetEndpointStats, createListEndpoints, listEndpointRequests } from '#lib/api/generated/endpoints/endpoints.js';
+	import { createGetEndpointStats, createListEndpoints, listEndpointRequests, type listEndpointsResponse } from '#lib/api/generated/endpoints/endpoints.js';
 	import type {
 		EndpointListResource,
 		EndpointRequestGapResource,
 		EndpointRequestResource,
 		EndpointStatsListResource,
+		ListEndpointsEnvironment,
 		GetEndpointStatsWindow,
 		ListEndpointRequestsOutcome
 	} from '#lib/api/generated/models/index.js';
@@ -17,12 +22,15 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import EndpointHost from '#lib/endpoints/endpoint-host.svelte';
 	import EndpointKeys from '#lib/endpoints/endpoint-keys.svelte';
 	import { errorShare, formatDuration, mergeRoutes, routeKey, type RouteRow } from '#lib/endpoints/monitor.js';
 	import RequestLog from '#lib/endpoints/request-log.svelte';
 	import StatsNotes from '#lib/endpoints/stats-notes.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { exactly, when } from '#lib/dashboard/when.js';
+	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
 
 	/**
 	 * The API page: each route the workspace's endpoints serve, how often it
@@ -52,17 +60,23 @@
 	let outcome = $state<ListEndpointRequestsOutcome | ''>('');
 	let route = $state<{ method: string; pattern: string } | null>(null);
 
-	const endpoints = createListEndpoints<EndpointListResource>(() => ({
-		query: {
-			refetchOnMount: 'always',
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.endpoints_error());
-				return response.data;
-			}
+	// Which side of the API the page shows. A link to the staging side names
+	// it in the address, as the editor's staging panel does.
+	let side = $state<ListEndpointsEnvironment>(page.url.searchParams.get('environment') === 'staging' ? 'staging' : 'production');
+	const listed = {
+		refetchOnMount: 'always' as const,
+		select: (response: listEndpointsResponse) => {
+			if (response.status !== 200) throw new Error(m.endpoints_error());
+			return response.data;
 		}
-	}));
+	};
+	const production = createListEndpoints<EndpointListResource>(() => ({ environment: 'production' }), () => ({ query: listed }));
+	const staging = createListEndpoints<EndpointListResource>(() => ({ environment: 'staging' }), () => ({ query: listed }));
+	const endpoints = $derived(side === 'staging' ? staging : production);
+	// A workspace with nothing on staging has one API, and nothing to choose.
+	const hasStaging = $derived(side === 'staging' || (staging.data?.items ?? []).length > 0);
 	const stats = createGetEndpointStats<EndpointStatsListResource>(
-		() => ({ window: period }),
+		() => ({ window: period, environment: side }),
 		() => ({
 			query: {
 				refetchOnMount: 'always',
@@ -78,6 +92,12 @@
 	);
 
 	const routes = $derived(mergeRoutes(endpoints.data?.items ?? [], stats.data?.items ?? []));
+
+	// The server gives the workspace's own domain or the API host whole, or /endpoints/<handle>
+	// with no host; the latter is reached at the origin this page came from.
+	const origin = globalThis.location?.origin ?? '';
+	const baseURL = $derived(endpoints.data?.baseUrl ? absoluteWebhookURL(endpoints.data.baseUrl, origin) : '');
+	const urlOf = (url: string) => absoluteWebhookURL(url, origin);
 
 	// The request list pages by a cursor, newest first. A change of filter starts it
 	// again; an answer for a filter that has since changed is dropped.
@@ -95,6 +115,7 @@
 		try {
 			const response = await listEndpointRequests({
 				limit: PAGE,
+				environment: side,
 				...(outcome ? { outcome } : {}),
 				...(route ? { method: route.method, pattern: route.pattern } : {}),
 				...(more && next !== null ? { before: next } : {})
@@ -123,13 +144,23 @@
 
 	$effect(() => {
 		// Read the filters so the effect runs again when one changes.
+		void side;
 		void outcome;
 		void route;
 		void loadRequests(false);
 	});
 
+	function show(next: ListEndpointsEnvironment) {
+		if (next === side) return;
+		side = next;
+		route = null;
+		requests = [];
+		gaps = [];
+	}
+
 	function refresh() {
-		void endpoints.refetch();
+		void production.refetch();
+		void staging.refetch();
 		void stats.refetch();
 		void loadRequests(false);
 	}
@@ -138,6 +169,9 @@
 		const same = route && routeKey(route.method, route.pattern) === routeKey(row.method, row.pattern);
 		route = same ? null : { method: row.method, pattern: row.pattern };
 	}
+
+	let keys = $state<EndpointKeys>();
+	let keyless = $state(0);
 
 	const pending = $derived(endpoints.isPending || stats.isPending);
 	const failed = $derived(endpoints.isError || stats.isError);
@@ -162,6 +196,13 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if hasStaging}
+		<div role="group" aria-label={m.endpoints_side_label()} class="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-side">
+			<button type="button" class={segment} aria-pressed={side === 'production'} onclick={() => show('production')}>{m.staging_production()}</button>
+			<button type="button" class={segment} aria-pressed={side === 'staging'} onclick={() => show('staging')}>{m.staging_title()}</button>
+		</div>
+	{/if}
+
 	<div class="mt-4">
 		<ListStates
 			label={m.nav_endpoints()}
@@ -172,8 +213,8 @@
 			rows={4}
 			onRetry={refresh}
 			emptyIcon={Braces}
-			emptyTitle={m.endpoints_empty_title()}
-			emptyBody={m.endpoints_empty_body()}
+			emptyTitle={side === 'staging' ? m.endpoints_empty_staging_title() : m.endpoints_empty_title()}
+			emptyBody={side === 'staging' ? m.endpoints_empty_staging_body() : m.endpoints_empty_body()}
 		>
 			{#snippet emptyAction()}
 				<Button class="mt-3" href="/app/workflows">{m.endpoints_empty_action()}</Button>
@@ -191,6 +232,32 @@
 						</div>
 					</div>
 					<StatsNotes sampled={stats.data?.sampled ?? false} missing={stats.data?.missing ?? 0} />
+					{#if baseURL}
+						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2" data-testid="api-base-url">
+							<span class="basis-full text-xs text-muted-foreground sm:basis-auto">{m.endpoints_base_url()}</span>
+							<code class="min-w-0 basis-full truncate font-mono text-xs select-all sm:flex-1 sm:basis-0" title={baseURL}>{baseURL}</code>
+							<div class="flex shrink-0 items-center gap-1">
+								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
+									<Copy aria-hidden="true" />{m.settings_copy()}
+								</Button>
+								<!-- The domain is the workspace's, and its reference describes production. -->
+								{#if side === 'production'}
+									<EndpointHost host={endpoints.data?.host ?? ''} onChanged={() => Promise.all([production.refetch(), staging.refetch()])} />
+									<Button variant="ghost" size="xs" href="/api/v1/endpoints/docs" target="_blank" rel="noopener">
+										<ExternalLink aria-hidden="true" />{m.endpoints_reference()}
+									</Button>
+								{/if}
+							</div>
+						</div>
+					{/if}
+					{#if keyless > 0}
+						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-(--kf-warning)/30 bg-(--kf-warning-subtle) px-3 py-2 text-xs" data-testid="api-keyless">
+							<p class="min-w-0 flex-1 basis-60">{m.endpoints_keyless()}</p>
+							<Button variant="outline" size="xs" onclick={() => keys?.openCreate()}>
+								<KeyRound aria-hidden="true" />{m.endpoints_keyless_action()}
+							</Button>
+						</div>
+					{/if}
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
 						<Table.Root class="min-w-[40rem]" data-testid="api-routes">
 							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
@@ -208,19 +275,34 @@
 									{@const chosen = route !== null && routeKey(route.method, route.pattern) === routeKey(row.method, row.pattern)}
 									<Table.Row class="[&_td]:px-3 [&_td]:py-2 {chosen ? 'bg-(--kf-pressed)' : ''}">
 										<Table.Cell class="max-w-0">
-											<button
-												type="button"
-												class="focus-inset flex w-full min-w-0 items-center gap-2 rounded text-left"
-												aria-pressed={chosen}
-												title={m.endpoints_show_requests({ route: label })}
-												onclick={() => pick(row)}
-											>
-												<span class="w-14 shrink-0 font-mono text-(length:--kf-text-2xs) font-semibold">{row.method}</span>
-												<span class="truncate font-mono text-xs" title={row.pattern}>{row.pattern}</span>
-												{#if !row.live}
-													<span class="shrink-0 text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_not_served()}</span>
+											<div class="flex min-w-0 items-center gap-1">
+												<button
+													type="button"
+													class="focus-inset flex min-w-0 flex-1 items-center gap-2 rounded text-left"
+													aria-pressed={chosen}
+													title={m.endpoints_show_requests({ route: label })}
+													onclick={() => pick(row)}
+												>
+													<span class="w-14 shrink-0 font-mono text-(length:--kf-text-2xs) font-semibold">{row.method}</span>
+													<span class="truncate font-mono text-xs" title={row.pattern}>{row.pattern}</span>
+													{#if !row.live}
+														<span class="shrink-0 text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_not_served()}</span>
+													{/if}
+												</button>
+												{#if row.url}
+													{@const url = urlOf(row.url)}
+													<Button
+														variant="ghost"
+														size="icon-xs"
+														class="shrink-0 text-muted-foreground"
+														aria-label={m.endpoints_copy_route_url({ route: label })}
+														title={url}
+														onclick={() => void copyToClipboard(url, m.endpoints_url_copied())}
+													>
+														<Copy aria-hidden="true" />
+													</Button>
 												{/if}
-											</button>
+											</div>
 										</Table.Cell>
 										{#if row.stats}
 											{@const share = errorShare(row.stats)}
@@ -275,7 +357,7 @@
 						<div class="mt-2 h-(--kf-row-h-2line) kf-skeleton rounded-lg" aria-hidden="true"></div>
 					{/if}
 					{#if requests.length > 0 || gaps.length > 0 || (!loadingRequests && !requestsFailed)}
-						<RequestLog {requests} {gaps} busy={loadingRequests} />
+						<RequestLog {requests} {gaps} busy={loadingRequests} filtered={route !== null || outcome !== ''} />
 					{/if}
 					{#if next !== null}
 						<Button variant="outline" class="mt-2" disabled={loadingRequests} onclick={() => void loadRequests(true)}>
@@ -289,6 +371,6 @@
 	</div>
 
 	<div class="mt-6">
-		<EndpointKeys endpoints={endpoints.isSuccess ? (endpoints.data?.items ?? []) : null} />
+		<EndpointKeys bind:this={keys} bind:keyless endpoints={production.isSuccess ? (production.data?.items ?? []) : null} staging={hasStaging ? (staging.data?.items ?? []) : null} {side} />
 	</div>
 </section>

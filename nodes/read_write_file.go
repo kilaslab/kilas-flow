@@ -117,7 +117,7 @@ func readWriteFileNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A file whose name comes to nothing is written as .pdf, or under the name of its folder."),
 		ExecutorID:     ReadWriteFileExecutorID,
 		Validate:       validateReadWriteFileConfiguration,
 	}
@@ -192,21 +192,28 @@ func (executor ReadWriteFileExecutor) Execute(ctx context.Context, ir workflow.I
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		context := expressionContext(item, input, request, index)
+		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		var produced []workflow.Item
 		switch operation := textValue(parameters["operation"], ReadWriteFileRead); operation {
 		case ReadWriteFileRead:
 			produced, err = executor.read(ctx, folder, parameters, item, request.Binaries)
 		case ReadWriteFileWrite:
+			if !workflow.KeepsOldResults(ir.Settings) {
+				err = refuseNamelessFile(ir.Parameters["fileName"], textOf(parameters["fileName"]), context)
+			}
+			if err != nil {
+				break
+			}
 			produced, err = executor.write(folder, strings.TrimSpace(request.Execution.TenantID), parameters, item, request.Binaries)
 		default:
 			err = fmt.Errorf("operation must be read or write, not %q", operation)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		out = append(out, produced...)
 	}
@@ -670,6 +677,39 @@ func openBounded(folder *os.Root, name string, maxBytes int64) (opened *os.File,
 }
 
 // --- Write ---------------------------------------------------------------------
+
+// refuseNamelessFile refuses a path whose file lost its name because an expression came to
+// nothing: {{ $json.name }}.pdf is .pdf, invoice-{{ $json.name }}.pdf is invoice-.pdf, and
+// /invoices/{{ $json.name }} is a file called invoices. Every item without a name would write
+// over the one before. A folder that is not there only puts the file somewhere else.
+func refuseNamelessFile(authored any, resolved string, context expression.Context) error {
+	if !expression.IsExpression(authored) {
+		return nil
+	}
+	template, _ := authored.(map[string]any)["value"].(string)
+	runs, err := expression.Runs(template)
+	if err != nil {
+		return nil
+	}
+	all, inName := 0, 0
+	for _, run := range runs {
+		if run.IsExpression {
+			all++
+			inName++
+		} else if strings.ContainsAny(run.Text, `/\`) {
+			inName = 0
+		}
+	}
+	slashed := strings.ReplaceAll(strings.TrimSpace(resolved), `\`, "/")
+	// A null beside a text is written as "null".
+	stem, _, _ := strings.Cut(slashed[strings.LastIndex(slashed, "/")+1:], ".")
+	nameless := (stem == "" || stem == "null") && partIsEmpty(authored, context)
+	if origins := originsIn(authored, context); !nameless && !cameToNothing(origins[all-inName:]) {
+		return nil
+	}
+	return fmt.Errorf("an expression in File path and name came to nothing, which leaves %q for every item without a value. "+
+		"Check the value before this step, for example with an If, or write in the expression what to use instead: {{ $json.name || $itemIndex }}", resolved)
+}
 
 func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, parameters map[string]any, item workflow.Item, store engine.BinaryStore) ([]workflow.Item, error) {
 	rawName := textOf(parameters["fileName"])

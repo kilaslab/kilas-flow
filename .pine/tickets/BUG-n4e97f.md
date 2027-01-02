@@ -39,13 +39,3 @@ Closed by `pine close --evidence` on 2026-09-26. The generated section diffed fr
 
 - Commits (1):
   - `48caf19b` — BUG-n4e97f: a variable a *_env setting names is no longer reported at boot as an ignored key
-- Files changed (`git show --stat 48caf19b`):
-
-```
- .pine/tickets/BUG-66fhea.md                    |  12 +-
- .pine/tickets/BUG-n4e97f.md                    |  12 +-
- docs/src/content/docs/operate/configuration.md |   9 ++
- internal/config/boot_strictness_test.go        | 188 +++++++++++++++++++++++++
- internal/config/config.go                      | 147 ++++++++++++++++---
- 5 files changed, 341 insertions(+), 27 deletions(-)
-```

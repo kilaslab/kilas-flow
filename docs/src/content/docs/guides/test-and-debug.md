@@ -21,14 +21,14 @@ not have to be active.
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
 previous nodes**, in the right-click menu, stops just before it. Both start with the data
-of your last run and use its outputs where nothing changed, so press **Execute** once
-first. **Stop run** ends a run.
+of your last run and use its outputs where nothing changed. The steps after it can still be
+empty, so you can build on real data one step at a time. **Stop run** ends a run.
 
 ![The right-click menu of a node: 1, Pin data. 2, Execute step. 3, Execute previous nodes](../../../assets/guides/node-menu-light.webp)
 
-These are real runs: a node that sends a message sends it. The **Test run** button with
-the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
-API or an IF node acts on the mark.
+These are real runs: a node that sends a message sends it. The **Test mode** switch,
+where the toolbar shows it, only marks your runs as tests. [Test runs](/guides/test-runs/)
+says how your API or an IF node acts on the mark.
 
 ## Read what a node did
 
@@ -38,7 +38,8 @@ on the right.
 ![A node, opened after a run: 1, Schema, Table and JSON for what came in. 2, the same for what went out](../../../assets/guides/node-data-light.webp)
 
 - **Schema** lists the fields, **Table** shows one row per item, **JSON** shows
-  everything. Drag a field from Input into a parameter to use its value.
+  everything. Drag a field from Input into a parameter to use its value. A box that
+  takes the names of fields, such as **Fields to sort by**, gets the name.
 - A node you just added shows what the nodes before it put out, so you can use those
   fields without running the workflow again.
 - Hover over a row, and the item it [came from or became](/concepts/items-and-lineage/)
@@ -125,7 +126,7 @@ Your backend can read the same from
 | The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always output data** in its **Settings** lets the branch go on with one empty item. |
 | The run stays **Queued** | Every worker is busy, or none is running. | Stop runs that hang, or ask whoever runs the server about [`execution.max_concurrent`](/concepts/execution-model/#timeouts-and-concurrency). |
 | The run stays **Waiting** | It waits for a time, a call or a person. | Its page says which. **Stop waiting run** ends it. |
-| `context deadline exceeded` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |
+| `The run took longer than its limit of 2 minutes.` or `The node took longer than its Timeout of 30 seconds.` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |
 
 From a terminal, [`kilasflow exec get`](/reference/cli/#kilasflow-exec) prints the same
 record, and `kilasflow debug eval` tries an expression on a finished run. A [coding

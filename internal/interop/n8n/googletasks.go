@@ -3,6 +3,8 @@ package n8n
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Google Tasks and its agent-tool form. The native node reads n8n's resource,
@@ -57,22 +59,34 @@ func refuseUnsupportedGoogleTasks(node Node) string {
 	if !googleTasksOperations[operation] {
 		return fmt.Sprintf("this Google Tasks node runs %s, which KilasFlow's Google Tasks node does not: %s", operation, runs) + googleTasksRefusalTail
 	}
-	collection, known := "", map[string]bool(nil)
-	switch operation {
-	case "create":
-		collection, known = "additionalFields", googleTasksCreateFields
-	case "getAll":
-		collection, known = "additionalFields", googleTasksListFilters
-	case "update":
-		collection, known = "updateFields", googleTasksUpdateFields
-	default:
-		return ""
-	}
+	collection, known := googleTasksCollection(operation)
 	if unknown := unknownKeys(node.Parameters[collection], known); len(unknown) > 0 {
 		return "this Google Tasks node sets " + collection + "." + strings.Join(unknown, ", "+collection+".") +
 			", which KilasFlow's Google Tasks node does not implement for " + operation + googleTasksRefusalTail
 	}
 	return ""
+}
+
+// googleTasksCollection is where an operation keeps its fields, and the ones the
+// native node applies. A get and a delete have none.
+func googleTasksCollection(operation string) (string, map[string]bool) {
+	switch operation {
+	case "create":
+		return "additionalFields", googleTasksCreateFields
+	case "getAll":
+		return "additionalFields", googleTasksListFilters
+	case "update":
+		return "updateFields", googleTasksUpdateFields
+	}
+	return "", nil
+}
+
+func googleTasksToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := packToN8N(node)
+	if collection, known := googleTasksCollection(defaultString(stringOf(parameters["operation"]), "create")); known != nil {
+		keepRead(parameters, nil, map[string]map[string]bool{collection: known})
+	}
+	return parameters, lossy
 }
 
 func googleTasksToKilas(node Node) (map[string]any, []Unsupported) {

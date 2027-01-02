@@ -350,14 +350,14 @@ func formPageFromParameters(parameters map[string]any) (webhook.FormPage, error)
 	if value, ok := options["appendAttribution"].(bool); ok {
 		attribution = value
 	}
-	title := strings.TrimSpace(textParameter(options, "formTitle"))
+	title := strings.TrimSpace(textValue(options["formTitle"], ""))
 	if textValue(parameters["operation"], formOperationPage) == formOperationCompletion {
 		ending := &webhook.FormEnding{
 			RespondWith: textValue(parameters["respondWith"], webhook.FormEndingText),
-			Title:       textParameter(parameters, "completionTitle"),
-			Message:     textParameter(parameters, "completionMessage"),
-			RedirectURL: textParameter(parameters, "redirectUrl"),
-			Text:        textParameter(parameters, "responseText"),
+			Title:       textValue(parameters["completionTitle"], ""),
+			Message:     textValue(parameters["completionMessage"], ""),
+			RedirectURL: textValue(parameters["redirectUrl"], ""),
+			Text:        textValue(parameters["responseText"], ""),
 			Attribution: attribution,
 		}
 		if ending.RespondWith == webhook.FormEndingShowText || strings.TrimSpace(ending.Title) == "" {
@@ -373,8 +373,8 @@ func formPageFromParameters(parameters map[string]any) (webhook.FormPage, error)
 
 	form := webhook.Form{
 		Title:       title,
-		Description: textParameter(options, "formDescription"),
-		ButtonLabel: textParameter(options, "buttonLabel"),
+		Description: textValue(options["formDescription"], ""),
+		ButtonLabel: textValue(options["buttonLabel"], ""),
 		Attribution: attribution,
 		Typed:       options["typedAnswers"] == true,
 	}

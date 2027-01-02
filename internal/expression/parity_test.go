@@ -214,7 +214,7 @@ func TestDatesAreLuxonDatesAndNeverLeakTheEvaluatorsStruct(t *testing.T) {
 		`{{ $now.startOf('month').format('yyyy-MM-dd') }}`:           "2026-09-01",
 		`{{ $now.endOf('day').format('yyyy-MM-dd HH:mm:ss.SSS') }}`:  "2026-09-05 23:59:59.999",
 		`{{ $now.toISODate() }}`:                                     "2026-09-05",
-		`{{ $now.toISO() }}`:                                         "2026-09-05T14:30:00.000+00:00",
+		`{{ $now.toISO() }}`:                                         "2026-09-05T14:30:00.000Z",
 		`{{ $now.toISOString() }}`:                                   "2026-09-05T14:30:00.000Z",
 		`{{ $now.toMillis() }}`:                                      float64(time.Date(2026, 9, 5, 14, 30, 0, 0, time.UTC).UnixMilli()),
 		`{{ $now.year }}`:                                            float64(2026),
@@ -251,7 +251,7 @@ func TestDatesAreLuxonDatesAndNeverLeakTheEvaluatorsStruct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshalling a nested date failed: %v", err)
 	}
-	if string(encoded) != `{"at":"2026-09-05T14:30:00.000+00:00"}` {
+	if string(encoded) != `{"at":"2026-09-05T14:30:00.000Z"}` {
 		t.Errorf("nested date = %s, want the ISO text", encoded)
 	}
 }

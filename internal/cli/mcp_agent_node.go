@@ -20,8 +20,18 @@ import (
 // agentNode renders one definition. A key it does not know is dropped: the
 // definition's owner is the editor, and `node describe` still has it whole.
 func agentNode(definition map[string]any) map[string]any {
-	node := keep(definition, "type", "version", "displayName", "description", "inputs", "outputs", "credentials", "unavailable")
+	node := keep(definition, "type", "version", "displayName", "description", "inputs", "outputs", "credentials", "unavailable", "trial")
 	node["parameters"] = agentParameters(definition["parameters"])
+	if definition["portsFromParameters"] == true {
+		node["ports"] = "These inputs and outputs are those of a node with nothing set. Yours depend on its parameters, for example one output per rule, " +
+			"named \"0\", \"1\" and so on. If a connection names another port, workflow_validate lists the ports the node has."
+	}
+	if chosen, _ := definition["credentialTypeParameter"].(map[string]any); chosen != nil {
+		node["otherCredentials"] = map[string]any{
+			"description": "It also takes any other credential type you name in this parameter, such as the type of a service that has no node.",
+			"parameter":   chosen["parameter"], "visibleWhen": chosen["visibleWhen"],
+		}
+	}
 	if usesConditions(definition["parameters"]) {
 		node["conditionOperations"] = conditions.Operations()
 	}
@@ -64,6 +74,13 @@ func agentParameter(declared map[string]any) map[string]any {
 	if _, loads := declared["loadOptions"]; loads {
 		parameter["values"] = "node_options loads them"
 	}
+	refined, _ := declared["typeOptions"].(map[string]any)
+	for name, value := range keep(refined, "minValue", "maxValue", "operations") {
+		parameter[name] = value
+	}
+	if modes := agentModes(declared["modes"]); len(modes) > 0 {
+		parameter["modes"] = modes
+	}
 	if fields, _ := declared["fields"].([]any); len(fields) > 0 {
 		parameter["fields"] = agentParameters(fields)
 	}
@@ -83,9 +100,51 @@ func agentParameter(declared map[string]any) map[string]any {
 	return parameter
 }
 
+// agentModes are the names of the ways a resource can be named, which is also
+// what node_options takes as mode.
+func agentModes(declared any) []string {
+	modes, _ := declared.([]any)
+	names := make([]string, 0, len(modes))
+	for _, entry := range modes {
+		if mode, ok := entry.(map[string]any); ok {
+			names = append(names, text(mode["name"]))
+		}
+	}
+
+	return names
+}
+
 // agentOptions is a menu by its values. A caption is kept only where it says
-// more than the value does.
+// more than the value does. Values that are offered only beside another choice,
+// such as the operations of one resource, are listed together under that rule.
 func agentOptions(options []any) []any {
+	values := make([]any, 0, len(options))
+	under := map[string]map[string]any{}
+	for _, entry := range options {
+		option, _ := entry.(map[string]any)
+		rule, conditional := option["visibleWhen"]
+		if !conditional || rule == nil {
+			values = append(values, agentOptionValues([]any{entry})...)
+
+			continue
+		}
+		written, err := encodeAnswer(rule)
+		if err != nil {
+			continue
+		}
+		group, known := under[written]
+		if !known {
+			group = map[string]any{"visibleWhen": rule, "values": []any{}}
+			under[written] = group
+			values = append(values, group)
+		}
+		group["values"] = append(group["values"].([]any), agentOptionValues([]any{entry})...)
+	}
+
+	return values
+}
+
+func agentOptionValues(options []any) []any {
 	values := make([]any, 0, len(options))
 	for _, entry := range options {
 		option, ok := entry.(map[string]any)
@@ -119,6 +178,14 @@ func sameWords(left, right string) bool {
 func agentParameterExample(declared map[string]any) any {
 	switch declared["kind"] {
 	case "conditions":
+		refined, _ := declared["typeOptions"].(map[string]any)
+		if refined["operations"] != nil {
+			// A WHERE names a column.
+			return map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+				"leftValue": "status", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "open",
+			}}}
+		}
+
 		return map[string]any{
 			"combinator": "and",
 			"conditions": []any{map[string]any{
@@ -146,14 +213,7 @@ func agentParameterExample(declared map[string]any) any {
 
 		return values
 	case "resourceLocator":
-		mode := "id"
-		modes, _ := declared["modes"].([]any)
-		names := make([]string, 0, len(modes))
-		for _, entry := range modes {
-			if declaredMode, ok := entry.(map[string]any); ok {
-				names = append(names, text(declaredMode["name"]))
-			}
-		}
+		mode, names := "id", agentModes(declared["modes"])
 		if len(names) > 0 && !slices.Contains(names, mode) {
 			mode = names[len(names)-1]
 		}
@@ -214,11 +274,14 @@ func exampleOf(field map[string]any) any {
 	}
 }
 
+// usesConditions says whether a parameter takes the full list of comparisons. One
+// that runs only some of them lists its own.
 func usesConditions(declared any) bool {
 	list, _ := declared.([]any)
 	for _, entry := range list {
 		parameter, _ := entry.(map[string]any)
-		if parameter["kind"] == "conditions" || usesConditions(parameter["fields"]) {
+		refined, _ := parameter["typeOptions"].(map[string]any)
+		if parameter["kind"] == "conditions" && refined["operations"] == nil || usesConditions(parameter["fields"]) {
 			return true
 		}
 		groups, _ := parameter["groups"].([]any)

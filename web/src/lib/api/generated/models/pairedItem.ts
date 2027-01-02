@@ -9,12 +9,14 @@ import type { ItemRef } from './itemRef';
 import type { PairedItem as __PairedItem } from './pairedItem';
 
 export interface PairedItem {
+  between?: string[];
   /** @nullable */
   from?: ItemRef[] | null;
   itemIndex: number;
   lost?: boolean;
   parent?: __PairedItem;
   runIndex: number;
+  shared?: boolean;
   sourceNodeId: string;
   sourcePort?: string;
 }

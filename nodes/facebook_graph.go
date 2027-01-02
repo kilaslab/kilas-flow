@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -333,7 +334,7 @@ func (executor *FacebookGraphAPIExecutor) call(ctx context.Context, ir workflow.
 	}
 	failure := facebookGraphFailure{ir: ir, request: request, method: call.method, path: call.path, tokens: tokens}
 
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return nil, failure.wrap(fmt.Errorf("node %q: the Graph API could not be reached: %w", ir.Name, safehttp.RedactError(err)))
 	}
@@ -372,7 +373,10 @@ func readFacebookGraphCall(ir workflow.IRNode) (facebookGraphCall, error) {
 	}
 	if call.method == http.MethodPost && boolValue(parameters["sendBinaryData"]) {
 		upload := facebookGraphUpload{field: facebookGraphDefaultFormField, property: "data", tooLargeHint: "a larger video needs Meta's resumable upload"}
-		spec := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
+		spec, err := fileField(parameters, "binaryPropertyName")
+		if err != nil {
+			return call, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		if field, property, named := strings.Cut(spec, ":"); named {
 			upload.field, upload.property = strings.TrimSpace(field), strings.TrimSpace(property)
 		} else {
@@ -519,11 +523,11 @@ func facebookGraphQueryValue(value any) string {
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)
 		}
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return fmt.Sprint(typed)
 		}
-		return string(encoded)
+		return encoded
 	}
 }
 

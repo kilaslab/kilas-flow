@@ -189,6 +189,10 @@ type SuspendError struct {
 	// message answers it early, and the resume URL refuses it. Kept in the
 	// checkpoint, so whichever process settles the deadline reads it.
 	ContinueAtLimit bool
+	// ResumeMethod is the HTTP method that a call to the resume URL has to have, or
+	// ResumeAnyMethod. Empty for a wait that is not for a call; a call may still end a
+	// timer early then, with a POST. Kept in the checkpoint for the reason Page is.
+	ResumeMethod string
 	// Reenter, when set, has the resumed run execute the node again instead
 	// of completing it with the answer: the executor is handed this state and
 	// the answer (Request.Resumed) and goes on from where it stopped. An agent

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -628,7 +629,7 @@ func (executor *WordPressExecutor) call(ctx context.Context, ir workflow.IRNode,
 	if writes {
 		client = executor.stopping
 	}
-	response, err := client.Do(httpRequest)
+	response, err := awaiting.Do(client, httpRequest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: the WordPress site could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}

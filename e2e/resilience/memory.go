@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -196,7 +197,9 @@ func (watched *watched) judge(bench *bench) {
 }
 
 // memoryOf is the memory that a process and its children have to themselves,
-// which leaves out the program that they share.
+// which leaves out the program that they share. A child that has not begun its own
+// program yet still runs in its parent's memory, command line included, and has
+// none to itself.
 func memoryOf(pid int) (own, children int64) {
 	directory := fmt.Sprintf("/proc/%d", pid)
 	status, err := os.ReadFile(directory + "/status")
@@ -207,10 +210,15 @@ func memoryOf(pid int) (own, children int64) {
 		kilobytes, _ := strconv.ParseInt(strings.Fields(after)[0], 10, 64)
 		own = kilobytes << 10
 	}
+	command, _ := os.ReadFile(directory + "/cmdline")
 	threads, _ := os.ReadDir(directory + "/task")
 	for _, thread := range threads {
 		list, _ := os.ReadFile(directory + "/task/" + thread.Name() + "/children")
 		for child := range strings.FieldsSeq(string(list)) {
+			// Before its memory, which is its own from then on.
+			if its, err := os.ReadFile("/proc/" + child + "/cmdline"); err != nil || bytes.Equal(its, command) {
+				continue
+			}
 			if number, err := strconv.Atoi(child); err == nil {
 				its, below := memoryOf(number)
 				children += its + below

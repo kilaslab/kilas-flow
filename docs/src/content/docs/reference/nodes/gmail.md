@@ -8,7 +8,7 @@ description: "Gets, sends and replies to Gmail messages, with attachments, and m
 | Type | `kilasflow.gmail` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required) |
+| Credentials | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.gmail` |
 
 ![The settings of the Gmail node in the editor](../../../../assets/guides/node-gmail-light.webp)
@@ -19,6 +19,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account has to act as a Workspace user here: fill in Impersonate a user in its credential. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `message`<br />One of `message`, `thread`, `draft` or `label`. |
 | Operation<br />`operation` | options, default `get`<br />One of `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash` or `delete`. |
 | Message ID<br />`messageId` | string<br />The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
@@ -36,7 +37,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
 | Approval options<br />`approvalOptions` | fixedCollection<br />The buttons in the mail. Without this there is one, Approve. |
 | Simplify<br />`simple` | boolean, default `true`<br />On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
-| Message fields<br />`messageFields` | options, default `plain`<br />With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. Simplify off: from, to, cc, date, subject, text and html, read out of the message. One of `plain` or `detailed`. |
+| Message fields<br />`messageFields` | options, default `plain`<br />With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc, Subject and labels. Simplify off: from, to, cc, date, subject, text, html and headers, read out of the message. One of `plain` or `detailed`. |
 | Return all<br />`returnAll` | boolean, default `false`<br />Follow every page, up to 500 results. |
 | Limit<br />`limit` | number, default `50` |
 | Search<br />`q` | string<br />A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
@@ -56,6 +57,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | From alias<br />`options.fromAlias` | string<br />Send as this address, one of the account's own aliases. |
 | Reply to<br />`options.replyTo` | string<br />Where answers go, when not to the sender. |
 | Reply to sender only<br />`options.replyToSenderOnly` | boolean, default `true`<br />Answer the sender alone. Off: everyone the mail went to. |
+| Reply to recipients only<br />`options.replyToRecipientsOnly` | boolean, default `true`<br />Answer everyone the mail went to, and not its sender. |
 | Send to<br />`options.sendTo` | string<br />The draft's recipient, used when To above is empty. |
 | Thread ID<br />`options.threadId` | string<br />Files the draft in this conversation. |
 | Download attachments<br />`options.downloadAttachments` | boolean, default `true`<br />Each attachment becomes a file on the item. |

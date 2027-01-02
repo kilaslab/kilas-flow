@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/pyrun"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
@@ -37,6 +38,9 @@ type Options struct {
 	// Node, when set, runs every job on this Node.js instead of goja. Its
 	// workers start only wholly confined: see node.go. FindNode finds it.
 	Node *NodeRuntime
+	// Python runs every job as Python. Its workers too start only wholly
+	// confined: see python.go.
+	Python bool
 	// Command builds the command that starts one worker. The default runs
 	// this same binary as a worker. The pool owns its Stdin, Stdout and
 	// Stderr; a nil Env is replaced by the worker's minimal environment,
@@ -75,13 +79,14 @@ const (
 	DefaultMaxRuns = 1000
 )
 
-// Pool runs Code-node JavaScript in worker processes. It is a jsrun.Engine,
+// Pool runs the scripts of Code nodes in worker processes, JavaScript or Python. It is a jsrun.Engine,
 // safe for concurrent use; one per deployment is the intended shape.
 type Pool struct {
 	preparer    *jsrun.Runner
 	limits      jsrun.Limits
 	heapCeiling uint64
 	node        *NodeRuntime
+	python      bool
 	command     func() *exec.Cmd
 	grace       time.Duration
 	idleTimeout time.Duration
@@ -134,6 +139,7 @@ func New(options Options) *Pool {
 	pool := &Pool{
 		heapCeiling: options.HeapCeiling,
 		node:        options.Node,
+		python:      options.Python,
 		command:     options.Command,
 		grace:       options.Grace,
 		idleTimeout: options.IdleTimeout,
@@ -154,9 +160,13 @@ func New(options Options) *Pool {
 		// Never used: every start fails with userErr.
 		pool.profiles = spawnProfiles(0, 0)
 	}
-	if pool.node != nil {
-		// The strongest profile or none: node:vm keeps nothing in by itself.
+	if pool.node != nil || pool.python {
+		// The strongest profile or none: node:vm keeps nothing in by itself, and
+		// CPython is a large program written in C.
 		pool.profiles = pool.profiles[:1]
+	}
+	if pool.python {
+		pool.readyTimeout = pythonReady
 	}
 	if pool.heapCeiling == 0 {
 		pool.heapCeiling = jsrun.DefaultHeapCeiling
@@ -253,7 +263,7 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 			err = jsrun.KilledError()
 		}
 	}
-	return result, err
+	return result, pool.inWords(err)
 }
 
 // errBystander is a job whose worker the operating system killed while it held
@@ -277,7 +287,7 @@ func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, pro
 		return jsrun.Result{}, context.Cause(ctx)
 	}
 	if err != nil {
-		pool.logger.Error("a JavaScript worker could not start", "error", err)
+		pool.logger.Error("a "+pool.language()+" worker could not start", "error", err)
 		return jsrun.Result{}, jsrun.EngineFaultError("its worker process could not start: " + err.Error())
 	}
 	if pool.took != nil {
@@ -346,7 +356,7 @@ func (pool *Pool) take(ctx context.Context, tenant string) (*worker, error) {
 	}
 	if pool.closed {
 		pool.mu.Unlock()
-		return nil, errors.New("the JavaScript worker pool is closed")
+		return nil, fmt.Errorf("the %s worker pool is closed", pool.language())
 	}
 	var evicted *worker
 	if pool.workers >= pool.running.most && len(pool.idle) > 0 {
@@ -455,6 +465,9 @@ func (pool *Pool) start(ctx context.Context) (*worker, error) {
 		if !ok && pool.uid > 0 {
 			return nil, fmt.Errorf("a worker could not start as the worker user %d, group %d, which needs CAP_SETUID and CAP_SETGID in the server and the binary executable by that user: %w", pool.uid, pool.gid, err)
 		}
+		if !ok && pool.python && refusedByKernel(err) {
+			return nil, fmt.Errorf("the kernel refused %s (%w), and Python runs only in one: allow the server to create them", profile.asks, err)
+		}
 		if !ok && pool.node != nil && refusedByKernel(err) {
 			return nil, fmt.Errorf("the kernel refused %s (%w), and code.javascript_engine node runs only in one: allow the server to create them, or use goja", profile.asks, err)
 		}
@@ -474,7 +487,10 @@ func (pool *Pool) launch(ctx context.Context, profile spawnProfile) (*worker, me
 		return nil, message{}, err
 	}
 	limits := pool.limits
-	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: addressSpace(pool.heapCeiling), Node: pool.node}
+	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: addressSpace(pool.heapCeiling), Node: pool.node, Python: pool.python}
+	if pool.python {
+		hello.AddressSpace += pyrun.Reserved
+	}
 	if err := writeFrame(w.in, hello, ""); err != nil {
 		w.stop()
 		return nil, message{}, fmt.Errorf("saying hello: %v", err)
@@ -604,9 +620,12 @@ const (
 )
 
 // maxNodeQuestions bounds the distinct nodes one job may ask about. The
-// runtime asks once per name, and a workflow has far fewer nodes; a worker
-// asking more is not running the runtime.
-const maxNodeQuestions = 4096
+// runtime asks for each once, then for a few of its items and then for all, and
+// a workflow has far fewer nodes; a worker asking more is not running the runtime.
+const (
+	maxNodeQuestions    = 4096
+	maxQuestionsPerNode = 16
+)
 
 // maxStaticQuestions bounds a job's questions about static data: the runtime
 // asks once per kind, and there are two.
@@ -641,6 +660,9 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 		sent.Source, sent.Roots = "", jsrun.Roots{}
 		order.Job = &sent
 		defer watchMemory(w, residentLimit(pool.heapCeiling), kill)()
+	} else if pool.python {
+		// Its interpreter stops code that asks for more than the ceiling.
+		defer watchMemory(w, pool.heapCeiling+pythonAllowance, kill)()
 	} else {
 		// goja's own watchdog stops a script past its limit.
 		defer watchMemory(w, math.MaxUint64, kill)()
@@ -648,8 +670,12 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	helperCalls, staticQuestions := 0, 0
 	// Nobody has seen anything of a job that made no helper call: what it
 	// printed and its static data come with its result.
+	var broken atomic.Pointer[unreadable]
 	failed := func(cause error) (jsrun.Result, error) {
 		result, err := pool.failed(ctx, w, job, &state, cause)
+		if unread := broken.Load(); unread != nil && ctx.Err() == nil {
+			return result, unread
+		}
 		if errors.Is(err, errKilled) {
 			if err = jsrun.KilledError(); helperCalls == 0 && w.peak.Load() < bystanderMemory {
 				err = errBystander
@@ -665,8 +691,8 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	// the header holds what it printed, the items that failed and the static
 	// data; a helper call's blob is a file or a request body.
 	headerLimit := 2*job.Limits.MaxOutputBytes + 16*job.Limits.MaxConsoleBytes + 16*jsrun.MaxStaticDataBytes + 1<<20
-	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes)
-	views := map[string]answer{}
+	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes, jsrun.MaxQueryBytes)
+	questions := map[string]int{}
 	var borrowed []func()
 	// The runtime gives each item the whole budget in per-item mode, so the
 	// most a job may make is one budget per item there.
@@ -684,6 +710,9 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 		}
 		switch m.Type {
 		case typeCall:
+			if pool.python {
+				return failed(protocolViolation("a %s question, and Python code can ask the server nothing", m.Method))
+			}
 			switch m.Method {
 			case methodHelper:
 				if helperCalls++; helperCalls > maxHelperCalls {
@@ -703,7 +732,17 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				go func(id int64) {
 					defer deadline.release()
 					answer := pool.help(calls, host, request)
-					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}, string(answer.Data))
+					reply := message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}
+					contents := answer.Contents
+					if contents == nil {
+						contents = jsrun.FileOf(answer.Data)
+					}
+					var unread *unreadable
+					if err := pipe.writeFile(reply, contents); errors.As(err, &unread) {
+						// The worker waits for the rest of it, and nothing else can follow.
+						broken.Store(unread)
+						_ = w.cmd.Process.Kill()
+					}
 				}(m.ID)
 				continue
 			case methodStatic:
@@ -718,13 +757,31 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: m.ID}, "")
 				})
 				continue
+			case methodQuery:
+				if program == nil {
+					return failed(protocolViolation("a query from a worker that answers its own"))
+				}
+				reply, text, err := pool.query(calls, job, m, blob, deadline)
+				if err != nil {
+					w.healthy = false
+					return jsrun.Result{}, err
+				}
+				if err := pipe.write(reply, text); err != nil {
+					return failed(err)
+				}
+				continue
 			}
 			if len(blob) > 0 {
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
+			if m.Method == methodNode || m.Method == methodItems {
+				if questions[m.Name]++; questions[m.Name] > maxQuestionsPerNode || len(questions) > maxNodeQuestions {
+					return failed(protocolViolation("too many questions about nodes"))
+				}
+			}
 			began := time.Now()
-			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
-				giveBack, err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline)
+			if m.Method == methodItems {
+				giveBack, err := borrowItems(calls, host, m.Name, m.Index, job.Limits.Timeout, deadline)
 				if err != nil {
 					w.healthy = false
 					return jsrun.Result{}, err
@@ -733,7 +790,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				borrowed = append(borrowed, giveBack)
 			}
 			waited := time.Since(began)
-			reply, view, err := pool.answer(host, m, views)
+			reply, view, err := pool.answer(host, m)
 			reply.Waited = waited.Milliseconds()
 			if err == nil {
 				err = pipe.write(reply, view)
@@ -782,6 +839,10 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			// A heap that hit its ceiling, an engine that faulted or a result
 			// that did not add up starts the next job in a fresh process.
 			if errors.Is(err, jsrun.ErrMemoryLimit) || errors.Is(err, jsrun.ErrEngineFault) {
+				w.healthy = false
+			}
+			// Python that did not stop is left running in a worker that is ending.
+			if pool.python && errors.Is(err, jsrun.ErrTimeLimit) {
 				w.healthy = false
 			}
 			return result, err
@@ -909,20 +970,20 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 	<-w.exited
 	switch state.Load() {
 	case attemptPastDeadline:
-		pool.logger.Warn("a JavaScript worker was killed past its job's deadline", "timeLimit", job.Limits.Timeout)
+		pool.logger.Warn("a "+pool.language()+" worker was killed past its job's deadline", "timeLimit", job.Limits.Timeout)
 		return jsrun.Result{}, jsrun.TimeLimitError(job.Limits.Timeout)
 	case attemptCancelled:
 		return jsrun.Result{}, context.Cause(ctx)
 	case attemptOutOfMemory:
-		pool.logger.Warn("a JavaScript worker was killed past its memory limit", "heapCeiling", pool.heapCeiling)
+		pool.logger.Warn("a "+pool.language()+" worker was killed past its memory limit", "heapCeiling", pool.heapCeiling)
 		return jsrun.Result{}, jsrun.MemoryLimitError(pool.heapCeiling)
 	}
 	if state.Load() == attemptCrowded {
-		pool.logger.Warn("a JavaScript worker was killed because the container was nearly out of memory")
+		pool.logger.Warn("a " + pool.language() + " worker was killed because the container was nearly out of memory")
 		return jsrun.Result{}, jsrun.CrowdedError()
 	}
 	status, stderr := w.state.String(), w.stderr.String()
-	pool.logger.Warn("a JavaScript worker broke off a job", "status", status, "cause", cause, "stderr", stderr)
+	pool.logger.Warn("a "+pool.language()+" worker broke off a job", "status", status, "cause", cause, "stderr", stderr)
 	switch {
 	case protocol:
 		return jsrun.Result{}, jsrun.EngineFaultError("its worker process broke the protocol: " + violation.reason)
@@ -938,16 +999,9 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 	return jsrun.Result{}, jsrun.EngineFaultError("its worker process " + status)
 }
 
-// answer is what the server told a job about one node.
-type answer struct {
-	view  string
-	found bool
-}
-
-// answer asks the engine what the code asked of it. A node's view is built
-// once per job, however often it is asked for. A panic in the engine is the
+// answer asks the engine what the code asked of it. A panic in the engine is the
 // server's fault; the code sees no answer, and the server goes on.
-func (pool *Pool) answer(host jsrun.Host, question message, views map[string]answer) (reply message, blob string, err error) {
+func (pool *Pool) answer(host jsrun.Host, question message) (reply message, blob string, err error) {
 	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -966,26 +1020,51 @@ func (pool *Pool) answer(host jsrun.Host, question message, views map[string]ans
 			blob = text
 		}
 	case methodNode:
-		known, asked := views[question.Name]
-		if !asked {
-			if len(views) >= maxNodeQuestions {
-				return reply, "", protocolViolation("questions about more than %d nodes", maxNodeQuestions)
-			}
-			if host.Node != nil {
-				known.view, known.found = host.Node(question.Name)
-			}
-			views[question.Name] = known
+		if host.Node != nil {
+			blob, reply.Found = host.Node(question.Name)
 		}
-		reply.Found, blob = known.found, known.view
+	case methodItems:
+		if host.Items != nil {
+			blob, reply.Files, reply.Found = host.Items(question.Name, question.Index)
+		}
 	case methodPair:
 		reply.Index, reply.Reason = -1, "item lineage is not available here"
 		if host.Pair != nil {
 			reply.Index, reply.Reason = host.Pair(question.Name, question.Index)
 		}
+	case methodPrevious:
+		blob = "{}"
+		if host.Previous != nil {
+			blob = host.Previous(question.Index)
+		}
 	default:
 		return reply, "", protocolViolation("a question %q", question.Method)
 	}
 	return reply, blob, nil
+}
+
+// query answers $jmespath for a Node.js worker. The code stands still meanwhile, and
+// its time runs on, so an answer that takes longer than that is worth nothing.
+func (pool *Pool) query(ctx context.Context, job jsrun.Job, question message, data []byte, deadline *deadline) (reply message, answer string, err error) {
+	handBack, err := borrow(ctx, func() int64 { return 2*int64(len(data)) + runmemory.Unpacked(data) }, job.Limits.Timeout, deadline)
+	if err != nil {
+		return message{}, "", err
+	}
+	defer handBack()
+	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pool.logger.Error("answering a JavaScript worker panicked", "method", question.Method, "panic", recovered)
+			reply.Reason, answer = "$jmespath is not available here", ""
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, job.Limits.Timeout)
+	defer cancel()
+	answer, failure := jsrun.Query(string(data), question.Name, ctx.Done())
+	if failure != nil {
+		reply.Reason = failure.Error()
+	}
+	return reply, answer, nil
 }
 
 // helperRequest reads a helper call: a helper the runtime has, carrying no
@@ -1037,6 +1116,16 @@ func (pipe *jobPipe) write(m message, blob string) error {
 		return nil
 	}
 	return writeFrame(pipe.w.in, m, blob)
+}
+
+func (pipe *jobPipe) writeFile(m message, file *jsrun.File) error {
+	defer file.Close()
+	pipe.mu.Lock()
+	defer pipe.mu.Unlock()
+	if pipe.closed {
+		return nil
+	}
+	return writeFileFrame(pipe.w.in, m, file)
 }
 
 func (pipe *jobPipe) close() {

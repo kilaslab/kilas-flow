@@ -28,6 +28,8 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | File name<br />`options.fileName` | string<br />The file's name. Empty names it file.csv, file.xlsx, file.json, file.txt or file. |
 | Delimiter<br />`options.delimiter` | string, default `,`<br />The character that separates the columns. |
 | Header row<br />`options.headerRow` | boolean, default `true`<br />Write the field names as the first row. |
+| Columns<br />`options.columns` | string<br />The fields that come first, in this order, with commas between them: date, customer.name, total. The others come after them in alphabetical order, as all do when this is empty. A field that no item has gives an empty column. An expression can give the names as text or as a list. |
+| Only these columns<br />`options.onlyColumns` | boolean, default `false`<br />Leave out the fields that Columns does not name. |
 | Sheet name<br />`options.sheetName` | string, default `Sheet`<br />The worksheet's name, up to 31 characters and without \[\]:\*?/\\. |
 | Format<br />`options.format` | boolean, default `false`<br />Indent the JSON so it reads easily. |
 | Encoding<br />`options.encoding` | options, default `utf8`<br />Text files are written as UTF-8. One of `utf8`. |

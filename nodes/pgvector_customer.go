@@ -127,6 +127,7 @@ func vectorStorePGVectorNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStorePGVectorExecutorID,
 		Validate:       withRerankerValidation(validateVectorStorePGVector),
+		ValidateNew:    checkVectorStoreTopK,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }
@@ -181,7 +182,7 @@ func NewVectorStorePGVectorExecutor(embedder *EmbeddingsExecutor, guard sqlnode.
 }
 
 func (executor *VectorStorePGVectorExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }
@@ -266,9 +267,9 @@ func (executor *VectorStorePGVectorExecutor) emitTool(ir workflow.IRNode, cfg pg
 	if description == "" {
 		description = "Retrieve relevant documents from the customer PostgreSQL vector table."
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if topK <= 0 {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	descriptor := executor.sourceFields(ir, cfg, input)
 	if err := withStoreReranker(ir, input, descriptor); err != nil {
@@ -302,12 +303,12 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 			drafts[index].Embedding = vectors[index]
 		}
 	}
-	connection, err := openCustomerPostgres(ctx, request, cfg.credentialID, executor.guard)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	defer connection.Close()
+	insert := fmt.Sprintf(
+		`INSERT INTO %s (%s, %s, %s, %s) VALUES ($1, $2, $3::jsonb, $4::vector)`,
+		quote(cfg.table), quote(cfg.id), quote(cfg.content), quote(cfg.metadata), quote(cfg.embedding),
+	)
 	output := make([]workflow.Item, 0, len(drafts))
+	statements := make([]sqlnode.Statement, 0, len(drafts))
 	seen := map[string]struct{}{}
 	for index, draft := range drafts {
 		if len(draft.Embedding) == 0 {
@@ -315,6 +316,7 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 		}
 		id := draft.ID
 		if id == "" {
+			var err error
 			id, err = workflow.NewID("vecdoc")
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -331,15 +333,20 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d metadata is not JSON: %w", ir.Name, index+1, err)
 		}
-		statement := fmt.Sprintf(
-			`INSERT INTO %s (%s, %s, %s, %s) VALUES ($1, $2, $3::jsonb, $4::vector)`,
-			quote(cfg.table), quote(cfg.id), quote(cfg.content), quote(cfg.metadata), quote(cfg.embedding),
-		)
-		_, err = connection.Execute(ctx, statement, []any{id, draft.Content, string(encoded), vectorLiteral(draft.Embedding)}, sqlnode.DefaultLimits())
-		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, customerPGVectorError(cfg.table, err))
-		}
+		statements = append(statements, sqlnode.Statement{
+			SQL: insert, Parameters: []any{id, draft.Content, string(encoded), vectorLiteral(draft.Embedding)},
+		})
 		output = appendUniqueInsertOutput(output, seen, vectorInsertOutput(draft, id, "table", cfg.table))
+	}
+	connection, err := openCustomerPostgres(ctx, request, cfg.credentialID, executor.guard)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	defer connection.Close()
+	// All or none: a document that failed left the ones before it in the table,
+	// and the next try stored those again under new ids.
+	if _, err := connection.ExecuteBatch(ctx, statements, sqlnode.DefaultLimits()); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, customerPGVectorError(cfg.table, err))
 	}
 	return workflow.NodeOutput{output}, nil
 }
@@ -357,11 +364,16 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	if err != nil {
 		return nil, err
 	}
+	// Read before the query is embedded, which costs a model call.
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
 	}
-	tool := cfg.searchTool(int(numberValue(ir.Parameters["topK"])), request, executor.guard)
+	tool := cfg.searchTool(topK, request, executor.guard)
 	matches, err := queryCustomerPGVector(ctx, tool, vector)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)

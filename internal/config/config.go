@@ -53,6 +53,7 @@ type Config struct {
 	Auth          Auth          `koanf:"auth"`
 	Outbound      OutboundHTTP  `koanf:"outbound"`
 	Webhook       Webhook       `koanf:"webhook"`
+	Endpoints     Endpoints     `koanf:"endpoints"`
 	Metrics       Metrics       `koanf:"metrics"`
 	RateLimit     RateLimit     `koanf:"ratelimit"`
 	Embed         Embed         `koanf:"embed"`
@@ -609,6 +610,50 @@ type OutboundHTTP struct {
 	Timeout time.Duration `koanf:"timeout"`
 }
 
+// Endpoints says where the API that workflows serve is reached.
+type Endpoints struct {
+	// PublicURL is a host of its own for the API, such as
+	// https://api.example.com, without a path. The default workspace
+	// (auth.bootstrap_tenant) is then served at its root, as
+	// https://api.example.com/v1/products, and the API page, the editor and
+	// the OpenAPI documents give that address. The host answers the API and
+	// nothing else: no dashboard and no /api.
+	//
+	// Point the name at this server, or at the proxy in front of it, which has
+	// to pass the Host on. Every workspace also stays at
+	// /endpoints/<handle> on the instance, so addresses given out before keep
+	// working. Empty serves the API at the handle only. A value that is no
+	// http or https origin, or that is the instance's own host, stops the
+	// server from starting.
+	// Env: KILASFLOW_ENDPOINTS_PUBLIC_URL. Default: empty.
+	PublicURL string `koanf:"public_url"`
+	// WorkspaceHosts lets each workspace serve its API at a domain of its own,
+	// which it proves with a DNS record. Turned off, none can be set, and those
+	// that were set answer no API.
+	// Env: KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS. Default: true.
+	WorkspaceHosts bool `koanf:"workspace_hosts"`
+}
+
+// validateEndpointsPublicURL refuses an API host the router could not serve
+// at its root: no origin, a path or query under it, or the instance's own
+// host, whose dashboard and /api would then answer as endpoints.
+func (c Config) validateEndpointsPublicURL() error {
+	raw := strings.TrimSpace(c.Endpoints.PublicURL)
+	if raw == "" {
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil ||
+		(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("endpoints.public_url %q must be an http or https origin with no path, such as https://api.example.com", raw)
+	}
+	if instance, err := url.Parse(strings.TrimSpace(c.Server.PublicURL)); err == nil && instance.Host != "" &&
+		strings.EqualFold(instance.Hostname(), parsed.Hostname()) {
+		return fmt.Errorf("endpoints.public_url %q must be a host of its own, not server.public_url's", raw)
+	}
+	return nil
+}
+
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
 	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
@@ -862,6 +907,22 @@ type Execution struct {
 	// one workspace never push out those of another, and a run that waits stays.
 	// Env: KILASFLOW_EXECUTION_RETENTION_RUNS. Default: 0 (keep everything).
 	RetentionRuns int `koanf:"retention_runs"`
+	// MakeRoom deletes the oldest finished runs, with their stored binary
+	// payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+	// left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+	// as there is that much room again. Each workspace keeps its newest 100 runs,
+	// and a run that is queued, at work or waiting always stays. If the disk fills
+	// up all the same, webhooks, forms, chats and API endpoints get a 503 until
+	// there is room. After a minute of that, where the runs are what fills it, newer
+	// ones go too, down to the last one of each workspace.
+	//
+	// auto switches this on for a new server and leaves it off where a database
+	// from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+	// Such a server only says in its log that the disk runs low.
+	//
+	// It can't see the disk of a PostgreSQL server: set retention_runs there.
+	// Env: KILASFLOW_EXECUTION_MAKE_ROOM. Default: auto.
+	MakeRoom Automatic `koanf:"make_room"`
 	// WaitSweepInterval is how often the server looks for waits that are over and
 	// whose own timer is lost: a wait goes on at its exact time, unless the server that
 	// held the timer has gone. The server looks once when it starts, too.
@@ -1146,7 +1207,8 @@ type Binary struct {
 	// Every process of one installation shares it, and nothing else may: a
 	// server deletes files whose execution its own database does not have,
 	// so an installation with another database, a staging copy included,
-	// needs a directory of its own.
+	// needs a directory of its own. A file that was being written when a server
+	// was killed is deleted a day later.
 	// Env: KILASFLOW_BINARY_ROOT. Default: "./data/binary".
 	Root string `koanf:"root"`
 	// MaxBytes bounds one payload. It is enforced while reading, so an
@@ -1480,6 +1542,47 @@ type Code struct {
 	// as, set together with javascript_worker_uid. Zero means unset.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_WORKER_GID. Default: 0.
 	JavaScriptWorkerGID int `koanf:"javascript_worker_gid"`
+
+	// PythonEnabled runs Python Code nodes, including the ones imported from
+	// n8n. It is an experiment: what it can do may still change, and nobody
+	// independent has reviewed its security yet, so switch it on only where you
+	// trust everyone who can edit workflows. Python has its
+	// standard library, and no pip, network, files or threads. It is there for the
+	// server's own workspace alone, never for another tenant or an embed
+	// session. It runs on Linux only, and only where the kernel grants a worker
+	// every layer of confinement, as javascript_engine: node does, so not in a
+	// container under Docker's default seccomp profile. Where it cannot run, the
+	// server starts without it and says why in its log and on the node. Turned
+	// off, it costs no memory, and an imported Python node is kept as it is,
+	// without running.
+	// Env: KILASFLOW_CODE_PYTHON_ENABLED. Default: false.
+	PythonEnabled bool `koanf:"python_enabled"`
+
+	// PythonTimeout bounds the running time of the code in one Python Code
+	// node run. A node's own time limit may lower it, never raise it. At most
+	// 5m.
+	// Env: KILASFLOW_CODE_PYTHON_TIMEOUT. Default: 10s.
+	PythonTimeout time.Duration `koanf:"python_timeout"`
+
+	// PythonMemoryMB is the memory, in MiB, that the code of one Python Code
+	// node may fill, from 64 to 2048; the interpreter takes about 20 of it.
+	// Code that needs more is stopped with a memory-limit error. Budget up to
+	// python_max_concurrent workers of this size. Zero means 512, or half the
+	// container's memory limit where that is less.
+	// Env: KILASFLOW_CODE_PYTHON_MEMORY_MB. Default: 0.
+	PythonMemoryMB int `koanf:"python_memory_mb"`
+
+	// PythonMaxConcurrent bounds how many Python Code nodes run at once, and
+	// so how many worker processes run them; more wait their turn. Zero means
+	// one per CPU, and in a container with a memory limit no more than one per
+	// 128 MiB of it.
+	//
+	// Python workers run as javascript_worker_uid and javascript_worker_gid
+	// where those are set, and the javascript_max_input_bytes,
+	// javascript_max_output_bytes and javascript_max_console_bytes limits hold
+	// for Python too.
+	// Env: KILASFLOW_CODE_PYTHON_MAX_CONCURRENT. Default: 0.
+	PythonMaxConcurrent int `koanf:"python_max_concurrent"`
 }
 
 // The engines code.javascript_engine names.
@@ -1492,6 +1595,13 @@ const (
 // backtracking regular expression can overrun a script's limit by about this
 // long, so the ceiling is kept to minutes.
 const MaxJavaScriptTimeout = 5 * time.Minute
+
+// The bounds of code.python_memory_mb, which are the interpreter's own
+// (internal/pyrun).
+const (
+	MinPythonMemoryMB = 64
+	MaxPythonMemoryMB = 2048
+)
 
 // Commands configures the Execute Command node, which runs a program on the
 // machine, or in the container, that KilasFlow itself runs in.
@@ -1639,6 +1749,14 @@ type CodingAgent struct {
 	// environment of the process that runs agents.
 	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT. Default: "".
 	SubscriptionTenant string `koanf:"subscription_tenant"`
+	// SubscriptionUnconfined lets subscription_tenant work with confine off,
+	// which is the only way on a Mac or on Windows: their kernels have no
+	// landlock. An agent is then not kept to its folder, so a program it runs
+	// could read the sign-in and any file this server's user can. It is for a
+	// laptop that is one person's own, whose workflows only that person writes.
+	// The server warns at every start while it is on.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED. Default: false.
+	SubscriptionUnconfined bool `koanf:"subscription_unconfined"`
 	// SubscriptionMaxPermission is the most a run with a subscription may let
 	// its agent do, on top of max_permission. The agent's program has to hold
 	// the sign-in, so with `commands` or `full` a program that the agent runs
@@ -1766,6 +1884,9 @@ func Default() Config {
 			MaxResponseBytes:     8 << 20,
 			Timeout:              30 * time.Second,
 		},
+		Endpoints: Endpoints{
+			WorkspaceHosts: true,
+		},
 		Webhook: Webhook{
 			MaxBodyBytes:        1 << 20,
 			MaxUploadBytes:      32 << 20,
@@ -1814,6 +1935,7 @@ func Default() Config {
 			DefaultTimeout: 2 * time.Minute,
 			// Keep every execution. See the field.
 			Retention: 0,
+			MakeRoom:  Auto,
 			// Frequent enough that a wait whose process died is settled soon
 			// after the next boot, coarse enough that the sweep is not a
 			// per-second query on an idle install.
@@ -1961,6 +2083,7 @@ func Default() Config {
 			JavaScriptMaxOutputBytes:  16 << 20,
 			JavaScriptMaxConsoleBytes: 64 << 10,
 			JavaScriptMaxHostCalls:    100,
+			PythonTimeout:             10 * time.Second,
 		},
 		Log: Log{
 			Level:          "info",
@@ -2058,6 +2181,7 @@ func load(path string, mustExist bool) (Config, error) {
 	}
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
 	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
+	cfg.Execution.MakeRoom = cfg.Execution.MakeRoom.normalize()
 
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -2415,6 +2539,9 @@ func (c Config) Validate() error {
 	if err := c.validateMCPOAuth(); err != nil {
 		return err
 	}
+	if err := c.validateEndpointsPublicURL(); err != nil {
+		return err
+	}
 
 	// Zero is the default. A negative limit is a mistake, and taken for the
 	// default it would let in what somebody meant to keep out.
@@ -2486,6 +2613,11 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.RetentionRuns < 0 {
 		return fmt.Errorf("execution.retention_runs %d must not be negative", c.Execution.RetentionRuns)
+	}
+	switch c.Execution.MakeRoom.normalize() {
+	case Auto, On, Off:
+	default:
+		return fmt.Errorf("execution.make_room %q must be auto, true or false", string(c.Execution.MakeRoom))
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
@@ -2564,6 +2696,15 @@ func (c Config) Validate() error {
 	}
 	if err := validateJavaScriptWorkerUser(c.Code); err != nil {
 		return err
+	}
+	if c.Code.PythonTimeout <= 0 || c.Code.PythonTimeout > MaxJavaScriptTimeout {
+		return fmt.Errorf("code.python_timeout %s must be positive and at most %s", c.Code.PythonTimeout, MaxJavaScriptTimeout)
+	}
+	if memory := c.Code.PythonMemoryMB; memory != 0 && (memory < MinPythonMemoryMB || memory > MaxPythonMemoryMB) {
+		return fmt.Errorf("code.python_memory_mb %d must be from %d to %d; zero means the default", memory, MinPythonMemoryMB, MaxPythonMemoryMB)
+	}
+	if c.Code.PythonMaxConcurrent < 0 {
+		return fmt.Errorf("code.python_max_concurrent %d must not be negative; zero means one per CPU", c.Code.PythonMaxConcurrent)
 	}
 
 	if err := c.Auth.Enabled.validate(); err != nil {

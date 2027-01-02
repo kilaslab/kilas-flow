@@ -15,6 +15,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -67,6 +74,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -358,6 +372,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -410,6 +431,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -464,6 +492,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -516,6 +551,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -570,6 +612,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -622,6 +671,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -676,6 +732,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -729,6 +792,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -781,6 +851,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -1406,6 +1483,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -1945,6 +2029,14 @@
               "null"
             ]
           },
+          "environment": {
+            "description": "The side of the API the key opens. No key opens both.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1973,6 +2065,7 @@
           "prefix",
           "endpoints",
           "rateLimitPerMinute",
+          "environment",
           "createdAt"
         ],
         "type": "object"
@@ -2633,6 +2726,9 @@
               "null"
             ]
           },
+          "portsFromParameters": {
+            "type": "boolean"
+          },
           "sharedSettings": {
             "items": {
               "$ref": "#/components/schemas/PropertyDefinition"
@@ -2647,6 +2743,10 @@
           },
           "subtitle": {
             "type": "string"
+          },
+          "trial": {
+            "description": "The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on",
+            "type": "boolean"
           },
           "type": {
             "type": "string"
@@ -2788,6 +2888,9 @@
           "settings": {
             "additionalProperties": {},
             "type": "object"
+          },
+          "staging": {
+            "$ref": "#/components/schemas/StagingScope"
           },
           "tags": {
             "items": {
@@ -3068,6 +3171,89 @@
         ],
         "type": "object"
       },
+      "EndpointHostBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointHostBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "host": {
+            "description": "A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.",
+            "maxLength": 242,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
+      "EndpointHostProofResource": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "description": "Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The record's full name, such as _kilasflow.api.acme.com",
+            "type": "string"
+          },
+          "type": {
+            "description": "The record's type: TXT",
+            "type": "string"
+          },
+          "value": {
+            "description": "The record's value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "value",
+          "found"
+        ],
+        "type": "object"
+      },
+      "EndpointHostResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointHostResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseUrl": {
+            "description": "Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it",
+            "type": "string"
+          },
+          "host": {
+            "description": "The workspace's own host, such as api.acme.com; empty when it has none",
+            "type": "string"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/EndpointHostProofResource",
+            "description": "The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off"
+          }
+        },
+        "required": [
+          "host",
+          "baseUrl"
+        ],
+        "type": "object"
+      },
       "EndpointKeyBody": {
         "additionalProperties": false,
         "properties": {
@@ -3090,6 +3276,14 @@
               "array",
               "null"
             ]
+          },
+          "environment": {
+            "description": "The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
           },
           "name": {
             "description": "A label telling keys apart, at most 64 characters.",
@@ -3127,6 +3321,14 @@
               "null"
             ]
           },
+          "environment": {
+            "description": "The side of the API the key opens. No key opens both.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -3150,6 +3352,7 @@
           "prefix",
           "endpoints",
           "rateLimitPerMinute",
+          "environment",
           "createdAt"
         ],
         "type": "object"
@@ -3167,7 +3370,11 @@
             "type": "string"
           },
           "baseUrl": {
-            "description": "Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle>",
+            "description": "Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance",
+            "type": "string"
+          },
+          "host": {
+            "description": "The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none",
             "type": "string"
           },
           "items": {
@@ -3183,6 +3390,7 @@
         },
         "required": [
           "baseUrl",
+          "host",
           "items"
         ],
         "type": "object"
@@ -3355,7 +3563,7 @@
             "type": "string"
           },
           "url": {
-            "description": "The endpoint's address, relative to this instance, with parameters left as :name",
+            "description": "The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance",
             "type": "string"
           },
           "version": {
@@ -3713,6 +3921,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -3765,6 +3980,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -3845,6 +4067,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -4108,6 +4337,13 @@
             "description": "True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "error": {},
           "finishedAt": {
             "format": "date-time",
@@ -4138,6 +4374,18 @@
           "resumeAt": {
             "description": "When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit",
             "format": "date-time",
+            "type": "string"
+          },
+          "resumeMethod": {
+            "description": "The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person",
+            "enum": [
+              "POST",
+              "GET",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "ANY"
+            ],
             "type": "string"
           },
           "resumeUrl": {
@@ -4209,6 +4457,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -4286,6 +4541,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "finishedAt": {
             "format": "date-time",
             "type": "string"
@@ -4345,6 +4607,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -4663,6 +4932,32 @@
           "authEnabled",
           "answersAgents",
           "appSignIn"
+        ],
+        "type": "object"
+      },
+      "HeldEndpointHostResource": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "provenAt": {
+            "description": "When the workspace's DNS record was found. Left out for a host that needed none, and for one that was set before a record was asked for, which is not served until it is set again",
+            "format": "date-time",
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "tenantId",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -5499,6 +5794,33 @@
         ],
         "type": "object"
       },
+      "ListEndpointHostsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ListEndpointHostsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HeldEndpointHostResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ListTenantUsersOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5727,6 +6049,30 @@
         ],
         "type": "object"
       },
+      "MoveVersionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/MoveVersionInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, recorded in the publish history",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "versionId": {
+            "description": "The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Node": {
         "additionalProperties": false,
         "properties": {
@@ -5829,6 +6175,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -5881,6 +6234,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -5947,6 +6307,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -5999,6 +6366,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -6325,6 +6699,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -6533,6 +6914,12 @@
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
+          "between": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "from": {
             "items": {
               "$ref": "#/components/schemas/ItemRef"
@@ -6555,6 +6942,9 @@
           "runIndex": {
             "format": "int64",
             "type": "integer"
+          },
+          "shared": {
+            "type": "boolean"
           },
           "sourceNodeId": {
             "type": "string"
@@ -7324,7 +7714,7 @@
             "type": "string"
           },
           "destinationNodeId": {
-            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph.",
+            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph.",
             "type": "string"
           },
           "input": {
@@ -7445,6 +7835,30 @@
           },
           "cron": {
             "type": "string"
+          },
+          "description": {
+            "description": "When it runs, in plain words, with what it counts (every 2 days). It names no zone.",
+            "type": "string"
+          },
+          "everyDays": {
+            "description": "The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyHours": {
+            "description": "The same in hours, for a number of hours that doesn't go evenly into a day, such as 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyMinutes": {
+            "description": "The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyMonths": {
+            "description": "The same in months, for a number of months that doesn't go evenly into a year, such as 5.",
+            "format": "int64",
+            "type": "integer"
           },
           "everyWeeks": {
             "description": "How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches.",
@@ -7654,6 +8068,324 @@
           "codeRequired",
           "container"
         ],
+        "type": "object"
+      },
+      "StageWorkflowInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StageWorkflowInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow": {
+            "description": "What staging may use although there is only one, shared with production: workspace (the KilasFlow node), files (Read/Write Files), commands (Execute Command and the coding agent). It replaces the list chosen last",
+            "items": {
+              "enum": [
+                "workspace",
+                "files",
+                "commands"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "collections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for the collections of the built-in vector store, by name",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "dataTables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for data tables, by id",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "reason": {
+            "description": "Why, recorded in the publish history",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "versionId": {
+            "description": "The revision to put on staging. The latest one when omitted",
+            "type": "string"
+          },
+          "workflows": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data",
+            "maxProperties": 200,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "StagingNeedResource": {
+        "additionalProperties": false,
+        "properties": {
+          "credentialType": {
+            "description": "The type a credential's counterpart has to have",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id the workflow names, a collection's name, or for shared one of workspace, files and commands. Empty when an expression chooses it: then add a counterpart for each it can choose, or its run is refused",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is. shared is something there is one of: the workspace the KilasFlow node manages, the files on the server, or the machine commands run on",
+            "enum": [
+              "credential",
+              "dataTable",
+              "workflow",
+              "collection",
+              "shared"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "What it is called. Absent when it no longer exists",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes that use it",
+            "items": {
+              "$ref": "#/components/schemas/StagingNodeResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "using": {
+            "description": "What staging uses in its place. The same as id when it is shared with production on purpose. Absent while nobody has chosen",
+            "type": "string"
+          },
+          "usingName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "StagingNodeResource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StagingResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StagingResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "active": {
+            "description": "Whether staging answers requests",
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "description": "Where staging answers. It is the workspace's own, unlike production's and hard to guess",
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "The endpoints that answer on staging",
+            "items": {
+              "$ref": "#/components/schemas/EndpointResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "latest": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The newest saved revision"
+          },
+          "needs": {
+            "description": "What the latest revision uses and staging needs a counterpart for. Only what its API endpoints lead to counts: other triggers never run on staging",
+            "items": {
+              "$ref": "#/components/schemas/StagingNeedResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "notices": {
+            "description": "What to look at after staging a revision. Empty otherwise",
+            "items": {
+              "$ref": "#/components/schemas/ActivationNotice"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "previous": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision a rollback goes back to. Absent when there is none"
+          },
+          "production": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision production runs. Absent when the workflow is not active"
+          },
+          "stageable": {
+            "description": "Whether the latest revision can go on staging: it needs an API Endpoint node that is switched on",
+            "type": "boolean"
+          },
+          "staged": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision on staging, or the last one that was. Promoting publishes this one"
+          },
+          "stagedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflowId",
+          "active",
+          "stageable",
+          "latest",
+          "endpoints",
+          "needs",
+          "notices"
+        ],
+        "type": "object"
+      },
+      "StagingScope": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "collections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "dataTables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "workflows": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "versionId",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "StagingVersionResource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "StartWebhookListenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StartWebhookListenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "restart": {
+            "description": "Start over: forget a request that came already, and wait for the next one",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long to wait for the request. 300 when it is left out.",
+            "format": "int64",
+            "maximum": 900,
+            "minimum": 10,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "StreamTicketResource": {
@@ -7985,6 +8717,13 @@
               "go",
               "python",
               "json"
+            ],
+            "type": "string"
+          },
+          "fieldNames": {
+            "enum": [
+              "one",
+              "list"
             ],
             "type": "string"
           },
@@ -8559,7 +9298,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -8612,6 +9351,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "type": "string"
           },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.",
+            "maxLength": 4096,
+            "type": "string"
+          },
           "value": {
             "description": "Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.",
             "maxLength": 4096,
@@ -8645,6 +9389,10 @@
           },
           "key": {
             "description": "The name a workflow reads, as $vars.KEY.",
+            "type": "string"
+          },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place. Absent when staging reads value.",
             "type": "string"
           },
           "updatedAt": {
@@ -8742,6 +9490,69 @@
         ],
         "type": "object"
       },
+      "WebhookListenResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/WebhookListenResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "When the window closes or, once a request came, until when it is kept",
+            "format": "date-time",
+            "type": "string"
+          },
+          "files": {
+            "description": "How many files the request had. They are not kept.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "methods": {
+            "description": "The HTTP methods the trigger takes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "nodeId": {
+            "description": "The trigger node",
+            "type": "string"
+          },
+          "receivedAt": {
+            "description": "When the request came",
+            "format": "date-time",
+            "type": "string"
+          },
+          "request": {
+            "description": "The request as the trigger hands it to the workflow. Secrets in it, such as an Authorization header, read [redacted]. Send it as input to POST /workflows/{id}/run to try the workflow with it."
+          },
+          "state": {
+            "description": "none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request.",
+            "enum": [
+              "none",
+              "waiting",
+              "received"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The trigger's address, the same one that answers once the workflow is active",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "state",
+          "url",
+          "methods"
+        ],
+        "type": "object"
+      },
       "WebhookResponseEvent": {
         "additionalProperties": false,
         "properties": {
@@ -8755,6 +9566,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -9129,10 +9947,13 @@
         "additionalProperties": false,
         "properties": {
           "action": {
+            "description": "staged and unstaged are changes to the workflow's staging side, which leave production as it is",
             "enum": [
               "published",
               "unpublished",
-              "restored"
+              "restored",
+              "staged",
+              "unstaged"
             ],
             "type": "string"
           },
@@ -9310,6 +10131,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -9428,6 +10256,31 @@
           "nodeType": {
             "type": "string"
           },
+          "ownProblem": {
+            "description": "With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.",
+            "enum": [
+              "unreachable",
+              "timeout",
+              "tls",
+              "address_not_allowed",
+              "login_refused",
+              "no_access",
+              "not_found",
+              "credential_missing",
+              "credential_unusable",
+              "in_use",
+              "too_large",
+              "rate_limited",
+              "service_error",
+              "unexpected_answer",
+              "queue_full",
+              "monthly_limit",
+              "partition_offline",
+              "over_limit",
+              "other"
+            ],
+            "type": "string"
+          },
           "problem": {
             "description": "What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.",
             "enum": [
@@ -9440,6 +10293,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -11581,6 +12435,19 @@
             }
           },
           {
+            "description": "The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it",
+              "examples": [
+                "Asia/Jakarta"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
             "explode": false,
             "in": "query",
@@ -12184,6 +13051,75 @@
         ]
       }
     },
+    "/api/v1/endpoint-hosts": {
+      "get": {
+        "description": "Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "list-endpoint-hosts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEndpointHostsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List every workspace's API host",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/endpoint-hosts/{host}": {
+      "delete": {
+        "description": "The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "remove-endpoint-host",
+        "parameters": [
+          {
+            "description": "The host, such as api.acme.com",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "description": "The host, such as api.acme.com",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a host from the workspace that has it",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/endpoint-keys": {
       "get": {
         "description": "Returns the keys this workspace's API endpoints accept, newest first, without their secrets. The list is not paged: a workspace holds at most 100 keys.",
@@ -12309,8 +13245,25 @@
     },
     "/api/v1/endpoints": {
       "get": {
-        "description": "Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.",
+        "description": "Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.",
         "operationId": "list-endpoints",
+        "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12339,10 +13292,135 @@
         ]
       }
     },
+    "/api/v1/endpoints/host": {
+      "delete": {
+        "description": "The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.",
+        "operationId": "delete-endpoint-host",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop serving the workspace's API at its own host",
+        "tags": [
+          "Endpoints"
+        ]
+      },
+      "get": {
+        "description": "Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.",
+        "operationId": "get-endpoint-host",
+        "parameters": [
+          {
+            "description": "A host the workspace may set, to read its DNS record first. Left out, the one it has",
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "description": "A host the workspace may set, to read its DNS record first. Left out, the one it has",
+              "maxLength": 242,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointHostResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the workspace's API host and its DNS record",
+        "tags": [
+          "Endpoints"
+        ]
+      },
+      "put": {
+        "description": "Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.\n\nThe workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.",
+        "operationId": "set-endpoint-host",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointHostBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointHostResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Serve the workspace's API at a host of its own",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
     "/api/v1/endpoints/openapi.json": {
       "get": {
         "description": "Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
         "operationId": "get-endpoints-openapi",
+        "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12377,6 +13455,21 @@
         "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.",
         "operationId": "list-endpoint-requests",
         "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
           {
             "description": "Only this request method",
             "explode": false,
@@ -12473,6 +13566,21 @@
         "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.",
         "operationId": "get-endpoint-stats",
         "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
           {
             "description": "How far back to count",
             "explode": false,
@@ -12626,6 +13734,20 @@
             "name": "workflowId",
             "schema": {
               "description": "Only list executions of this workflow",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only list executions of this side of the workflows. Omit for both",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "description": "Only list executions of this side of the workflows. Omit for both",
+              "enum": [
+                "production",
+                "staging"
+              ],
               "type": "string"
             }
           },
@@ -14697,6 +15819,21 @@
               "description": "Opaque cursor from the previous page's X-Next-Cursor header",
               "type": "string"
             }
+          },
+          {
+            "description": "Language of each description",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "default": "en",
+              "description": "Language of each description",
+              "enum": [
+                "en",
+                "id"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15395,7 +16532,7 @@
     },
     "/api/v1/tenants/{id}/usage": {
       "get": {
-        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
         "operationId": "get-tenant-usage",
         "parameters": [
           {
@@ -16106,7 +17243,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
+        "description": "Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
         "operationId": "update-variable",
         "parameters": [
           {
@@ -16667,7 +17804,7 @@
     },
     "/api/v1/workflows/{id}/activate": {
       "post": {
-        "description": "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "activate-workflow",
         "parameters": [
           {
@@ -16687,6 +17824,15 @@
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
               "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
               "type": "string"
             }
           }
@@ -17104,6 +18250,69 @@
         ]
       }
     },
+    "/api/v1/workflows/{id}/rollback": {
+      "post": {
+        "description": "Publishes the revision production ran before the one it runs now. Going back again goes back one further. 409 when there is none, or when versionId is not it. The draft and staging are not touched.",
+        "operationId": "rollback-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveVersionInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Go back to the revision published before",
+        "tags": [
+          "Staging"
+        ]
+      }
+    },
     "/api/v1/workflows/{id}/run": {
       "post": {
         "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
@@ -17241,9 +18450,231 @@
         ]
       }
     },
+    "/api/v1/workflows/{id}/staging": {
+      "delete": {
+        "description": "Its staging address answers 404 from the next request on. The choices are kept for the next time, and production is not touched.",
+        "operationId": "unstage-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a workflow off staging",
+        "tags": [
+          "Staging"
+        ]
+      },
+      "get": {
+        "description": "Returns what is on staging and where it answers, the revision in production, the one a rollback goes back to, and what staging needs a counterpart for before the latest revision can go on it.",
+        "operationId": "get-workflow-staging",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a workflow's staging side",
+        "tags": [
+          "Staging"
+        ]
+      },
+      "put": {
+        "description": "Serves one revision of the workflow's API endpoints at the staging address, beside the published one. Staging has its own history of runs, static data and idempotency records, and reaches a credential, data table, workflow or vector collection only through the counterpart chosen for it: 422 names each that has none. Saving the workflow does not change staging; call this again to update it. Production is not touched, and no other trigger runs on staging.",
+        "operationId": "stage-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageWorkflowInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put a revision on staging",
+        "tags": [
+          "Staging"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/staging/promote": {
+      "post": {
+        "description": "Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names. A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "operationId": "promote-workflow-staging",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveVersionInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Publish the revision on staging",
+        "tags": [
+          "Staging"
+        ]
+      }
+    },
     "/api/v1/workflows/{id}/triggers": {
       "get": {
-        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
+        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
         "operationId": "list-workflow-triggers",
         "parameters": [
           {
@@ -17607,6 +19038,172 @@
           }
         },
         "summary": "List a workflow's webhook URLs",
+        "tags": [
+          "Workflows"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/webhooks/{nodeId}/listen": {
+      "delete": {
+        "description": "Closes the window and deletes the request it got. Does nothing when there is none.",
+        "operationId": "stop-webhook-listen",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop waiting for a test request",
+        "tags": [
+          "Workflows"
+        ]
+      },
+      "get": {
+        "description": "Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.",
+        "operationId": "get-webhook-listen",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookListenResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the test request a webhook got",
+        "tags": [
+          "Workflows"
+        ]
+      },
+      "post": {
+        "description": "Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say. The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.",
+        "operationId": "listen-for-webhook-request",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartWebhookListenInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookListenResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for one test request",
         "tags": [
           "Workflows"
         ]

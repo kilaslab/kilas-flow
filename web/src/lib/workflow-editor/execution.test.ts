@@ -438,6 +438,7 @@ describe('waitingNotice', () => {
 
 	it('falls back to a wait that resumes on a call when there is neither', () => {
 		expect(waitingNotice({ resumeUrl: '/resume/tok' })).toEqual({ kind: 'call', url: '/resume/tok' });
+		expect(waitingNotice({ resumeUrl: '/resume/tok', resumeMethod: 'GET' })).toEqual({ kind: 'call', url: '/resume/tok', method: 'GET' });
 		expect(waitingNotice({})).toEqual({ kind: 'call' });
 	});
 });
@@ -445,6 +446,7 @@ describe('waitingNotice', () => {
 describe('printsToConsole', () => {
 	it('offers the Console tab for the nodes that print, and no other', () => {
 		expect(printsToConsole('kilasflow.jsCode')).toBe(true);
+		expect(printsToConsole('kilasflow.pyCode')).toBe(true);
 		expect(printsToConsole('kilasflow.codingAgent')).toBe(true);
 		expect(printsToConsole('kilasflow.set')).toBe(false);
 		expect(printsToConsole(undefined)).toBe(false);

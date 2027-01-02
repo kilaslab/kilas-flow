@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -154,10 +155,9 @@ func migrateFS(db *DB, fsys fs.FS, log *slog.Logger) error {
 	// left half-migrated at version 5: the vector tables are an optional
 	// capability (nodes probe the extension and wire a DisabledVectorStore
 	// that refuses with an install message), not a boot requirement. Skipping
-	// records the version as applied so a later boot with the extension
-	// installed still converges — the skip is re-evaluated per boot, not
-	// stamped forever — and warns loudly so the operator knows vector nodes
-	// will refuse until CREATE EXTENSION vector runs.
+	// records the version as applied, warns loudly so the operator knows vector
+	// nodes will refuse until CREATE EXTENSION vector runs, and leaves the tables
+	// to the first boot that finds the extension (createVectorTables).
 	vectorSkipped := map[int64]bool{}
 	if dialect == "postgres" {
 		for _, pending := range all {
@@ -190,6 +190,45 @@ func migrateFS(db *DB, fsys fs.FS, log *slog.Logger) error {
 			return err
 		}
 		log.Info("applied migration", "version", pending.version, "name", pending.name)
+	}
+	if dialect == "postgres" && vectorAvailable(db) {
+		return createVectorTables(db, all, prefix, names, log)
+	}
+	return nil
+}
+
+// createVectorTables makes up for a vector migration that was passed over because
+// the extension came later: it runs that migration, and what the ones after it do
+// to its tables. Their versions are recorded already, so nothing else would, and
+// every vector node failed on a table that is not there.
+func createVectorTables(db *DB, all []migration, prefix string, names map[string]struct{}, log *slog.Logger) error {
+	for index, skipped := range all {
+		if !needsVectorExtension(skipped) {
+			continue
+		}
+		table := prefix + skipped.createdTables()[0]
+		if db.Migrator().HasTable(table) {
+			continue
+		}
+		its := skipped.definedNames()
+		err := db.Transaction(func(tx *gorm.DB) error {
+			for _, one := range append([]migration{skipped}, all[index+1:]...) {
+				for _, statement := range one.up {
+					if one.version != skipped.version && !slices.ContainsFunc(its, func(name string) bool { return strings.Contains(statement, `"`+name+`"`) }) {
+						continue
+					}
+					if err := tx.Exec(prefixStatement(statement, prefix, names)).Error; err != nil {
+						return fmt.Errorf("migration %s: %w", one.label(), err)
+					}
+				}
+			}
+			return nil
+		})
+		// Another process that started at the same moment may have made them.
+		if err != nil && !db.Migrator().HasTable(table) {
+			return fmt.Errorf("create the vector tables, now that the pgvector extension is there: %w", err)
+		}
+		log.Info("created the vector tables, now that the pgvector extension is there")
 	}
 	return nil
 }

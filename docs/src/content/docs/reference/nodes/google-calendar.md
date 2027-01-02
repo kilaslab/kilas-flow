@@ -8,7 +8,7 @@ description: "Creates, reads, updates and deletes Google Calendar events, and ch
 | Type | `kilasflow.googleCalendar` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required) |
+| Credentials | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleCalendar` |
 
 ![The settings of the Google Calendar node in the editor](../../../../assets/guides/node-google-calendar-light.webp)
@@ -19,6 +19,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the calendars shared with its address. Give such a calendar by its ID. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `event`<br />One of `event` or `calendar`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll`, `update` or `availability`. |
 | Calendar<br />`calendar` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |
@@ -77,6 +78,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | After<br />`timeMin` | dateTime<br />Events that end after this moment. For Availability, the start of the window checked. |
 | Before<br />`timeMax` | dateTime<br />Events that start before this moment. For Availability, the end of the window checked. |
 | Options<br />`options` | collection |
+| Return next occurrence<br />`options.returnNextInstance` | boolean, default `false`<br />For Get with the ID of a recurring event: answer its next occurrence, or the event itself when none is left. |
 | Query<br />`options.query` | string<br />Free text the events must match. |
 | Single events<br />`options.singleEvents` | boolean, default `false`<br />Expand recurring events into their occurrences. |
 | Recurring event handling<br />`options.recurringEventHandling` | options<br />Next occurrence lists each series once, at its first date after After, or after now when After is empty. One of `expand`, `first` or `next`. |

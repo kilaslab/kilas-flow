@@ -280,6 +280,39 @@ func TestPineconeInsertDescribesTheIndexThenUpsertsInBatches(t *testing.T) {
 	}
 }
 
+// A record takes the id a data loader keeps in the metadata, each later chunk
+// numbered, so a re-run upserts over what it wrote. Not a case of the test
+// above, whose documents carry no id.
+func TestPineconeRecordsTakeTheDocumentsID(t *testing.T) {
+	t.Parallel()
+	fake := newFakePinecone(t)
+	executor, _ := fake.executor(t)
+	if _, err := executor.Execute(context.Background(), pineconeIR(map[string]any{
+		"mode": "insert", "pineconeIndex": "docs", "pineconeNamespace": "handbook",
+	}), workflow.NodeInput{
+		"document": {
+			{JSON: map[string]any{"pageContent": "one", "metadata": map[string]any{"id": "file-1"}}},
+			{JSON: map[string]any{"pageContent": "two", "metadata": map[string]any{"id": "file-1"}}},
+		},
+		"embedding": {fake.embeddingsItem()},
+	}, fake.request()); err != nil {
+		t.Fatalf("Execute = %v", err)
+	}
+	upserts := dataCalls(fake.received(), "/index-host/vectors/upsert")
+	if len(upserts) != 1 {
+		t.Fatalf("upserts = %d, want 1", len(upserts))
+	}
+	var ids []string
+	vectors, _ := upserts[0].Body["vectors"].([]any)
+	for _, vector := range vectors {
+		record, _ := vector.(map[string]any)
+		ids = append(ids, fmt.Sprint(record["id"]))
+	}
+	if fmt.Sprint(ids) != "[file-1 file-1#1]" {
+		t.Errorf("record ids = %v, want the document's id and its numbered second chunk", ids)
+	}
+}
+
 func TestPineconeInsertClearsTheNamespaceOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -379,7 +412,10 @@ func TestPineconeGetManyQueriesPerItemWithFilterNamespaceAndTopK(t *testing.T) {
 		"query":          map[string]any{"mode": "expression", "value": "{{ $json.question }}"},
 		"metadataFilter": `{"source": {"$eq": "faq.md"}}`,
 	}), workflow.NodeInput{
-		"main":      {{JSON: map[string]any{"question": "how long do refunds take"}}, {JSON: map[string]any{"question": "shipping?"}}},
+		"main": {
+			{JSON: map[string]any{"question": "how long do refunds take"}, Paired: &workflow.PairedItem{SourceNodeID: "start"}},
+			{JSON: map[string]any{"question": "shipping?"}, Paired: &workflow.PairedItem{SourceNodeID: "start", ItemIndex: 1}},
+		},
 		"embedding": {fake.embeddingsItem()},
 	}, fake.request())
 	if err != nil {
@@ -408,6 +444,11 @@ func TestPineconeGetManyQueriesPerItemWithFilterNamespaceAndTopK(t *testing.T) {
 	}
 	if len(output[0]) != 4 {
 		t.Fatalf("output = %d items, want one per match per query", len(output[0]))
+	}
+	for position, item := range output[0] {
+		if item.Paired == nil || item.Paired.ItemIndex != position/2 {
+			t.Errorf("match %d is paired with %+v, want the question that found it", position, item.Paired)
+		}
 	}
 	document, _ := output[0][0].JSON["document"].(map[string]any)
 	metadata, _ := document["metadata"].(map[string]any)
@@ -704,7 +745,7 @@ func TestPineconeMetadataKeepsWhatPineconeAccepts(t *testing.T) {
 		"nested": map[string]any{"deep": map[string]any{"value": "x"}}, "missing": nil, "text": "overwritten",
 		"loadedAt": time.UnixMilli(0).UTC(), "seen": []any{time.UnixMilli(0).UTC()},
 	})
-	const day = "1970-01-01T00:00:00.000+00:00"
+	const day = "1970-01-01T00:00:00.000Z"
 	want := map[string]any{"title": "Guide", "pages": float64(3), "draft": false, "nested.deep.value": "x", "text": "body", "loadedAt": day}
 	for key, value := range want {
 		if got[key] != value {

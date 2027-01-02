@@ -142,6 +142,12 @@ func EmbedPermit(session embed.Session, r *http.Request) (int, string) {
 	return permits(sessionSubject{session: session}, r)
 }
 
+// KeyPermit is the same answer for a scoped API key. The tools an agent is
+// offered at /mcp?tools=all are held to it (internal/agentmcp).
+func KeyPermit(principal auth.Principal, r *http.Request) (int, string) {
+	return permits(keySubject{principal: principal}, r)
+}
+
 // permits decides whether one request is inside a subject's authority.
 //
 // The rule is deliberately about *what the request targets*, not about which
@@ -177,6 +183,12 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// internal loader reads this process's own state. The handler bounds it
 		// by the session's WorkflowID rather than only its tenant, because
 		// nothing here checks a workflow — see LoadOptions.
+		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+
+	case path == "/expression-grammar" && r.Method == http.MethodGet && subject.Kind() == kindKey:
+		// The functions and operators an expression may use, the same for
+		// everybody. An agent that writes expressions reads it beside the
+		// node catalogue.
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
 	case path == "/credential-types" || strings.HasPrefix(path, "/credential-types/"):
@@ -306,6 +318,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// minted with it is held to the workflows it made; the handler
 			// asks that, because it takes the workflow's history to know.
 			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot change activation")
+		case strings.HasPrefix(action, "webhooks/") && r.Method != http.MethodGet:
+			// Waiting for one test request at a trigger's address. It changes
+			// nothing in the workflow and starts nothing, and it is part of
+			// trying a workflow out, so it needs what a test run needs.
+			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
 		case action == "metadata":
 			// Host metadata is the host's own labelling of its workflows, and
 			// a host may route its traffic by it ("this workflow takes over
@@ -317,6 +334,27 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// refuses the same write in depth, and also refuses metadata in a
 			// create body, which this gate cannot read.
 			return http.StatusForbidden, subject.Denial("cannot set host metadata")
+		case action == "staging" || action == "staging/promote" || action == "rollback":
+			// Staging is what publishing is, at an address of its own, and what
+			// it may reach is chosen from every credential and data table of
+			// the workspace. Promoting and going back change what production
+			// runs. An embed session, whose holder is the host's customer, has
+			// none of it, and neither has a key bound to one workflow, which
+			// is not shown the workspace's credentials. Another key reads it
+			// with what reads a workflow, and changes it with what switches one
+			// on; the handler holds it to the workflows it made, and keeps
+			// production's own credentials and data from it.
+			if subject.Kind() != kindKey {
+				return http.StatusForbidden, subject.Denial("cannot use staging")
+			}
+			if bound != "" {
+				return http.StatusForbidden, subject.Denial("cannot use staging: a person does it in the editor, or a key for the whole workspace")
+			}
+			if r.Method == http.MethodGet {
+				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+			}
+			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot use staging: a person does it in the editor, a key for the whole workspace, "+
+				"or a key with workflow:activate for the workflows it made itself")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the
 			// revision production traffic runs. A scoped key is refused it the
@@ -529,9 +567,10 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/endpoints" || path == "/endpoints/openapi.json" ||
+	case path == "/endpoints" || path == "/endpoints/openapi.json" || path == "/endpoints/docs" ||
 		path == "/endpoints/stats" || path == "/endpoints/requests":
-		// The endpoint list, the OpenAPI document built from it, and the
+		// The endpoint list, the OpenAPI document built from it and its
+		// reference page, and the
 		// request log's stats and listing name every workflow of the tenant
 		// that serves an API endpoint: a tenant-level read like the overview. An embedded
 		// editor learns its own workflow's address from that workflow's
@@ -543,6 +582,17 @@ func permits(subject subject, r *http.Request) (int, string) {
 			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
+	case path == "/endpoints/host":
+		// The workspace's own host is where every caller of its API is sent:
+		// a tenant-level setting that outlives whoever set it, like an
+		// endpoint key. Setting and clearing it stay with a human or the
+		// tenant-wide key; a scoped key reads it, and the DNS record it needs,
+		// so an agent can tell its user what to do.
+		if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot change the workspace's host")
 
 	case path == "/tools" || strings.HasPrefix(path, "/tools/"):
 		// The list names every workflow of the tenant that publishes a tool,

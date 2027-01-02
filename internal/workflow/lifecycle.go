@@ -78,6 +78,10 @@ const (
 	PublishActionPublished   PublishAction = "published"
 	PublishActionUnpublished PublishAction = "unpublished"
 	PublishActionRestored    PublishAction = "restored"
+	// A revision put on staging, or staging switched off. Neither changes what
+	// production runs.
+	PublishActionStaged   PublishAction = "staged"
+	PublishActionUnstaged PublishAction = "unstaged"
 )
 
 // PublishEvent is one entry of a workflow's publish audit trail.

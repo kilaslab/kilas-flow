@@ -59,6 +59,9 @@ type Column struct {
 	// Generated marks a column the database fills in — an identity, a computed
 	// column — which may be matched on and never written.
 	Generated bool
+	// NoOffsets is set where the server is MariaDB, which refuses a date whose
+	// text has an offset. MySQL takes one.
+	NoOffsets bool
 }
 
 // Schemas lists the schemas this credential's role can see.
@@ -172,7 +175,8 @@ func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, ta
 				is_nullable,
 				COALESCE(column_default, '') AS column_default,
 				-- Aliased away from the word "generated", which MySQL reserves.
-				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%VIRTUAL GENERATED%' OR extra LIKE '%STORED GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag
+				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%VIRTUAL GENERATED%' OR extra LIKE '%STORED GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag,
+				VERSION() AS server
 			FROM information_schema.columns
 			WHERE table_schema = ` + inSchema + ` AND table_name = ` + named + `
 			ORDER BY ordinal_position`
@@ -189,6 +193,7 @@ func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, ta
 			Nullable:  strings.EqualFold(rowText(row, "is_nullable"), "YES"),
 			Default:   rowText(row, "column_default"),
 			Generated: strings.EqualFold(rowText(row, "gen_flag"), "YES"),
+			NoOffsets: strings.Contains(strings.ToLower(rowText(row, "server")), "mariadb"),
 		})
 	}
 	return columns, nil
@@ -211,6 +216,33 @@ func (connection *Connection) primaryKey(ctx context.Context, schema, table stri
 	keys := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		keys[rowText(row, "column_name")] = true
+	}
+	return keys, nil
+}
+
+// MySQLUniqueKeys is the columns of each unique index of a table in the connection's
+// database, with "" for a part that is an expression. It is nil for a view and for what the
+// catalogue does not list, and empty for a table without such an index.
+func (connection *Connection) MySQLUniqueKeys(ctx context.Context, table string) ([][]string, error) {
+	rows, err := connection.introspect(ctx, `SELECT s.index_name AS index_name, s.column_name AS column_name
+		FROM information_schema.tables t
+		LEFT JOIN information_schema.statistics s
+		  ON s.table_schema = t.table_schema AND s.table_name = t.table_name AND s.non_unique = 0
+		WHERE t.table_schema = DATABASE() AND t.table_name = ? AND t.table_type = 'BASE TABLE'
+		ORDER BY s.index_name, s.seq_in_index`, table)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	keys, last := [][]string{}, ""
+	for _, row := range rows {
+		index := rowText(row, "index_name")
+		if index == "" {
+			continue
+		}
+		if index != last {
+			keys, last = append(keys, nil), index
+		}
+		keys[len(keys)-1] = append(keys[len(keys)-1], rowText(row, "column_name"))
 	}
 	return keys, nil
 }

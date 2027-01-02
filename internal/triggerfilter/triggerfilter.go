@@ -78,10 +78,11 @@ type Result struct {
 
 // Clock is what `$now` and `$today` read in a filter.
 type Clock struct {
-	// Timezone answers the workflow's IANA zone. It is asked only by a filter
+	// Workflow answers the workflow's zone, and whether it writes a null inside a text
+	// as the word null, as one saved before 0.2.0 does. It is asked only by a filter
 	// with an expression in it, because the answer can take a read of the
-	// workflow. Nil means UTC.
-	Timezone func() (string, error)
+	// workflow. Nil means UTC, and no such word.
+	Workflow func() (expression.WorkflowContext, error)
 	// Now is the present. Zero means the time of the check.
 	Now time.Time
 	// Context stops a condition that takes long once it is over. Nil never does.
@@ -94,7 +95,7 @@ type Clock struct {
 // subscription carries it; an absent or empty filter matches. item is the
 // trigger item, exposed to expressions as `$json` and `$binary`.
 //
-// An error means that the zone could not be read, so nothing was decided about
+// An error means that the workflow could not be read, so nothing was decided about
 // the event: the caller has it sent again rather than dropping it.
 func Check(parameters map[string]any, item workflow.Item, clock Clock) (Result, error) {
 	declared, present := parameters[ParameterKey]
@@ -113,16 +114,15 @@ func CheckFilter(declared any, item workflow.Item, clock Clock) (Result, error) 
 	if item.JSON == nil {
 		item.JSON = map[string]any{}
 	}
-	timezone := ""
-	if clock.Timezone != nil && hasExpression(declared) {
-		zone, err := clock.Timezone()
-		if err != nil {
+	var of expression.WorkflowContext
+	if clock.Workflow != nil && hasExpression(declared) {
+		var err error
+		if of, err = clock.Workflow(); err != nil {
 			return Result{}, err
 		}
-		timezone = zone
 	}
 	return check(clock.Context, declared, expression.Context{
-		JSON: item.JSON, Binary: item.FileMetadata(), Now: clock.Now, Timezone: timezone, Workflow: expression.WorkflowContext{Timezone: timezone},
+		JSON: item.JSON, Binary: item.FileMetadata(), Now: clock.Now, Timezone: of.Timezone, Workflow: of,
 	}), nil
 }
 
@@ -159,6 +159,8 @@ func check(ctx context.Context, declared any, scope expression.Context) Result {
 		return Result{Reason: fmt.Sprintf("the trigger filter is malformed: %v", err)}
 	}
 	filter.Options.Zone, filter.Options.Context = scope.Location(), ctx
+	// A workflow from before 0.2.0 read every number as milliseconds here too.
+	filter.Options.Before020 = scope.Workflow.NullsAsText
 	matched, err := conditions.Evaluate(filter)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}

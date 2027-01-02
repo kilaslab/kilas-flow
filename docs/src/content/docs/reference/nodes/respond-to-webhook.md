@@ -24,7 +24,7 @@ Guide: [Four ways to answer](/concepts/webhooks/#four-ways-to-answer).
 | Status code<br />`responseCode` | number, required, default `200` |
 | Body<br />`responseBody` | string<br />JSON or text returned to the caller. Supports expressions. |
 | Body<br />`responseBodyJSON` | json<br />The JSON returned to the caller. Supports expressions. |
-| Redirect to<br />`redirectURL` | string<br />Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
+| Redirect to<br />`redirectURL` | string<br />Where the caller is sent. With a status code of 200 the answer is a 307, so a POST stays a POST. A 302 turns it into a GET in every browser. |
 | File to send<br />`responseDataSource` | options, default `automatic`<br />Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. One of `automatic` or `set`. |
 | Binary property<br />`inputFieldName` | string, default `data`<br />The binary property of the first item that holds the file to send. |
 | Headers<br />`responseHeaders` | keyValue<br />Headers of the answer. A name on two rows is sent twice, as two cookies need. |

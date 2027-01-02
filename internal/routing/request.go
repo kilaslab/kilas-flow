@@ -29,6 +29,8 @@ type plan struct {
 	// multipart; there is no separate flag, because a flag could be set on a
 	// request that ends up sending no file.
 	files map[string]workflow.BinaryRef
+	// drops are the values a refusal may be about.
+	drops []drop
 	// jsonFields are the parameters whose field is a JSON editor.
 	jsonFields map[string]bool
 }
@@ -244,6 +246,15 @@ func (built *plan) send(instruction Send, value any, item workflow.Item, evaluat
 		if !attached {
 			return fmt.Errorf("the item has no binary property %q to upload", name)
 		}
+		if instruction.Value != "" {
+			named, err := evaluate(instruction.Value)
+			if err != nil {
+				return err
+			}
+			if text, _ := named.(string); strings.TrimSpace(text) != "" {
+				reference.FileName = strings.TrimSpace(text)
+			}
+		}
 		if built.files == nil {
 			built.files = map[string]workflow.BinaryRef{}
 		}
@@ -273,7 +284,35 @@ func (built *plan) send(instruction Send, value any, item workflow.Item, evaluat
 	}
 	dotted := instruction.PropertyInDotNotation == nil || *instruction.PropertyInDotNotation
 	setPath(*destination, instruction.Property, sent, dotted)
+	if instruction.DropWhenRefused != "" {
+		built.drops = append(built.drops, drop{key: instruction.Property, query: instruction.Type == "query", words: instruction.DropWhenRefused})
+	}
 	return nil
+}
+
+// drop is a value to leave out when the service refuses the request with words.
+type drop struct {
+	key   string
+	query bool
+	words string
+}
+
+// withoutRefused takes out what the answer says was refused, and reports
+// whether anything was. The maps are the attempt's own.
+func withoutRefused(attempt *Request, drops []drop, contents []byte) bool {
+	dropped := false
+	answer := strings.ToLower(string(contents))
+	for _, candidate := range drops {
+		values := attempt.Body
+		if candidate.query {
+			values = attempt.Query
+		}
+		if _, sent := values[candidate.key]; sent && strings.Contains(answer, strings.ToLower(candidate.words)) {
+			delete(values, candidate.key)
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 // merge folds an override into the effective request.

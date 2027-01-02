@@ -72,16 +72,17 @@ func jsCodeNode() node.Definition {
 				Key: "jsCode", Label: "JavaScript", Kind: node.PropertyString, Required: true,
 				Default:     defaultJSCode,
 				TypeOptions: &node.TypeOptions{Rows: 16, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
-				Description: "The body of an async function: `await` works, and what it returns becomes the node's items. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
+				Description: "The body of an async function: `await` works, and what it returns becomes the node's items; `return null` gives none. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
 			},
 			{
 				Key: "scriptTimeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber, Default: 10,
 				Description: "Bounds the code's own running time. It can lower the server's limit, never raise it.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing. " + looseDates),
 		ExecutorID:     JSCodeExecutorID,
 		Validate:       validateJSCodeConfiguration,
+		ValidateNew:    checkTimeoutSeconds("scriptTimeoutSeconds"),
 		// The body sees its whole batch, so the runner must never split it
 		// into one-item calls, not even to tolerate failures item by item.
 		WholeBatch: true,
@@ -99,8 +100,8 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 		return errors.New("the code is empty")
 	}
 	mode := textParameter(n.Parameters, "mode")
-	if mode != "" && mode != CodeModeAllItems && mode != CodeModeEachItem {
-		return fmt.Errorf("mode %q is neither %s nor %s", mode, CodeModeAllItems, CodeModeEachItem)
+	if err := checkCodeMode(mode); err != nil {
+		return err
 	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))
 	return err
@@ -178,6 +179,7 @@ func (executor *JSCodeExecutor) Execute(ctx context.Context, ir workflow.IRNode,
 		// A node that continues on failure goes on past a failed item in
 		// per-item mode, as n8n does; the runner routes the failed ones.
 		ContinueOnItemError: request.TolerateItemFailures && mode == jsrun.ModeEachItem,
+		LooseDates:          workflow.KeepsOldResults(ir.Settings),
 		// A worker pool keeps each tenant's code on workers of its own.
 		Tenant: request.Execution.TenantID,
 	})
@@ -185,6 +187,11 @@ func (executor *JSCodeExecutor) Execute(ctx context.Context, ir workflow.IRNode,
 	if err == nil {
 		err = keepStaticData(ctx, request, ir.Name, result.StaticData)
 	}
+	return codeOutput(ir, mode, result, err)
+}
+
+// codeOutput is what a Code node answers with for what became of its code.
+func codeOutput(ir workflow.IRNode, mode jsrun.Mode, result jsrun.Result, err error) (workflow.NodeOutput, error) {
 	if err != nil {
 		err = fmt.Errorf("node %q: %w", ir.Name, err)
 		if mode != jsrun.ModeEachItem && failedInTheCode(err) {
@@ -329,7 +336,7 @@ func foreignCodeNode() node.Definition {
 				Description: "What this server suggests instead of the Python, worked out from the source when it recognised a common shape.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing."),
 		ExecutorID:     ForeignCodeExecutorID,
 		Validate:       validateForeignCodeConfiguration,
 		WholeBatch:     true,

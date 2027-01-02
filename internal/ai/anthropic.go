@@ -396,7 +396,11 @@ func (model *Anthropic) requestBody(request ModelRequest, stream bool) (anthropi
 				blocks = append(blocks, mustBlock(map[string]any{"type": "text", "text": message.Content}))
 			}
 			for _, image := range message.Images {
-				blocks = append(blocks, mustBlock(anthropicImage(image)))
+				uri, apart := pictureApart(image)
+				blocks = append(blocks, mustBlock(anthropicImage(uri)))
+				if apart != "" {
+					payload.pictures = append(payload.pictures, apart)
+				}
 			}
 			if len(blocks) > 0 {
 				payload.appendBlocks("user", blocks...)
@@ -552,7 +556,12 @@ type anthropicRequest struct {
 	TopK        *int               `json:"top_k,omitempty"`
 	Thinking    map[string]any     `json:"thinking,omitempty"`
 	Stream      bool               `json:"stream,omitempty"`
+
+	// pictures are those that the messages have marks for.
+	pictures []string
 }
+
+func (payload anthropicRequest) picturesApart() []string { return payload.pictures }
 
 type anthropicMessage struct {
 	Role string `json:"role"`

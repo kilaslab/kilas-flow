@@ -122,8 +122,11 @@ func Build(table datastore.Datastore, options Options) (workflow.Document, error
 		return workflow.Document{}, err
 	}
 	builder := &builder{plan: plan}
-	for row, operation := range plan.operations {
-		builder.row = row
+	for index, operation := range plan.operations {
+		if index > 0 {
+			builder.nextBranch()
+		}
+		builder.on(0)
 		switch operation {
 		case OperationList:
 			builder.list()
@@ -207,10 +210,13 @@ func isOperation(name string) bool {
 }
 
 type builder struct {
-	plan        plan
-	row         int
-	nodes       []workflow.Node
-	connections []workflow.Connection
+	plan plan
+	// top is where the branch being written starts, and lane the line of it the
+	// next node goes on: the second way out of a step goes under the first, not
+	// on top of it.
+	top, lane, lanes int
+	nodes            []workflow.Node
+	connections      []workflow.Connection
 }
 
 // Node types the draft uses.
@@ -222,13 +228,34 @@ const (
 	ifType        = "kilasflow.if"
 )
 
+// Steps stand a wire apart, and far enough from the line under them for a
+// name of two lines and a note.
+const (
+	columnWidth = 280
+	laneHeight  = 160
+	branchGap   = 60
+)
+
+// on puts the nodes that follow on a line of their own.
+func (b *builder) on(lane int) {
+	b.lane = lane
+	b.lanes = max(b.lanes, lane+1)
+}
+
+// nextBranch starts the next operation under everything the last one drew.
+func (b *builder) nextBranch() {
+	b.top += b.lanes*laneHeight + branchGap
+	b.lanes = 0
+	b.on(0)
+}
+
 func (b *builder) add(id, name, kind string, column int, parameters, settings map[string]any) string {
 	b.nodes = append(b.nodes, workflow.Node{
 		ID:          id,
 		Name:        name,
 		Type:        kind,
 		TypeVersion: workflow.V(1),
-		Position:    workflow.Position{X: float64(column) * 280, Y: float64(b.row) * 200},
+		Position:    workflow.Position{X: float64(column * columnWidth), Y: float64(b.top + b.lane*laneHeight)},
 		Parameters:  parameters,
 		Settings:    settings,
 	})
@@ -349,27 +376,69 @@ func (b *builder) idSchema() string {
 }
 
 // bodySchema describes a row as a caller writes it: every user column a row
-// write may set, nullable, none required, nothing else. A PATCH must name at
-// least one. A file column is left out: its cell is written by uploading to
-// it, and the engine refuses a row write that names it, so the endpoint
-// answers such a field 400 rather than running a write that cannot succeed.
+// write may set, nothing else. A PATCH must name at least one. A required
+// column follows the engine's rule (checkRequired): it is never null, and a
+// create must name it unless it has a default. A file column is left out: its
+// cell is written by uploading to it, and the engine refuses a row write that
+// names it, so the endpoint answers such a field 400 rather than running a
+// write that cannot succeed.
 func (b *builder) bodySchema(partial bool) string {
 	properties := map[string]any{}
+	required := []string{}
 	for _, column := range b.plan.table.Columns {
 		if column.Type == datastore.ColumnFile {
 			continue
 		}
-		properties[column.Name] = columnSchema(column)
+		schema := columnSchema(column)
+		if column.Required {
+			schema = notNull(schema)
+			if !partial && column.Default == nil {
+				required = append(required, column.Name)
+			}
+		}
+		properties[column.Name] = schema
 	}
 	schema := map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
 		"properties":           properties,
 	}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
 	if partial {
 		schema["minProperties"] = 1
 	}
 	return mustJSON(schema)
+}
+
+// notNull narrows a column's schema so null is refused: null leaves a cell
+// empty, which a required column may never be. A column with no type of its
+// own (JSON, or a type this generator does not know) takes every JSON type
+// but null.
+func notNull(schema map[string]any) map[string]any {
+	types, typed := schema["type"].([]string)
+	if !typed {
+		schema["type"] = []string{"string", "number", "boolean", "object", "array"}
+		return schema
+	}
+	kept := make([]string, 0, len(types))
+	for _, kind := range types {
+		if kind != "null" {
+			kept = append(kept, kind)
+		}
+	}
+	schema["type"] = kept
+	if allowed, ok := schema["enum"].([]any); ok {
+		values := make([]any, 0, len(allowed))
+		for _, value := range allowed {
+			if value != nil {
+				values = append(values, value)
+			}
+		}
+		schema["enum"] = values
+	}
+	return schema
 }
 
 // columnSchema is what the data table takes for one column, so a value it
@@ -489,6 +558,7 @@ func (b *builder) get() {
 		map[string]any{"paramsSchema": b.idSchema()})
 	exists := b.rows("get_row", "Find the row", 1, "ifExists", byID("{{ $json.params.id }}"), nil)
 	found := b.respond("get_respond", "Respond with the row", 2, 200, firstItem)
+	b.on(1)
 	missing := b.respond("get_missing", "Respond not found", 2, 404, notFound("Get one of "+b.plan.resource))
 	b.connect(trigger, "main", exists)
 	b.connect(exists, "true", found)
@@ -503,6 +573,7 @@ func (b *builder) create() {
 		map[string]any{"columns": map[string]any{"mappingMode": "autoMapInputData"}},
 		map[string]any{"onError": workflow.OnErrorContinueBranch})
 	created := b.respond("create_respond", "Respond created", 3, 201, firstItem)
+	b.on(1)
 	refused := b.respond("create_conflict", "Respond not created", 3, 409, conflict())
 	b.connect(trigger, "main", body)
 	b.connect(body, "main", insert)
@@ -529,13 +600,15 @@ func (b *builder) update() {
 	changedRow := b.add("update_changed", "Was the row changed", ifType, 4, map[string]any{
 		"conditions": []any{map[string]any{"field": "id", "operator": "exists"}},
 	}, nil)
+	changed := b.respond("update_respond", "Respond with the changed row", 5, 200, firstItem)
+	b.on(1)
 	refusedWrite := b.add("update_refused", "Was the change refused", ifType, 5, map[string]any{
 		"conditions": []any{map[string]any{"field": "error", "operator": "exists"}},
 	}, nil)
-	changed := b.respond("update_respond", "Respond with the changed row", 5, 200, firstItem)
 	refused := b.respond("update_conflict", "Respond not changed", 6, 409, conflict())
-	gone := b.respond("update_gone", "Respond row gone", 6, 404, notFound(name))
 	missing := b.respond("update_missing", "Respond nothing to change", 2, 404, notFound(name))
+	b.on(2)
+	gone := b.respond("update_gone", "Respond row gone", 6, 404, notFound(name))
 	b.connect(trigger, "main", exists)
 	b.connect(exists, "true", body)
 	b.connect(exists, "false", missing)
@@ -556,6 +629,7 @@ func (b *builder) remove() {
 	drop := b.rows("delete_row", "Delete the row", 2, "delete", byID("{{ $json.id }}"),
 		map[string]any{"alwaysOutputData": true})
 	done := b.respond("delete_respond", "Respond deleted", 3, 204, map[string]any{"respondWith": "noData"})
+	b.on(1)
 	missing := b.respond("delete_missing", "Respond nothing to delete", 2, 404, notFound("Delete from "+b.plan.resource))
 	b.connect(trigger, "main", exists)
 	b.connect(exists, "true", drop)

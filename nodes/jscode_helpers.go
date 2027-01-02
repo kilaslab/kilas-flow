@@ -170,33 +170,25 @@ func responseHeaderValues(header http.Header) map[string]any {
 // ReadFile reads a file of the node's own input from the execution's
 // storage. Nothing else is reachable: the code names an item and a
 // property, never a file.
-func (helpers *codeHelpers) ReadFile(_ context.Context, itemIndex int, property string) ([]byte, error) {
+func (helpers *codeHelpers) ReadFile(_ context.Context, itemIndex int, property string) (jsrun.File, error) {
 	if itemIndex < 0 || itemIndex >= len(helpers.items) {
-		return nil, fmt.Errorf("item %d is not in this node's input, which has %d items", itemIndex, len(helpers.items))
+		return jsrun.File{}, fmt.Errorf("item %d is not in this node's input, which has %d items", itemIndex, len(helpers.items))
 	}
 	ref, ok := helpers.items[itemIndex].Binary[property]
 	if !ok {
-		return nil, fmt.Errorf("item %d of this node's input has no file %q", itemIndex, property)
+		return jsrun.File{}, fmt.Errorf("item %d of this node's input has no file %q", itemIndex, property)
 	}
 	if helpers.request.Binaries == nil {
-		return nil, binary.ErrNotConfigured
+		return jsrun.File{}, binary.ErrNotConfigured
 	}
 	if ref.Size > jsrun.MaxFileBytes {
-		return nil, jsrun.FileLimitError("a file", ref.Size)
+		return jsrun.File{}, jsrun.FileLimitError("a file", ref.Size)
 	}
-	reader, _, err := helpers.request.Binaries.Get(ref.ID)
+	contents, stored, err := helpers.request.Binaries.Get(ref.ID)
 	if err != nil {
-		return nil, fmt.Errorf("reading file %q: %w", property, err)
+		return jsrun.File{}, fmt.Errorf("reading file %q: %w", property, err)
 	}
-	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, jsrun.MaxFileBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("reading file %q: %w", property, err)
-	}
-	if size := int64(len(data)); size > jsrun.MaxFileBytes {
-		return nil, jsrun.FileLimitError("a file", size)
-	}
-	return data, nil
+	return jsrun.File{ReadCloser: contents, Size: stored.Size}, nil
 }
 
 // WriteFile stores the code's bytes as a file of this execution. Its name

@@ -42,7 +42,7 @@ deployment cannot compile.
 - 2026-09-23: Owner approved (EPIC-tjnr1z): imported n8n JavaScript Code nodes are to RUN on an embedded pure-Go JS engine (goja, modernc.org/quickjs fallback) instead of being refused as foreignCode. JS is executed as JS and never translated to Go. Python Code nodes stay refused. This supersedes only the 'refused' half of the FEAT-8qyfh1 decision recorded above.
 - 2026-09-23: How the supersession is scoped (EPIC-tjnr1z, P0).
   - JavaScript is **executed as JavaScript, or refused**. There is still no third option and no translation.
-  - Everything that still cannot run goes through one sentence template: `jsrun.Refusal(subject, alternative)`, which renders "this node's code <subject>, which this server does not run. <alternative>". `unsupportedScript` delegates to it. That covers Python, `\p{…}` regexes, the `v`/`d` flags, async generators, `import`/`export`, unlisted `require`, `this.getCredentials`, and a disabled runtime. The Python wording stays byte-identical.
+  - Everything that still cannot run goes through one sentence template: `jsrun.Refusal(subject, alternative)`, which renders "this node's code <subject>, which this server does not run. <alternative>". `unsupportedScript` delegates to it. That covers Python, the `v`/`d` flags, async generators, `import`/`export`, unlisted `require`, `this.getCredentials`, and a disabled runtime. The Python wording stays byte-identical.
   - The "refused, never translated" paragraphs above now describe Python and unsupported JS constructs only.
 - 2026-09-23: **The JS runtime's clock is charged per VM entry.**
   - VM entries before the first user statement are free: prelude, libraries the analyser asked for, input `JSON.parse`, and the wrapper factory.
@@ -104,3 +104,7 @@ Two consequences worth keeping:
   - Same answers beat more features. V8's globals are cut to goja's by `internal/jsrun/nodesurface.json`; after a goja bump run `go test ./internal/jsrun -run TestTheNodeEngineKnowsGojasBuiltins -update-surface`.
   - `js/runtime.js` and the modules run on both engines, and the jsrun and jsworker suites do too (`KILASFLOW_TEST_JS_ENGINE=node`). A `gojaOnly(t, why)` is a documented difference: add its line to the guide.
   - `runner.js` must never enter Node's event loop, or a job's leftovers would run in the next one.
+- 2027-01-02: **Code (Python), `kilasflow.pyCode`, is an experiment (FEAT-pycode): off by default, the server's own workspace alone.** `internal/pyrun` runs CPython (`third_party/go-python`) and is linked into workers' code only: never call it from the server process. A worker starts wholly confined or not at all; never add a fallback. `internal/pysource` is the light half, for the node's check and the importer.
+  - Run its tests with `CGO_ENABLED=0` (`make python-test`): in a cgo build, a race build and with `GOAMD64=v2` there is no Python and they are skipped.
+  - A new version of the interpreter: `third_party/go-python/PROVENANCE.md` has the steps, and `go run ./audit` in it has to pass.
+  - `Definition.Trial` marks an experiment: it needs `Registry.SwitchOn`, and a `HomeOnly` one cannot be granted.

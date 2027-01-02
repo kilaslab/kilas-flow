@@ -117,6 +117,9 @@ type ExecutionContext struct {
 	// questionSecret is what this leg's question URLs are derived from
 	// (QuestionURL). Unexported, so no executor and no expression reads it.
 	questionSecret string
+	// claims is who the run is to the history of its Remove Duplicates nodes, and
+	// those of the sub-workflows it calls (DedupeClaimant).
+	claims *runClaims
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
 	// RetryOf is the execution this run retries, for a retry: it starts from
@@ -141,6 +144,15 @@ type ExecutionContext struct {
 	// distinct workflows that never repeat are still capped by
 	// MaxWorkflowCallDepth.
 	Stack []string
+	// Staging is what a run on a workflow's staging side may reach in place of
+	// what its workflow names. Nil in production, where a run uses what it
+	// names. Whatever finds a credential, data table, collection or workflow for
+	// a node asks it.
+	Staging *workflow.StagingScope
+	// FromStaging is set on staging and in every run that one starts, at any
+	// depth. A called workflow has credentials and data of its own, and no
+	// Staging, but what the workspace shares by name keeps the caller's side.
+	FromStaging bool
 }
 
 // NodeEvent is a nested occurrence an executor publishes while it runs, such
@@ -235,6 +247,8 @@ type responseCapture struct {
 	// the capture moves them to the item's place in the run, or every item's
 	// calls would read as the first item's.
 	item int
+	// whole is the input that a per-item run takes its items from.
+	whole *wholeInput
 	// retried is how many failed tries at the items before this one have rows.
 	// Every try of a per-item run is an attempt of that one run, so its rows
 	// count on from there: counted afresh for each item, two rows of one run
@@ -547,6 +561,9 @@ type Request struct {
 	// `.last()` read when not told another: n8n's default. A node missing
 	// from it reads its first output. The runner sets it per invocation.
 	NodeBranches map[string]int
+	// previous is the node that leads to the one being executed, for an item that
+	// does not say where it came from.
+	previous *expression.PreviousNode
 	// ParameterLabel names a place in the parameters of the node being
 	// executed the way the editor labels it, so an expression that fails
 	// there names the field (`Fields to Set → x`) rather than its stored path.
@@ -603,6 +620,17 @@ type Request struct {
 	// whole input: zero, unless the runner hands over one item at a time. A
 	// node that names its work by item adds it to the item's own index.
 	ItemOffset int
+	// whole is that input, for expressions: `$itemIndex` and `$input` read the same
+	// whether the node gets its items together or one at a time.
+	whole *wholeInput
+	// ToolItemIndex is the place of the item that an agent is answering among the
+	// agent's items, for a call of one of its tools. The tool is handed that item
+	// alone, and `$itemIndex` and the pairing by position go by its place. Zero for
+	// every other call.
+	ToolItemIndex int
+	// ToolItems are those items of the agent, for a tool that names another one than
+	// its own. Nil where they are not known.
+	ToolItems []workflow.Item
 	// StaticData is the workflow's static data for this execution, shared by
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.
@@ -833,6 +861,9 @@ type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
 	outgoing map[string][]workflow.IREdge
+	// fedBy is the nodes that feed each node's items on the canvas, where incoming does
+	// not say: in a partial run nothing feeds a replayed node, and a preview has no more.
+	fedBy map[string][]string
 	// listed is each edge's position in the compiled graph, which keeps the
 	// order the workflow lists its connections in. Delivery does not follow
 	// it, so a cosmetic reordering of the saved JSON cannot reorder an agent's
@@ -982,7 +1013,16 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
+	var fedBy map[string][]string
+	if len(replayed) > 0 {
+		fedBy = make(map[string][]string, len(nodes))
+		for _, edge := range ir.Edges {
+			if edge.Kind == workflow.ConnectionMain {
+				fedBy[edge.Target.NodeID] = append(fedBy[edge.Target.NodeID], edge.Source.NodeID)
+			}
+		}
+	}
+	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, fedBy: fedBy, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
 	if len(graph.steps) > 0 {
 		graph.attached = make(map[string]map[string]bool, len(graph.steps))
 		for nodeID, steps := range graph.steps {
@@ -1003,7 +1043,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, errNoExecutors
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	prepared, err := prepare(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
@@ -1050,6 +1090,8 @@ type pendingInvocation struct {
 	within string
 	// back marks what a batch hands back to the loop it came from.
 	back bool
+	// from is the run that made the delivery (see step).
+	from *step
 }
 
 // runState is the live scheduling state of one pass: what has run, what the run
@@ -1074,6 +1116,8 @@ type runState struct {
 	// floors is where the stack stood when the batch each loop is on began. What
 	// is below it is not of the batch.
 	floors map[string]int
+	// returned is what came back into each loop for the batch it is on.
+	returned map[string]loopReturn
 	// asked and finishing are the loops that stalled and finishBatch are at.
 	asked, finishing map[string]bool
 	result           *Result
@@ -1087,6 +1131,13 @@ type runState struct {
 	resumed *resumedInvocation
 	// transaction is the node of the transaction that is open, empty for none.
 	transaction string
+	// arms is the runs of each node that no later one came in place of, one for
+	// each branch that led to it.
+	arms map[string][]*step
+	// from is the run that led to the node that is running, back whether that is
+	// a batch coming back to its loop, and at the run that ended last.
+	from, at *step
+	back     bool
 }
 
 // resumedInvocation is one execution a resume continues.
@@ -1409,12 +1460,20 @@ func (state *runState) configReady(graph preparedGraph, nodeID string) bool {
 
 // complete records one finished invocation: its trace row, the expression view
 // of the node, and the branches it feeds.
-func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input workflow.NodeInput, output workflow.NodeOutput, run NodeRun, request *Request) {
+//
+// The error is that of a run whose row, or answer, would end the server.
+func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input workflow.NodeInput, output workflow.NodeOutput, run NodeRun, request *Request) error {
 	// Every path a finished invocation takes comes through here, whoever
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
+	if err := state.memory.ends(input, output, state.otherEnds(graph, node.ID)); err != nil {
+		state.record(NodeRun{NodeID: node.ID, Error: err, Attempt: run.Attempt, RunIndex: len(state.runs[node.ID]), ErrorCode: "node.failed",
+			Console: run.Console, AILog: run.AILog, StartedAt: run.StartedAt}, request)
+		return nodeFailure(node, err)
+	}
 	state.memory.hold(output)
-	if _, loops := graph.scopes[node.ID]; loops {
+	_, loops := graph.scopes[node.ID]
+	if loops {
 		again := state.onBatch(graph, node.ID)
 		if again && graph.joins[node.ID] {
 			state.turnBatch(graph, node.ID)
@@ -1422,10 +1481,12 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 		if portHasItems(node, output, loopPortName) {
 			state.beginBatch(graph, node.ID, !again)
 		}
+		state.noteReturn(node, len(state.runs[node.ID]), input, output)
 	}
 	state.completed[node.ID] = output
 	state.runs[node.ID] = append(state.runs[node.ID], output)
 	state.lastRun[node.ID] = len(state.runs[node.ID]) - 1
+	state.arrive(graph, node.ID, state.lastRun[node.ID])
 	state.executions[node.ID]++
 	run.RunIndex = len(state.runs[node.ID]) - 1
 	run.Output = output
@@ -1434,12 +1495,16 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	}
 	item := nodeItemFor(node, output, run.RunIndex)
 	item.Executions = state.executions[node.ID]
+	if loops {
+		item.Context, _ = request.NodeState[node.ID][LoopContextKey].(map[string]any)
+	}
 	request.NodeItems[node.Name] = item
 	state.record(run, request)
 	if len(graph.outgoing[node.ID]) == 0 {
 		state.result.Output[node.ID] = output
 	}
 	state.push(graph, node, output)
+	return nil
 }
 
 // record appends one trace row and hands it to the run's progress sink, which
@@ -1518,7 +1583,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		entry, found := byTarget[edge.Target.NodeID]
 		if !found {
 			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty, within: state.transaction,
-				back: state.comesBack(graph, edge)}
+				back: state.comesBack(graph, edge), from: state.at}
 			byTarget[edge.Target.NodeID] = entry
 			ordered = append(ordered, entry)
 		}
@@ -1605,7 +1670,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 			checkpoint.Batches[loop] = maps.Clone(began)
 		}
 	}
-	checkpoint.Floors = maps.Clone(state.floors)
+	checkpoint.Floors, checkpoint.Returned = maps.Clone(state.floors), maps.Clone(state.returned)
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
@@ -1625,9 +1690,11 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 	// The stack is the work the run still owes. Without it a resumed run would
 	// lose every branch that was waiting behind the one that suspended, and the
 	// branch that continues would look like the whole graph.
+	ways, place := state.ways()
+	checkpoint.Ways = ways
 	for _, invocation := range state.pending {
 		checkpoint.Pending = append(checkpoint.Pending, PendingNode{
-			NodeID: invocation.nodeID, Input: shareInput(invocation.input), Back: invocation.back,
+			NodeID: invocation.nodeID, Input: shareInput(invocation.input), Back: invocation.back, From: place(invocation.from),
 		})
 	}
 	return checkpoint
@@ -1643,6 +1710,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(node.ID, suspended.Mode, input, attempt, state, request)
 	checkpoint.StaticData = request.StaticData.carried()
+	checkpoint.Claims = request.Execution.claims.carried()
 	checkpoint.Partial = partial
 	if len(suspended.Reenter) > 0 {
 		checkpoint.Reenter = suspended.Reenter
@@ -1653,6 +1721,7 @@ func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node wo
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
 	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
+	checkpoint.ResumeMethod = suspended.ResumeMethod
 	if err := state.memory.pause(&checkpoint); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
 		return nil, nodeFailure(node, err)
@@ -1684,7 +1753,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
@@ -1725,6 +1794,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if err := request.StaticData.carry(checkpoint.StaticData); err != nil {
 		return failedResume(checkpoint, err)
 	}
+	request.Execution.claims.carry(checkpoint.Claims)
 	ctx, request.results = withResults(ctx)
 	state.result.StaticData = request.StaticData
 	for id, output := range checkpoint.Completed {
@@ -1750,7 +1820,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 			state.lastRun[id] = len(checkpoint.Runs[id]) - 1
 		}
 	}
-	state.floors = maps.Clone(checkpoint.Floors)
+	state.floors, state.returned = maps.Clone(checkpoint.Floors), maps.Clone(checkpoint.Returned)
 	for loop, began := range checkpoint.Batches {
 		if state.batches == nil {
 			state.batches = make(map[string]map[string]int, len(checkpoint.Batches))
@@ -1771,6 +1841,12 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	for id, output := range checkpoint.Output {
 		state.result.Output[id] = output
 	}
+	if checkpoint.Ways == nil {
+		// Written before they were kept. A way that begins here can't be told from a
+		// branch: a node that is gone back to would count once more for what it had
+		// waiting. So the run ends as it would have, with the last run of each alone.
+		graph.parted = false
+	}
 	// The work the suspended run had not reached, restored below the branch the
 	// suspended node is about to continue.
 	//
@@ -1780,10 +1856,12 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	// recorded as skipped rather than run on no input. Reading it from the
 	// input rather than storing a flag also covers checkpoints written before
 	// this was considered.
+	way := state.restoreWays(checkpoint.Ways)
 	for _, invocation := range checkpoint.Pending {
 		state.pending = append(state.pending, pendingInvocation{
 			nodeID: invocation.NodeID, input: cloneInput(invocation.Input),
 			skipped: deliveredNothing(graph, invocation.NodeID, invocation.Input), back: invocation.Back,
+			from: way(invocation.From),
 		})
 	}
 	// The suspending node completes here, mirroring a normal completion:
@@ -1821,9 +1899,11 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	} else {
 		state.stampProvenance(node, graph.incoming[checkpoint.SuspendNode], checkpoint.Input, output)
 		state.memory.gave(output)
-		state.complete(graph, node, checkpoint.Input, output, NodeRun{
+		if err := state.complete(graph, node, checkpoint.Input, output, NodeRun{
 			NodeID: node.ID, Input: cloneInput(checkpoint.Input), Attempt: attempt,
-		}, &request)
+		}, &request); err != nil {
+			return *state.result, err
+		}
 	}
 	suspended, err := runner.runLoop(ctx, graph, &request, state)
 	if err != nil {
@@ -1983,7 +2063,7 @@ func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request 
 		// cancelled run would execute every remaining node and only be
 		// relabelled cancelled when the terminal write raced the request.
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, overRunLimit(ctx, err)
 		}
 		invocation, found, err := state.next(graph)
 		if err != nil {
@@ -2007,6 +2087,9 @@ func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request 
 // runNode executes one scheduled invocation.
 func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request *Request, state *runState, invocation pendingInvocation) (*SuspendError, error) {
 	node := graph.nodes[invocation.nodeID]
+	// The steps of a transaction run while it does.
+	defer func(from *step, back bool) { state.from, state.back = from, back }(state.from, state.back)
+	state.from, state.back = invocation.from, invocation.back
 	// A delivery that carried nothing reaches the node without running it: the
 	// untaken arm of a branch is recorded, and pruned the same way further
 	// down, rather than vanishing from the trace.
@@ -2026,7 +2109,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if node.Disabled {
 		return nil, state.completeUnrun(ctx, graph, node, passThrough(node, invocation.input), NodeRun{
 			NodeID: node.ID, Input: invocation.input,
-		}, request)
+		}, nil, request)
 	}
 	// A pinned node is never invoked either. Its pinned items are its output,
 	// which is what n8n's P key promises: the data the author recorded replays
@@ -2036,14 +2119,14 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if node.Pinned != nil {
 		return nil, state.completeUnrun(ctx, graph, node, withoutHops(pinnedOutput(node, node.Pinned)), NodeRun{
 			NodeID: node.ID, Input: invocation.input, Pinned: true,
-		}, request)
+		}, nil, request)
 	}
 	// Nor is a node a partial run reuses: the output it produced in the run
 	// this one builds on is fed again, and the row says so.
 	if output, reused := request.reused(node.ID); reused {
 		return nil, state.completeUnrun(ctx, graph, node, withoutHops(cloneOutput(output)), NodeRun{
 			NodeID: node.ID, Input: invocation.input, Reused: true,
-		}, request)
+		}, nil, request)
 	}
 	if state.transaction == "" && stepOfAny(graph.steps, node.ID) {
 		// What it writes would be saved on its own.
@@ -2073,6 +2156,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if node.Definition.Transaction {
 		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
 	}
+	if node.Definition.LoopEntry && !invocation.back && state.onBatch(graph, node.ID) {
+		state.beginAnew(graph, node, request)
+	}
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
 
@@ -2094,14 +2180,14 @@ func (state *runState) otherEnds(graph preparedGraph, nodeID string) func() int6
 }
 
 // completeUnrun completes a node that has its output without being invoked,
-// or put together from what its items gave, unless there is no room for it.
-func (state *runState) completeUnrun(ctx context.Context, graph preparedGraph, node workflow.IRNode, output workflow.NodeOutput, run NodeRun, request *Request) error {
-	if err := state.memory.keep(ctx, run.Input, output, state.otherEnds(graph, node.ID), nil); err != nil {
+// or put together from what its items gave, unless there is no room for it. made has
+// what putting it together took.
+func (state *runState) completeUnrun(ctx context.Context, graph preparedGraph, node workflow.IRNode, output workflow.NodeOutput, run NodeRun, made *runmemory.Step, request *Request) error {
+	if err := state.memory.keep(ctx, run.Input, output, state.otherEnds(graph, node.ID), made); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: run.Input, Error: err, ErrorCode: "node.failed"}, request)
 		return nodeFailure(node, err)
 	}
-	state.complete(graph, node, run.Input, output, run, request)
-	return nil
+	return state.complete(graph, node, run.Input, output, run, request)
 }
 
 // runInvocation executes one node on its input and completes it. capture holds
@@ -2128,6 +2214,13 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		if outcomes, ok := toleratedOutcomes(cause, policy, input); ok && policy.goesOn(cause) {
 			// Stamped item by item as it is assembled, as runPerItem stamps.
 			sources := lineageSources(graph.incoming[node.ID], input)
+			making, step := state.memory.step(ctx)
+			defer step.End()
+			if err := state.memory.make(making, input, outcomes.size(node, input[mainPortName], policy.onError), state.otherEnds(graph, node.ID), 0); err != nil {
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed",
+					Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
+				return nil, nodeFailure(node, err)
+			}
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
 			state.withEmptyItem(node, sources, input, assembled)
 			first := outcomes.first()
@@ -2139,7 +2232,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
 			}
-			return nil, state.completeUnrun(ctx, graph, node, assembled, run, request)
+			return nil, state.completeUnrun(ctx, graph, node, assembled, run, step, request)
 		}
 		var kept error
 		if policy.goesOn(cause) {
@@ -2147,7 +2240,9 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			// run carries on. The items are not the input passed through — a
 			// downstream node has to be able to tell a tolerated failure from a
 			// success.
-			output, kept = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+			output, kept = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+				return failedItems(node, input[mainPortName], cause, withInput && policy.onError == errorBranch)
+			}, func(withInput bool) workflow.NodeOutput {
 				return toleratedOutput(node, input, cause, policy.onError, withInput)
 			})
 		}
@@ -2159,6 +2254,10 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
+		if node.Definition.LoopEntry {
+			// It is over, and the next items it gets are a list of their own.
+			clear(request.NodeState[node.ID])
+		}
 		// A failure routed to the error output leaves the first output empty,
 		// and Always Output Data treats that as it would a success that
 		// returned nothing there.
@@ -2166,11 +2265,10 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		// Stamped exactly as a success would have been: each error item stands
 		// for the input item that failed, and pairs with it.
 		state.stampProvenance(node, graph.incoming[node.ID], input, output)
-		state.complete(graph, node, input, output, NodeRun{
+		return nil, state.complete(graph, node, input, output, NodeRun{
 			NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, ErrorCode: code,
 			Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 		}, request)
-		return nil, nil
 	}
 
 	if got, want := len(output), expectedPorts(node); got != want {
@@ -2183,11 +2281,10 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 	// that delivered, and a matching item count. An executor that reorders or
 	// filters must set its own, which is why IF and Merge do.
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
-	state.complete(graph, node, input, output, NodeRun{
+	return nil, state.complete(graph, node, input, output, NodeRun{
 		NodeID: node.ID, Input: input, Attempt: attempt,
 		Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 	}, request)
-	return nil, nil
 }
 
 // invoke runs one node invocation with its retry budget.
@@ -2244,6 +2341,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Which output of each earlier node `$('X').all()` reads is this
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
+		execution.previous = connectedNode(graph, execution.NodeItems, node.ID)
 		execution.ParameterLabel = graph.plans[node.ID].label
 		if resumed != nil {
 			execution.Resumed = &resumed.call
@@ -2253,7 +2351,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// the sink exactly as it was.
 		if capture != nil {
 			execution.Events = capture.sink(execution.Events)
-			execution.ItemOffset = capture.item
+			execution.ItemOffset, execution.whole = capture.item, capture.whole
 		}
 		// The credentials this attempt resolves are noted so its error can be
 		// scrubbed of their secrets before anything records it; see
@@ -2268,7 +2366,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		stepCtx, step := state.memory.step(nodeCtx)
 		execution.memory = state.memory.expressions(stepCtx)
 		if err = state.memory.input(stepCtx, input); err == nil {
-			output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
+			handed := cloneInput(input)
+			if execution.whole != nil {
+				execution.whole = execution.whole.without(handed)
+			}
+			output, err = executeNode(stepCtx, executor, node, handed, execution, request.Log)
 		}
 		cancel()
 		jsonNumbers(output)
@@ -2310,10 +2412,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if errors.Is(err, panics.ErrStopped) || runmemory.Refused(err) {
 			return output, cause, code, attempt, nil, nil
 		}
-		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
-			code = "node.timeout"
-		} else if timeout == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			code = "execution.timeout"
+		// The run's time first: when it is over, the step's own is as well.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			cause, code = overRunLimit(ctx, err), "execution.timeout"
+		} else if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
+			cause, code = overStepLimit(timeout, err), "node.timeout"
 		}
 		// A batch that failed as a whole while the node continues on failure
 		// is its answer too: n8n's Code node catches that failure itself. It
@@ -2326,13 +2429,17 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
-				// The execution was cancelled while waiting; stop here rather
-				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: "execution.cancelled"}, request)
-				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
+				// The execution was cancelled while waiting, or its time was over;
+				// stop here rather than burning the remaining attempts.
+				cause, code = overRunLimit(ctx, ctx.Err()), "execution.cancelled"
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					code = "execution.timeout"
+				}
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: code}, request)
+				return nil, nil, "", attempt, nil, nodeFailure(node, cause)
 			}
 		}
 	}
@@ -2398,6 +2505,10 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	errorPort := errorPortIndex(node)
 	sources := lineageSources(graph.incoming[node.ID], input)
 	firstCause, failed, capture := progress.firstCause, progress.failed, progress.capture
+	if len(items) > 1 && !request.Workflow.NullsAsText {
+		// A workflow saved before 0.2.0 goes on reading each item as the only one.
+		capture.whole = &wholeInput{input: input, view: &inputView{}}
+	}
 	defer state.memory.byItem(input, assembled)()
 	for position := progress.next; position < len(items); position++ {
 		item := items[position]
@@ -2443,7 +2554,9 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var failedItem workflow.NodeOutput
 			kept := cause
 			if policy.goesOn(cause) {
-				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+					return failedItems(node, itemInput[mainPortName], cause, withInput && policy.onError == errorBranch)
+				}, func(withInput bool) workflow.NodeOutput {
 					return workflow.NodeOutput{{errorItem(node, item, cause, withInput && policy.onError == errorBranch)}}
 				})
 			}
@@ -2452,9 +2565,12 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: progress.started}, request)
 				return nil, nodeFailure(node, kept)
 			}
-			if errorPort >= 0 && policy.onError == errorBranch {
+			switch {
+			case errorPort >= 0 && policy.onError == errorBranch:
 				assembled[errorPort] = append(assembled[errorPort], failedItem[0]...)
-			} else {
+			case policy.onError == errorRegular && len(failedItem[0]) == 1:
+				layRegularFailure(node, assembled, item, failedItem[0][0])
+			default:
 				assembled[0] = append(assembled[0], failedItem[0]...)
 			}
 		} else {
@@ -2474,8 +2590,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			run.ErrorCode = "node.failed"
 		}
 	}
-	state.complete(graph, node, input, assembled, run, request)
-	return nil, nil
+	return nil, state.complete(graph, node, input, assembled, run, request)
 }
 
 // skip records a node a branch reached with no items, and passes the same
@@ -2543,7 +2658,7 @@ func withoutHops(output workflow.NodeOutput) workflow.NodeOutput {
 				continue
 			}
 			paired := *port[index].Paired
-			paired.From = nil
+			paired.From, paired.Between, paired.Shared = nil, nil, false
 			port[index].Paired = &paired
 		}
 	}
@@ -2640,13 +2755,7 @@ const (
 // portHasItems reports whether one of a node's declared output ports carried
 // items in this run.
 func portHasItems(node workflow.IRNode, output workflow.NodeOutput, port string) bool {
-	for index, declared := range node.Definition.Outputs {
-		if declared.Name != port || index >= len(output) {
-			continue
-		}
-		return len(output[index]) > 0
-	}
-	return false
+	return len(portItems(node, output, port)) > 0
 }
 
 // errorPortName is the extra output a node that continues on a separate error
@@ -2846,6 +2955,37 @@ func nodeFailure(node workflow.IRNode, cause error) error {
 	return fmt.Errorf("execute node %q: %w", node.Name, cause)
 }
 
+// failedItemOutput is the node's FailedItemOutput as it is configured.
+func failedItemOutput(node workflow.IRNode) string {
+	if node.Definition.FailedItemOutputFor != nil {
+		return node.Definition.FailedItemOutputFor(node.Parameters)
+	}
+	return node.Definition.FailedItemOutput
+}
+
+// layRegularFailure lays an item the node failed on where continueRegularOutput
+// sends it. A node with a FailedItemOutput hands the item on as it came in, or
+// lets it go; every other node lays the error item on its first output.
+func layRegularFailure(node workflow.IRNode, assembled workflow.NodeOutput, item workflow.Item, failed workflow.Item) {
+	switch port := failedItemOutput(node); port {
+	case "":
+		if len(assembled) > 0 {
+			assembled[0] = append(assembled[0], failed)
+		}
+	case workflow.FailedItemDropped:
+	default:
+		for index, output := range node.Definition.Outputs {
+			if output.Name == port && index < len(assembled) {
+				assembled[index] = append(assembled[index], cloneItems([]workflow.Item{item})...)
+				return
+			}
+		}
+		if len(assembled) > 0 {
+			assembled[0] = append(assembled[0], failed)
+		}
+	}
+}
+
 // itemMessageOf is the message-alone text of a tolerated failure: what the
 // error says its item carries, or else its text without the node's name the
 // run's error starts with.
@@ -2860,7 +3000,8 @@ func itemMessageOf(node workflow.IRNode, cause error) string {
 // toleratedOutput is a node-level tolerated failure: one error item per input
 // item, so downstream item counts and paired-item lineage survive, and a single
 // item when the node had no input to pair against or failed as a whole batch
-// (a BatchFailure), which no one input item did.
+// (a BatchFailure). That one has the first input item's fields on the error output, as
+// n8n's has.
 func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error, mode errorMode, withInput bool) workflow.NodeOutput {
 	withInput = withInput && mode == errorBranch
 	output := make(workflow.NodeOutput, len(node.Definition.Outputs))
@@ -2869,10 +3010,21 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 	}
 	items := make([]workflow.Item, 0, len(input[mainPortName]))
 	var batch *BatchFailure
-	if !errors.As(cause, &batch) {
-		for _, item := range input[mainPortName] {
-			items = append(items, errorItem(node, item, cause, withInput))
+	failed := input[mainPortName]
+	if errors.As(cause, &batch) {
+		failed = failed[:min(len(failed), 1)]
+		if !withInput || workflow.KeepsOldResults(node.Settings) {
+			failed = nil
 		}
+	}
+	for _, item := range failed {
+		items = append(items, errorItem(node, item, cause, withInput))
+	}
+	if port := failedItemOutput(node); mode == errorRegular && port != "" && (len(items) > 0 || port == workflow.FailedItemDropped) {
+		for index := range items {
+			layRegularFailure(node, output, failed[index], items[index])
+		}
+		return output
 	}
 	if len(items) == 0 {
 		items = []workflow.Item{errorItem(node, workflow.Item{JSON: map[string]any{}}, cause, withInput)}
@@ -3003,6 +3155,7 @@ func deliveredItems(edge workflow.IREdge, run int, items []workflow.Item) []work
 		if cloned[index].Paired == nil {
 			continue
 		}
+		cloned[index].Paired.Between, cloned[index].Paired.Shared = nil, false
 		cloned[index].Paired.From = []workflow.ItemRef{{
 			NodeID: edge.Source.NodeID, Port: edge.Source.Port, Output: edge.SourceOutputIndex,
 			Run: run, Index: index,
@@ -3435,7 +3588,13 @@ func (state *runState) stampProvenance(node workflow.IRNode, edges []workflow.IR
 			if oneToOne {
 				from = &incoming[itemIndex]
 			}
-			output[portIndex][itemIndex].Paired = state.lineageOf(node, sources, itemIndex, from)
+			stamp := state.lineageOf(node, sources, itemIndex, from)
+			if itemIndex == 0 && !oneToOne && len(incoming) == 1 && incoming[0].Paired != nil && stamp.From == nil {
+				// Whatever one item gave was made from it. The first says so for all:
+				// a hop on each of 50,000 rows would be megabytes.
+				stamp.From, stamp.Shared = incoming[0].Paired.From, true
+			}
+			output[portIndex][itemIndex].Paired = stamp
 		}
 	}
 }
@@ -3530,10 +3689,13 @@ func joined(paired *workflow.PairedItem) bool {
 // the executor recorded, so the next node can still point at this item and a
 // walk can still follow each item it was made from.
 func (state *runState) joinedStamp(node workflow.IRNode, index int, paired *workflow.PairedItem) *workflow.PairedItem {
-	return &workflow.PairedItem{
-		SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true,
-		From: paired.From,
+	from, between := fewHops(state.runs, paired.From)
+	stamp := &workflow.PairedItem{SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true, From: from}
+	if len(between) > 0 {
+		passed := between // so that only an item that has some takes the room
+		stamp.Between = &passed
 	}
+	return stamp
 }
 
 // maxLineageDepth bounds how many origins one item's lineage holds: its own
@@ -3734,7 +3896,7 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 	}
 	item.Files = outputFiles(output, len(item.Items))
 	if len(item.Items) > 0 {
-		item.JSON, item.Binary = item.Items[0], item.FilesAt(0)
+		item.JSON, item.Binary = item.Items[0], item.FilesAt(0).Metadata()
 		// A single item is unambiguous on its own, and every caller that
 		// evaluates an expression without a per-item context — a webhook
 		// response, an agent's tool parameters — still reads `.item` from here.
@@ -3752,13 +3914,13 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 
 // outputFiles is what `.binary` reads of every item a node produced, in the
 // order NodeItem.Items has them, or nil when none has a file.
-func outputFiles(output workflow.NodeOutput, total int) []map[string]any {
-	var files []map[string]any
+func outputFiles(output workflow.NodeOutput, total int) []workflow.ItemFiles {
+	var files []workflow.ItemFiles
 	start := 0
 	for _, port := range output {
 		if metadata := workflow.FilesOf(port); metadata != nil {
 			if files == nil {
-				files = make([]map[string]any, total)
+				files = make([]workflow.ItemFiles, total)
 			}
 			copy(files[start:], metadata)
 		}
@@ -3822,13 +3984,13 @@ func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, curr
 }
 
 func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
-	item.Paired, item.PairedFiles, item.LineageReason = nil, nil, ""
+	item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, workflow.ItemFiles{}, false, ""
 	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
 	}
-	item.Paired, item.PairedFiles = item.Items[index], item.FilesAt(index)
+	item.Paired, item.PairedFiles, item.PairedBefore = item.Items[index], item.FilesAt(index), reason == pairedBefore
 	return item
 }
 
@@ -3837,7 +3999,8 @@ func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key 
 // single one. It is PairNodeItems for one node, answering with a position, so
 // the JavaScript Code node pairs `$('X').item` by exactly the rules an
 // expression does. It walks the run's recorded outputs when the request is the
-// runner's own, so a Code node pairs through IF, Merge or a loop too.
+// runner's own, so a Code node pairs through IF, Merge or a loop too. A reason
+// beside an index says that the item is of the loop's round before (pairedBefore).
 func (request Request) PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
 	return pairIndex(request.lineage, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
 }
@@ -3856,7 +4019,7 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	if len(item.Items) == 0 {
 		return -1, fmt.Sprintf("node %q produced no items", name)
 	}
-	if len(item.Items) == 1 {
+	if len(item.Items) == 1 && (item.RunIndex == 0 || view == nil) {
 		return 0, ""
 	}
 	if key == "" {
@@ -3887,17 +4050,16 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	switch {
 	case matches == 1:
 		return match, ""
-	case matches > 1, matches == 0 && unknown == 0:
-		// A fan-out gave several of X's items the same origin, or the positions
-		// of the run are the only correspondence left. Position is the answer
-		// n8n uses for a same-order chain; outside the run it is not an answer
-		// at all.
-		if itemIndex >= 0 && itemIndex < len(item.Items) {
-			return itemIndex, ""
-		}
-		if matches > 1 {
-			return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
-		}
+	case matches > 1 && itemIndex >= 0 && itemIndex < len(item.Items):
+		// A fan-out gave several of X's items the same origin. Position is the
+		// answer n8n uses for a same-order chain; outside the run it is not an
+		// answer at all.
+		return itemIndex, ""
+	case matches > 1:
+		return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
+	case unknown == 0:
+		// Every item of X has an origin and none has this one's. The position is
+		// no evidence either: a step between them may have dropped or sorted some.
 		return -1, fmt.Sprintf("no item of node %q descends from the item being processed; use .all(), .first() or .last()", name)
 	default:
 		return -1, fmt.Sprintf("node %q changed the item correspondence, so there is no single item to pair with", name)
@@ -3992,6 +4154,7 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 			provided.Timezone = timezone
 		}
 	}
+	provided.NullsAsText = workflow.KeepsOldResults(ir.Settings)
 	// Always the compiled graph's: it is what `$('Name')` is checked against
 	// when the node it names has no output, and a caller's list could only be
 	// staler.

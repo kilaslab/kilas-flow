@@ -74,6 +74,9 @@ type Document struct {
 	// (CompileUnpinned). Optional, so every already-persisted document
 	// decodes unchanged.
 	PinData map[string][]Item `json:"pinData,omitempty"`
+	// Staging is set on the revisions staging runs, and on no others: what the
+	// run may reach. The store writes it, and refuses a draft that carries one.
+	Staging *StagingScope `json:"staging,omitempty"`
 }
 
 // Node is a user-configured instance of a registered node definition.
@@ -151,6 +154,9 @@ type PairedItem struct {
 	// instead of quietly returning the first item, which is correct only when
 	// every node processed exactly one item and silently wrong otherwise.
 	Lost bool `json:"lost,omitempty"`
+	// Shared, on the first item of an output, says that the others there that name
+	// no item in From were made from the same: the rows that one item got.
+	Shared bool `json:"shared,omitempty"`
 	// Parent is set on an item a fan-out made — one of several items a node
 	// produced from a single origin, as Split Out does. The item is then its
 	// own origin (this node, port, run and position), so a reorder or a
@@ -177,6 +183,11 @@ type PairedItem struct {
 	// node that changed the item count). A recorded hop is a non-nil list
 	// even when it names run 0, item 0, so the two never read alike.
 	From []ItemRef `json:"from,omitempty"`
+	// Between names the nodes that lie between this item and From, where it was
+	// made of so many items that From names what those came from instead. Several
+	// items of each of them went into this one. Few items have it, so it is a pointer:
+	// a run keeps tens of thousands of these.
+	Between *[]string `json:"between,omitempty"`
 }
 
 // ItemRef names one item of one run of a node's recorded output: the node,

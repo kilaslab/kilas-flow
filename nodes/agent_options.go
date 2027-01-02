@@ -187,6 +187,25 @@ func agentControls(parameters map[string]any, fallback *resolvedModel) ai.Contro
 	return controls
 }
 
+// checkResolvedOptions is validateAgentOptions for one item, once its
+// expressions have values. An option that came to nothing, or to no number,
+// would be off: a limit on what the agent spends above all.
+func checkResolvedOptions(written, resolved map[string]any) error {
+	options, _ := resolved[modelOptionsKey].(map[string]any)
+	fields, _ := written[modelOptionsKey].(map[string]any)
+	whole := expression.IsExpression(written[modelOptionsKey])
+	for _, field := range agentOptions().Fields {
+		if field.Kind != node.PropertyNumber || !(whole || expression.IsExpression(fields[field.Key])) {
+			continue
+		}
+		value, present := options[field.Key]
+		if _, isNumber := numberIn(value); present && !isNumber {
+			return fmt.Errorf("%s must be a number, and its expression gave %q; remove the option for none", field.Label, textValue(value, ""))
+		}
+	}
+	return validateAgentOptions(resolved)
+}
+
 // validateAgentOptions refuses, before the workflow is saved as runnable, an
 // option that could not do what it says. A value held in an expression is
 // known only when the node runs, and is checked there.
@@ -230,6 +249,18 @@ func validateAgentOptions(parameters map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// checkAgentIterations holds the agent to the bound the OpenAI node's tool loop
+// keeps: each iteration is a model call, and the run itself replaces anything
+// below one by the default.
+func checkAgentIterations(n workflow.Node) error {
+	raw := n.Parameters["maxIterations"]
+	if unwritten(raw) {
+		return nil
+	}
+	_, err := wholeInRange(raw, "maxIterations", 1, maxAppToolsIterations)
+	return err
 }
 
 // addAgentExtras puts what the options produced on the output item. Without

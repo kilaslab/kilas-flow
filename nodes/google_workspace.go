@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -46,12 +47,12 @@ func workspaceItems(
 		resolved := ir
 		parameters, err := expression.Resolve(authored, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		resolved.Parameters = parameters
 		produced, err := run(resolved, item)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}
@@ -100,10 +101,11 @@ func (service googleService) call(
 	ctx context.Context, google *GoogleClient, request engine.Request, ir workflow.IRNode,
 	action, method, rawURL string, query url.Values, body any, dest any,
 ) error {
-	contents, response, err := google.do(ctx, request, ir, service.credentialType, method, rawURL, query, body)
+	contents, _, err := google.do(ctx, request, ir, service.credentialType, method, rawURL, query, body)
 	if err != nil {
-		if response != nil && response.StatusCode >= 400 {
-			return service.refusal(ir, action, response.StatusCode, contents)
+		var refusal *GoogleAPIError
+		if errors.As(err, &refusal) {
+			refusal.Action = action
 		}
 		return err
 	}
@@ -114,68 +116,6 @@ func (service googleService) call(
 		return fmt.Errorf("node %q: %s answered %s with something that is not JSON: %w", ir.Name, service.name, action, err)
 	}
 	return nil
-}
-
-// GoogleAPIError is a refusal from a Google API, kept apart so a caller can
-// tell a missing event from a broken credential.
-type GoogleAPIError struct {
-	Node    string
-	Service string
-	Action  string
-	Status  int
-	Message string
-	Hint    string
-}
-
-func (failure *GoogleAPIError) Error() string {
-	text := fmt.Sprintf("node %q: %s refused %s (%d)", failure.Node, failure.Service, failure.Action, failure.Status)
-	if failure.Message != "" {
-		text += ": " + failure.Message
-	}
-	if failure.Hint != "" {
-		text += ". " + failure.Hint
-	}
-	return text
-}
-
-func (service googleService) refusal(ir workflow.IRNode, action string, status int, contents []byte) error {
-	message, hint := googleRefusal(status, contents)
-	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
-}
-
-// googleRefusal is what Google says of a call it refused, without the document
-// around it, and for the statuses an author can do something about, what to
-// look at.
-func googleRefusal(status int, contents []byte) (message, hint string) {
-	var document struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(contents, &document) == nil {
-		message = strings.TrimRight(strings.TrimSpace(document.Error.Message), ".")
-	}
-	if message == "" {
-		message = strings.TrimSpace(string(contents))
-		if len(message) > 300 {
-			message = message[:300] + "…"
-		}
-	}
-	switch status {
-	case 401:
-		hint = "The credential's sign-in has expired or was revoked: open the credential and Connect again"
-	case 403:
-		hint = "The signed-in account may not do this, or the credential was connected without the scope it needs"
-	case 404:
-		hint = "Nothing with that ID exists, or the signed-in account cannot see it"
-	case 409:
-		hint = "Something with that ID already exists"
-	case 410:
-		hint = "It has been deleted"
-	case 429:
-		hint = "Google is rate-limiting this account; retry later or turn on Retry On Fail"
-	}
-	return message, hint
 }
 
 // checkGooglePathID refuses an ID that would not stay one path segment once

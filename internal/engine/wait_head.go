@@ -90,7 +90,23 @@ func (service *Service) WholeWait(ctx context.Context, wait repository.Wait) (wh
 }
 
 // shortCheckpoint is a checkpoint with only what it says about its wait.
-func shortCheckpoint(raw []byte) (json.RawMessage, error) {
+func shortCheckpoint(raw []byte) (json.RawMessage, error) { return shortened(raw, largestInputKept) }
+
+// endedCheckpoint is what stays of the checkpoint of a wait that ended with its run (see
+// leftWhenOver).
+func endedCheckpoint(wait repository.Wait) ([]byte, error) {
+	left, err := shortened(wait.Checkpoint, 0)
+	if err != nil {
+		return nil, err
+	}
+	if _, serves := FormPageOf(wait); !serves && (wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil) {
+		return []byte{}, nil
+	}
+	return left, nil
+}
+
+// shortened is a checkpoint without the run's data but for an input of up to most bytes.
+func shortened(raw []byte, most int) (json.RawMessage, error) {
 	head, err := readCheckpointHead(raw)
 	if err != nil {
 		return nil, err
@@ -112,7 +128,7 @@ func shortCheckpoint(raw []byte) (json.RawMessage, error) {
 	short := shortenedCheckpoint{
 		// None of its data is in a list any more.
 		Version: min(head.Version, checkpointVersionReenter), SuspendNode: head.SuspendNode, Reenter: bool(head.Reenter),
-		ChatMessage: head.ChatMessage, ContinueAtLimit: also.ContinueAtLimit, Page: head.Page,
+		ChatMessage: head.ChatMessage, ContinueAtLimit: also.ContinueAtLimit, ResumeMethod: head.ResumeMethod, Page: head.Page,
 		Completed: make(map[string]bool, len(also.Completed)), Pending: also.Pending,
 	}
 	if head.Partial {
@@ -121,7 +137,7 @@ func shortCheckpoint(raw []byte) (json.RawMessage, error) {
 	for nodeID := range also.Completed {
 		short.Completed[nodeID] = true
 	}
-	if short.InputLeftOut = longerThan(head.Input, largestInputKept); !short.InputLeftOut {
+	if short.InputLeftOut = longerThan(head.Input, most); !short.InputLeftOut {
 		short.Input = head.Input
 	}
 	return json.Marshal(short)
@@ -137,6 +153,7 @@ type shortenedCheckpoint struct {
 	InputLeftOut    bool               `json:"inputLeftOut,omitempty"`
 	ChatMessage     string             `json:"chatMessage,omitempty"`
 	ContinueAtLimit bool               `json:"continueAtLimit,omitempty"`
+	ResumeMethod    string             `json:"resumeMethod,omitempty"`
 	Page            json.RawMessage    `json:"page,omitempty"`
 	Completed       map[string]bool    `json:"completed,omitempty"`
 	Pending         any                `json:"pending,omitempty"`
@@ -154,7 +171,7 @@ func overCheckpoint(whole Checkpoint) ([]byte, error) {
 	}
 	short := shortenedCheckpoint{
 		Version: min(whole.Version, checkpointVersionReenter), SuspendNode: whole.SuspendNode, Reenter: len(whole.Reenter) > 0,
-		InputLeftOut: len(whole.Input) > 0, ChatMessage: whole.ChatMessage, ContinueAtLimit: whole.ContinueAtLimit, Page: whole.Page,
+		InputLeftOut: len(whole.Input) > 0, ChatMessage: whole.ChatMessage, ContinueAtLimit: whole.ContinueAtLimit, ResumeMethod: whole.ResumeMethod, Page: whole.Page,
 		Completed: make(map[string]bool, len(whole.Completed)), Pending: waiting,
 	}
 	if whole.Partial != nil {

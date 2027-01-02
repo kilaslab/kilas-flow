@@ -191,8 +191,8 @@ func TestADateIsJavaScriptsOwn(t *testing.T) {
 		"new Date('x' - 1).toISOString()":        "invalid date",
 		"new Date().plus({ days: 1 })":           "needs a date such as $now",
 		"$now.getTime()":                         "needs a Date",
-		"new Date().toLocaleDateString('de-DE')": "'en-US' only",
-		"(12).toLocaleString('id-ID')":           "'en-US' only",
+		"new Date().toLocaleDateString('de_DE')": "in the language \"de_DE\"",
+		"(12).toLocaleString('tlh')":             "in the language \"tlh\"",
 		"Date()":                                 "not an allowed function",
 	})
 }
@@ -201,13 +201,14 @@ func TestStatementsStayInsideAFunction(t *testing.T) {
 	t.Parallel()
 	ctx := expression.Context{JSON: map[string]any{"list": []any{3.0, 1.0, 2.0}, "o": map[string]any{"a": 1.0}}}
 	answers(t, ctx, map[string]string{
-		"$json.list.map(x => { const y = x * 2; return y })":                                 `[6,2,4]`,
-		"$json.list.map(x => { if (x > 2) return 'big'; else if (x > 1) { return 'mid' } })": `["big",null,"mid"]`,
-		"(() => {\n const a = 1\n const b = a + 1\n return b\n})()":                          `2`,
-		"(() => { const f = n => n < 2 ? 1 : n * 3; return f(5) + f(1); })()":                `16`,
-		"(() => { const x = 1; { const x = 2; } return x; })()":                              `1`,
-		"(({ a, b = 2, ...rest }) => [a, b, rest])({ a: 1, c: 3 })":                          `[1,2,{"c":3}]`,
-		"(([first, , ...others]) => [first, others])('abcd')":                                `["a",["c","d"]]`,
+		"$json.list.map(x => { const y = x * 2; return y })":                                       `[6,2,4]`,
+		"$json.list.map(x => { if (x > 2) return 'big'; else if (x > 1) { return 'mid' } })":       `["big",null,"mid"]`,
+		"(() => {\n const a = 1\n const b = a + 1\n return b\n})()":                                `2`,
+		"(() => { const f = n => n < 2 ? 1 : n * 3; return f(5) + f(1); })()":                      `16`,
+		"(() => { const x = 1; { const x = 2; } return x; })()":                                    `1`,
+		"(({ a, b = 2, ...rest }) => [a, b, rest])({ a: 1, c: 3 })":                                `[1,2,{"c":3}]`,
+		"(([first, , ...others]) => [first, others])('abcd')":                                      `["a",["c","d"]]`,
+		"[2 ** 3, 2 ** 3 ** 2, 2 * 3 ** 2, 2 ** -1, (-2) ** 2, 8 ** (1 / 3), -(2 ** 2), '2' ** 2]": `[8,512,18,0.5,4,2,-4,4]`,
 		// What was an object before is one still.
 		"$json.list.map(x => {a: x, b: 1})[0]": `{"a":3,"b":1}`,
 		"$json.list.map(x => {}).length":       `3`,
@@ -218,6 +219,8 @@ func TestStatementsStayInsideAFunction(t *testing.T) {
 	})
 	refuses(t, ctx, map[string]string{
 		"const a = 1":    "unsupported syntax",
+		"-2 ** 2":        "put brackets",
+		"typeof 2 ** 2":  "put brackets",
 		"$json.list; 1":  "statement separator",
 		"$json.list = 1": "cannot assign",
 		"(() => { let a = 1; a = 2; return a })()":            "cannot assign",
@@ -321,11 +324,10 @@ func TestTheFunctionsN8nAdds(t *testing.T) {
 	})
 	refuses(t, ctx, map[string]string{
 		"$max('a')":                  "needs numbers",
-		"$jmespath($json, 'a')":      "$jmespath is not available",
+		"$evaluateExpression('1')":   "$evaluateExpression is not available",
 		"'{a'.parseJson()":           "could not read the text",
 		"'a'.hash('sha3')":           "hash() knows",
 		"'%'.base64Decode()":         "no text in Base64",
-		"[{ a: '' }].compact()":      "use filter()",
 		"$json.missing.isNotEmpty()": "cannot read isNotEmpty() of undefined",
 		"'a'.keys()":                 "keys() needs an object",
 	})

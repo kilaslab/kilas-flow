@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"reflect"
 	"strings"
@@ -115,6 +116,57 @@ func TestExcelWorksheetAppendWritesToTheSheetEachItemNames(t *testing.T) {
 	checkOutlookCalls(t, calls, "GET "+excelSheet+"/usedRange", "PATCH "+excelSheet+"/range(address='A2:A3')", "GET "+other+"/usedRange", "PATCH "+other+"/range(address='A2:A2')")
 	if got := excelJSON(output); !reflect.DeepEqual(got, []map[string]any{{"name": "a"}, {"name": "b"}, {"name": "c"}}) || output[0][1].Paired.ItemIndex != 1 {
 		t.Errorf("answered %v, want the rows in the order of the items", got)
+	}
+}
+
+// A field without a column was dropped without a word: a renamed column left its cells
+// empty, and with all of them renamed the step added empty rows.
+func TestExcelWorksheetAppendSaysWhatItDoesNotWrite(t *testing.T) {
+	t.Parallel()
+	fields := func(column string) any {
+		return map[string]any{"values": []any{map[string]any{"column": column, "fieldValue": "={{ $json.name }}"}, map[string]any{"column": "city", "fieldValue": "x"}}}
+	}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		wrote      any
+		says       string
+	}{
+		"one field":         {map[string]any{"dataMode": "autoMap"}, []any{[]any{"a", nil}, []any{"b", nil}}, "Not saved, because there is no column with this name: nickname"},
+		"a mapped column":   {map[string]any{"fieldsUi": fields("full name")}, []any{[]any{nil, "x"}, []any{nil, "x"}}, "Not saved, because there is no column with this name: full name"},
+		"rows of each item": {map[string]any{"dataMode": "raw", "data": `=[["{{ $json.name }}", "x"]]`}, []any{[]any{"a", "x"}}, "writes the rows of the first item only, and the 1 items after it"},
+		"rows of them all":  {map[string]any{"dataMode": "raw", "data": `[["c", "d"]]`}, []any{[]any{"c", "d"}}, ""},
+		"every field":       {map[string]any{"dataMode": "autoMap"}, nil, "item 2: none of the fields can be saved"},
+	} {
+		fake := newFakeGraph(t, func(call outlookCall, _ string) (int, any) {
+			if call.Method == http.MethodGet {
+				return http.StatusOK, map[string]any{"address": "Sheet1!A1:B1", "values": []any{[]any{"name", "city"}}}
+			}
+			return http.StatusOK, map[string]any{"values": call.Body["values"]}
+		})
+		said := ""
+		request := engine.Request{Events: func(event engine.NodeEvent) { said += string(event.Detail) }}
+		parameters := map[string]any{"resource": "worksheet", "operation": "append", "workbook": "WB1", "worksheet": "Sheet1"}
+		maps.Copy(parameters, test.parameters)
+		second := map[string]any{"name": "b"}
+		if test.wrote == nil {
+			second = map[string]any{"nick": "b"}
+		}
+		_, err := runExcel(t, fake, parameters, excelItems(map[string]any{"name": "a", "nickname": "A"}, second), request)
+		if err != nil {
+			said += err.Error()
+		}
+		if !strings.Contains(said, test.says) || test.says == "" && said != "" || (err != nil) != (test.wrote == nil) {
+			t.Errorf("%s: the run says %q, want %q", name, said, test.says)
+		}
+		var wrote any
+		for _, call := range fake.received() {
+			if call.Method == http.MethodPatch {
+				wrote = call.Body["values"]
+			}
+		}
+		if !reflect.DeepEqual(wrote, test.wrote) {
+			t.Errorf("%s: wrote %v, want %v", name, wrote, test.wrote)
+		}
 	}
 }
 
@@ -251,7 +303,7 @@ func TestExcelWorksheetAppendRangeEdges(t *testing.T) {
 	})
 	_, err := runExcel(t, fake, map[string]any{
 		"resource": "worksheet", "operation": "append", "dataMode": "autoMap", "workbook": "WB1", "worksheet": "Sheet1",
-	}, nil, engine.Request{})
+	}, excelItems(map[string]any{"a": "1"}), engine.Request{})
 	if err == nil || !strings.Contains(err.Error(), "XFD") {
 		t.Fatalf("Execute() error = %v, want the last column named", err)
 	}

@@ -333,7 +333,17 @@ func TestABadBackupChangesNothing(t *testing.T) {
 		unset.Folders = slices.Clone(unset.Folders)
 		unset.Folders[0].Path = ""
 		damaged := slices.Clone(archive)
-		damaged[len(damaged)/2] ^= 0xff
+		// A byte of the checksum. One in the middle can be changed into another way to
+		// write the same content, which is then no damage.
+		damaged[len(damaged)-8] ^= 0xff
+		// What is inside can fail before the checksum is read.
+		inside := edited(t, archive, func(header *tar.Header, content []byte) ([]byte, bool) {
+			if header.Name == sqliteName || header.Name == schemaName {
+				content = bytes.Replace(bytes.Replace(content, []byte("CREATE UNIQUE"), []byte("CREATE UNIQUF"), 1), []byte("SQLite format"), []byte("SQLate format"), 1)
+			}
+			return content, true
+		})
+		inside[len(inside)-8] ^= 0xff
 		for name, bad := range map[string]struct {
 			archive []byte
 			options Options
@@ -343,6 +353,7 @@ func TestABadBackupChangesNothing(t *testing.T) {
 			"cut at an end": {without(t, archive, endName), to.Options, "not complete"},
 			"a file lost":   {without(t, archive, "files/files/default/notes.txt"), to.Options, "not complete"},
 			"damaged":       {damaged, to.Options, "backup"},
+			"hurt inside":   {inside, to.Options, "the backup is damaged"},
 			"another key":   {archive, other, "encryption key"},
 			"no key":        {archive, keyless, "encryption key"},
 			"other prefix":  {archive, prefixed, "database.table_prefix"},

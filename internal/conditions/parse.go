@@ -22,6 +22,11 @@ func Parse(declared map[string]any) (Filter, error) {
 		if sensitive, present := options["caseSensitive"].(bool); present {
 			filter.Options.CaseSensitive = sensitive
 		}
+		filter.Options.EmptyLists = options["emptyLists"] == true
+		filter.Options.AsIs = options["asIs"] == true
+		if version, isNumber := Number(options["version"]); isNumber && version >= 1 && options["version"] != true {
+			filter.Options.Version = int(min(version, 99))
+		}
 		filter.Options.TypeValidation = Validation(textOf(options["typeValidation"]))
 	}
 

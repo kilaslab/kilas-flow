@@ -1,6 +1,7 @@
 package webhook_test
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -298,7 +299,7 @@ func TestAWorkflowsAnswerDoesNotReachPastItself(t *testing.T) {
 		"Trailer:Set-Cookie": "kilasflow_session=x", "X-Kept": "yes",
 	}
 	for _, status := range []int{200, 101, 103} {
-		active := h.activate(t, respondDocument(fmt.Sprintf("reach-%d", status), map[string]any{
+		active := h.activateUnchecked(t, respondDocument(fmt.Sprintf("reach-%d", status), map[string]any{
 			"respondWith": "text", "responseBody": "<p>ok</p>", "responseCode": status, "responseHeaders": sent,
 		}))
 		drainWhile(t, h, func() {
@@ -329,6 +330,29 @@ func TestAWorkflowsAnswerDoesNotReachPastItself(t *testing.T) {
 			}
 		})
 	}
+}
+
+// activateUnchecked activates a workflow as a server did from before what it holds was
+// refused, which goes on running.
+func (h harness) activateUnchecked(t *testing.T, document workflow.Document) workflow.StoredWorkflow {
+	t.Helper()
+	stored, err := h.workflows.SaveDraft(context.Background(), h.tenant, document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := h.workflows.Activate(context.Background(), h.tenant, stored.ID, uncheckedCatalog{h.registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return active
+}
+
+type uncheckedCatalog struct{ workflow.Catalog }
+
+func (catalog uncheckedCatalog) Lookup(nodeType string, version workflow.TypeVersion) (workflow.NodeDefinition, bool) {
+	definition, found := catalog.Catalog.Lookup(nodeType, version)
+	definition.ValidateNew = nil
+	return definition, found
 }
 
 // A browser sends the dashboard's session to a webhook of the same server. The

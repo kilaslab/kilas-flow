@@ -47,8 +47,6 @@ test('vector store', async ({ app, page }) => {
 	for (const [name, document] of [['vector-fill', fill], ['vector-search', search]] as const) {
 		await app.open(document);
 		await fit(page, 1);
-		// The collection's name is drawn through the labels of the inputs.
-		await tile(page, 'store').getByText('handbook', { exact: true }).evaluate((line) => ((line as HTMLElement).style.visibility = 'hidden'));
 		await shoot(page, name, { of: ids(document as { nodes: { id: string }[] }).map((id) => tile(page, id)), pad: 30 });
 	}
 });

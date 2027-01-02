@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +43,12 @@ const (
 var ConvertToFileOptionKeys = []string{
 	"fileName", "delimiter", "headerRow", "sheetName", "format", "encoding", "addBOM", "mimeType",
 }
+
+// The options about the order of the columns are this node's own.
+const (
+	ConvertToFileColumns     = "columns"
+	ConvertToFileOnlyColumns = "onlyColumns"
+)
 
 // convertToFileMaxSheetName is the longest name a worksheet may have.
 const convertToFileMaxSheetName = 31
@@ -93,6 +98,7 @@ func convertToFileNode() node.Definition {
 			},
 			{
 				Key: "sourceProperty", Label: "Source property", Kind: node.PropertyString, VisibleWhen: sourceOps,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "The field that holds the text, or the base64 string. Dot notation reaches a nested field, and data[0].b64_json one in a list. A text file takes a number or an object as its JSON.",
 			},
 			{
@@ -108,6 +114,11 @@ func convertToFileNode() node.Definition {
 						Description: "The character that separates the columns."},
 					{Key: "headerRow", Label: "Header row", Kind: node.PropertyBoolean, Default: true, VisibleWhen: spreadsheet,
 						Description: "Write the field names as the first row."},
+					{Key: ConvertToFileColumns, Label: "Columns", Kind: node.PropertyString, VisibleWhen: spreadsheet,
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+						Description: "The fields that come first, in this order, with commas between them: date, customer.name, total. The others come after them in alphabetical order, as all do when this is empty. A field that no item has gives an empty column. An expression can give the names as text or as a list."},
+					{Key: ConvertToFileOnlyColumns, Label: "Only these columns", Kind: node.PropertyBoolean, Default: false, VisibleWhen: spreadsheet,
+						Description: "Leave out the fields that Columns does not name."},
 					{Key: "sheetName", Label: "Sheet name", Kind: node.PropertyString, Default: "Sheet", VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileXLSX}},
 						Description: "The worksheet's name, up to 31 characters and without []:*?/\\."},
 					{Key: "format", Label: "Format", Kind: node.PropertyBoolean, Default: false, VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileJSON}},
@@ -137,7 +148,7 @@ func validateConvertToFileConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("operation must be csv, xlsx, toJson, toText or toBinary, not %q", operation)
 	}
-	known := map[string]bool{}
+	known := map[string]bool{ConvertToFileColumns: true, ConvertToFileOnlyColumns: true}
 	for _, key := range ConvertToFileOptionKeys {
 		known[key] = true
 	}
@@ -194,16 +205,16 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		parameters := first
 		if index > 0 {
 			if parameters, err = expression.Resolve(ir.Parameters, expressionContext(item, input, request, index)); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		}
 		file, err := convertItemToFile(operation, parameters, item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		reference, err := request.Binaries.Put(file.name, file.mediaType, bytes.NewReader(file.contents))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, index+1, file.name, err)
+			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, request.ItemOffset+index+1, file.name, err)
 		}
 		built := cloneItem(item)
 		if built.JSON == nil {
@@ -299,9 +310,6 @@ func sourceString(parameters map[string]any, item workflow.Item) (string, error)
 	}
 	value, found := lookupPath(item.JSON, property)
 	if !found {
-		value, found = lookupListPath(item.JSON, property)
-	}
-	if !found {
 		return "", fmt.Errorf("the item has no field %q", property)
 	}
 	if at, isDate := expression.DateOf(value); isDate {
@@ -315,34 +323,6 @@ func sourceString(parameters map[string]any, item workflow.Item) (string, error)
 		return htmlCellText(value), nil
 	}
 	return text, nil
-}
-
-var listPosition = regexp.MustCompile(`\[(\d+)\]`)
-
-// lookupListPath is lookupPath for a path that goes through lists, such as
-// data[0].b64_json, which is where OpenAI answers a picture. data.0.b64_json
-// is the same.
-func lookupListPath(object map[string]any, path string) (any, bool) {
-	current := any(object)
-	for _, segment := range strings.Split(strings.TrimPrefix(listPosition.ReplaceAllString(path, ".$1"), "."), ".") {
-		switch typed := current.(type) {
-		case map[string]any:
-			next, found := typed[segment]
-			if !found {
-				return nil, false
-			}
-			current = next
-		case []any:
-			position, err := strconv.Atoi(segment)
-			if err != nil || position < 0 || position >= len(typed) {
-				return nil, false
-			}
-			current = typed[position]
-		default:
-			return nil, false
-		}
-	}
-	return current, true
 }
 
 // decodeBase64Text reads a base64 string, with or without padding and line
@@ -380,21 +360,89 @@ func encodeJSONFile(value any, options map[string]any) ([]byte, error) {
 	return bytes.TrimRight(buffer.Bytes(), "\n"), nil
 }
 
-// tableColumns is the union of the fields the items have, in alphabetical
-// order because an item does not keep the order its fields were written in.
-func tableColumns(items []workflow.Item) []string {
+// jsonText is a value as JSON in a text that somebody reads. encoding/json writes the & of
+// "Jones & Co" as \u0026 there.
+func jsonText(value any) (string, error) {
+	encoded, err := encodeJSONFile(value, nil)
+	return string(encoded), err
+}
+
+// tableColumns is the fields that the options name, in their order, and then the
+// others the items have, in alphabetical order because an item does not keep the order
+// its fields were written in.
+func tableColumns(items []workflow.Item, options map[string]any) ([]tableColumn, error) {
+	named, err := namedColumns(items, options[ConvertToFileColumns])
+	if err != nil {
+		return nil, err
+	}
+	if optionBool(options, ConvertToFileOnlyColumns, false) {
+		if len(named) == 0 {
+			return nil, fmt.Errorf("%q is on and %q names none: name the columns to write, or switch it off", "Only these columns", "Columns")
+		}
+		return named, nil
+	}
 	seen := map[string]bool{}
 	for _, item := range items {
 		for key := range item.JSON {
 			seen[key] = true
 		}
 	}
-	columns := make([]string, 0, len(seen))
-	for key := range seen {
-		columns = append(columns, key)
+	for _, name := range named {
+		delete(seen, name.name)
 	}
-	sort.Strings(columns)
-	return columns
+	others := make([]string, 0, len(seen))
+	for key := range seen {
+		others = append(others, key)
+	}
+	sort.Strings(others)
+	for _, key := range others {
+		named = append(named, tableColumn{name: key})
+	}
+	return named, nil
+}
+
+// tableColumn is a column of the file. One that Columns names may be a field inside another.
+type tableColumn struct {
+	name  string
+	named bool
+}
+
+func (column tableColumn) of(item workflow.Item) any {
+	if column.named {
+		return itemPath(item.JSON, column.name)
+	}
+	return item.JSON[column.name]
+}
+
+// namedColumns reads Columns: names with commas between them, or a list of names.
+func namedColumns(items []workflow.Item, written any) ([]tableColumn, error) {
+	var names []string
+	switch typed := written.(type) {
+	case nil:
+	case string:
+		names = fieldNames(typed, items)
+	case []any:
+		for _, entry := range typed {
+			name, isText := entry.(string)
+			if !isText {
+				return nil, fmt.Errorf("%q takes the names of fields, and its list holds %s", "Columns", shownValue(entry))
+			}
+			names = append(names, name)
+		}
+	default:
+		return nil, fmt.Errorf("%q takes the names of fields, with commas between them or as a list, not %s", "Columns", shownValue(written))
+	}
+	columns, seen := make([]tableColumn, 0, len(names)), map[string]bool{}
+	for _, name := range names {
+		// ["No. HP"] is the field No. HP.
+		if path := splitPath(name); len(path) == 1 {
+			name = path[0]
+		}
+		if name != "" && !seen[name] {
+			columns, seen[name] = append(columns, tableColumn{name, true}), true
+		}
+	}
+	return columns, nil
 }
 
 func tableToCSV(items []workflow.Item, options map[string]any) ([]byte, error) {
@@ -403,19 +451,26 @@ func tableToCSV(items []workflow.Item, options map[string]any) ([]byte, error) {
 	if size != len(delimiter) || separator == utf8.RuneError || separator == '"' || separator == '\r' || separator == '\n' {
 		return nil, fmt.Errorf("the delimiter must be one character, and not a quote or a line break")
 	}
-	columns := tableColumns(items)
+	columns, err := tableColumns(items, options)
+	if err != nil {
+		return nil, err
+	}
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
 	writer.Comma = separator
 	if optionBool(options, "headerRow", true) {
-		if err := writer.Write(columns); err != nil {
+		names := make([]string, len(columns))
+		for index, column := range columns {
+			names[index] = column.name
+		}
+		if err := writer.Write(names); err != nil {
 			return nil, err
 		}
 	}
 	for _, item := range items {
 		row := make([]string, len(columns))
 		for index, column := range columns {
-			row[index] = htmlCellText(item.JSON[column])
+			row[index] = htmlCellText(column.of(item))
 		}
 		if err := writer.Write(row); err != nil {
 			return nil, err
@@ -470,7 +525,10 @@ func tableToXLSX(items []workflow.Item, options map[string]any) ([]byte, error) 
 	if err := validSheetName(sheetName); err != nil {
 		return nil, err
 	}
-	columns := tableColumns(items)
+	columns, err := tableColumns(items, options)
+	if err != nil {
+		return nil, err
+	}
 	var sheet strings.Builder
 	sheet.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 		`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>`)
@@ -487,14 +545,14 @@ func tableToXLSX(items []workflow.Item, options map[string]any) ([]byte, error) 
 	if optionBool(options, "headerRow", true) && len(columns) > 0 {
 		cells := make([]string, len(columns))
 		for index, column := range columns {
-			cells[index] = fmt.Sprintf(`<c r="%s" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>`, reference(index), xlsxText(column))
+			cells[index] = fmt.Sprintf(`<c r="%s" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>`, reference(index), xlsxText(column.name))
 		}
 		writeRow(cells)
 	}
 	for _, item := range items {
 		cells := make([]string, len(columns))
 		for index, column := range columns {
-			cells[index] = xlsxCell(reference(index), item.JSON[column])
+			cells[index] = xlsxCell(reference(index), column.of(item))
 		}
 		writeRow(cells)
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -354,6 +355,47 @@ func TestServicePersistsFailedNodeRunWhenItsConfiguredTimeoutExpires(t *testing.
 	}
 	if got, want := string(persisted.NodeRuns[1].Error), `{"code":"node.timeout"}`; !jsonContains(got, want) {
 		t.Errorf("slow node error = %s, want code %s", got, want)
+	}
+	// The error names the limit that ended the step and where to raise it; it
+	// used to read only "context deadline exceeded".
+	if got := string(persisted.NodeRuns[1].Error); !strings.Contains(got, "Timeout of 0.01 seconds. Raise Timeout in the node's Settings") {
+		t.Errorf("slow node error = %s, want it to name the step's Timeout", got)
+	}
+
+	// Without a Timeout of its own the step runs until the server's default
+	// ends the run, and the error says which limit ended it.
+	unlimited, err := workflowStore.SaveDraft(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion,
+		ID:            "wf_024b",
+		Name:          "Slow workflow without a step timeout",
+		Nodes: []workflow.Node{
+			{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "slow", Name: "Slow", Type: "kilasflow.test.slow", TypeVersion: workflow.V(1)},
+		},
+		Connections: []workflow.Connection{{
+			ID: "manual-slow", Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: "manual", Port: "main"},
+			Target: workflow.Endpoint{NodeID: "slow", Port: "main"},
+		}},
+		Settings: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("SaveDraft(unlimited) error = %v", err)
+	}
+	queued, err = executionStore.QueueManualLatest(ctx, tenant, unlimited.ID, catalog, "", nil)
+	if err != nil {
+		t.Fatalf("QueueManualLatest(unlimited) error = %v", err)
+	}
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce(unlimited) = (%v, %v), want (true, nil)", worked, err)
+	}
+	persisted, err = executionStore.Get(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get(unlimited) error = %v", err)
+	}
+	if got := string(persisted.NodeRuns[len(persisted.NodeRuns)-1].Error); !jsonContains(got, `{"code":"execution.timeout"}`) ||
+		!strings.Contains(got, "longer than its limit of 1 second. Raise Execution timeout in Workflow settings") {
+		t.Errorf("slow node error without a step timeout = %s, want execution.timeout and where to raise it", got)
 	}
 }
 

@@ -148,10 +148,10 @@ kilasflow api                           local                                  c
 kilasflow auth login                    local                                  validate a token against the server and store it at 0600 in the configuration file
 kilasflow auth logout                   local                                  remove the stored token, keeping the server URL
 kilasflow auth whoami                   get-me                                 print the identity the configured credential resolves to
-kilasflow workflow list                 list-workflows                         list workflows, newest first (--limit, --cursor, --tag, --name, --active)
+kilasflow workflow list                 list-workflows                         list workflows, newest first (--limit, --cursor, --tag, --name, --active, --metadata)
 kilasflow workflow get                  get-workflow                           read one workflow by id
 kilasflow workflow create               create-workflow                        create a workflow from a canonical document (--file <path>|-)
-kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
+kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|- with --name, or --dir <directory>; --workflow n8nId=workflowId) (guarded)
 kilasflow workflow import-all           import-workflows [guarded]             import every workflow of an n8n export as drafts and connect their calls with each other (--file <path>|- or --dir <directory>; --preview saves nothing) (guarded)
 kilasflow workflow validate             validate-workflow-document             check a draft document the way the API would, saving nothing (--file <path>|-)
 kilasflow workflow duplicate            duplicate-workflow                     copy a workflow (--name <name> to rename the copy)
@@ -160,7 +160,7 @@ kilasflow workflow get-version          get-workflow-version                   r
 kilasflow workflow publish-events       list-workflow-publish-events           read a workflow's publish audit trail
 kilasflow workflow export               export-workflow                        export a workflow as n8n JSON (--out <file> writes the bare n8n document; --all --out-dir <dir> writes every workflow to one)
 kilasflow workflow diagnostics          workflow-diagnostics                   read the import report stored with a revision
-kilasflow workflow activate             activate-workflow [guarded]            activate a workflow's latest revision, publishing its endpoint; --all activates every inactive workflow (guarded)
+kilasflow workflow activate             activate-workflow [guarded]            activate a workflow's latest revision, publishing its endpoint; --base-version refuses when somebody saved a newer one, and --all activates every inactive workflow (guarded)
 kilasflow workflow deactivate           deactivate-workflow [guarded]          take a workflow's published endpoint offline; --all deactivates every active workflow (guarded)
 kilasflow workflow delete               delete-workflow [guarded]              delete a workflow, retaining its audit trail (guarded)
 kilasflow workflow update               update-workflow                        save an edited document as the workflow's new revision (--file <path>|-); what an active workflow runs does not change until it is published
@@ -168,13 +168,24 @@ kilasflow workflow restore              restore-workflow-version               a
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
 kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
+kilasflow workflow listen               listen-for-webhook-request             let a webhook trigger of a workflow that is not active take one real request, without running anything (--wait to stay until it comes, --seconds, --restart for another one)
+kilasflow workflow listen-status        get-webhook-listen                     say whether the trigger still waits for its test request, and print the request once it came
+kilasflow workflow listen-stop          stop-webhook-listen                    stop waiting for a test request, and delete the one that came
+kilasflow workflow staging get          get-workflow-staging                   read what is on staging, its address, the revision in production, the one a rollback goes back to, and what staging still needs a counterpart for
+kilasflow workflow staging set          stage-workflow [guarded]               serve a revision's API endpoints at the staging address, with the test credentials and tables chosen for it; production does not change (--revision, --credential, --data-table, --workflow, --collection, --allow, --reason, guarded)
+kilasflow workflow staging stop         unstage-workflow [guarded]             take a workflow off staging; its choices are kept, and production does not change (guarded)
+kilasflow workflow staging promote      promote-workflow-staging [guarded]     publish exactly the revision that is on staging, with production's own credentials and data, activating the workflow if it was not (--revision, --reason, guarded)
+kilasflow workflow rollback             rollback-workflow [guarded]            publish the revision production ran before this one; again goes back one further (--revision, --reason, guarded)
+kilasflow workflow rename-node          update-workflow                        rename a node, by its name or id, and every expression and script that reads it by name; saves a new revision
+kilasflow workflow tidy                 update-workflow                        lay a workflow's nodes out from left to right, none on another; saves a new revision when one moved
+kilasflow workflow diff                 get-workflow-version                   say what differs between two revisions: nodes, parameters, connections, settings (--from, --to); without them, what was saved since the revision that is live, or since the one before
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers
 kilasflow workflow set-metadata         set-workflow-metadata                  replace a workflow's host metadata, the labels your own system keeps on it (--metadata)
 kilasflow run                           run-workflow                           start a workflow run (--wait to watch it finish)
-kilasflow exec list                     list-executions                        list executions, newest first (--workflow, --status, --trigger, --started-after, --started-before, --limit, --cursor)
-kilasflow exec get                      get-execution                          read one execution, with its node-run trace
+kilasflow exec list                     list-executions                        list executions, newest first (--workflow, --status, --trigger, --custom-data, --environment, --started-after, --started-before, --limit, --cursor)
+kilasflow exec get                      get-execution                          read one execution, with its node-run trace (--no-data or --max-data for a run with much data)
 kilasflow exec cancel                   cancel-execution                       request cancellation of a queued or running execution
 kilasflow exec retry                    retry-execution                        start a fresh execution of the same workflow, input and trigger as one that finished (--current-revision runs the workflow's newest revision)
 kilasflow exec delete                   delete-execution [guarded]             delete a finished execution with its trace and stored payloads (guarded)
@@ -190,7 +201,7 @@ kilasflow tool call                     call-tool                              r
 kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>), or as a step after it would (--output <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
 kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
-kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue
+kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue (--version for one of its older versions)
 kilasflow node options                  load-node-property-options             load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
 kilasflow node schema                   load-node-property-schema              load the columns a resource mapper maps onto, with types and required flags (--property, --version, --mode, --credential, --param, --parameters)
 kilasflow node icon                     get-node-icon                          read the artwork a node ships (--version, --theme, --out <path> saves it)
@@ -201,13 +212,14 @@ kilasflow credential test               test-credential                        r
 kilasflow credential create             create-credential [guarded]            store a credential from a JSON document (--file <path>|-, guarded)
 kilasflow credential update             update-credential [guarded]            replace a stored credential from a JSON document (--file <path>|-, guarded)
 kilasflow credential delete             delete-credential [guarded]            remove a stored credential; one a workflow attaches is refused unless --force (guarded)
+kilasflow credential import-n8n         create-credential [guarded]            store the credentials of n8n export:credentials --all --decrypted (--file <path>|-; --preview stores nothing) (guarded)
 kilasflow credential types              list-credential-types                  list the credential types the server knows, with the fields each takes
 kilasflow credential test-payload       test-credential-payload                probe credential fields without saving them (--file <path>|-)
 kilasflow datastore list                list-datastores                        list datastores (--limit, --cursor)
 kilasflow datastore get                 get-datastore                          read one datastore and its columns
 kilasflow datastore rows                list-datastore-rows                    read one page of a datastore's rows (--limit, --cursor, --where, --filter, --sort, --select)
-kilasflow datastore export              export-datastore-rows                  export a datastore's rows as CSV (--out <path> writes a file; the default streams to stdout)
-kilasflow datastore create              create-datastore [guarded]             create a data table; columns are added afterwards (guarded)
+kilasflow datastore export              export-datastore-rows                  export a datastore's rows as CSV (--out <path> writes a file, the default streams to stdout; --system-columns adds id, createdAt and updatedAt)
+kilasflow datastore create              create-datastore [guarded]             create a data table (--columns for its columns, which can also be added afterwards) (guarded)
 kilasflow datastore rename              rename-datastore [guarded]             rename a data table (<datastoreId> <newName>, guarded)
 kilasflow datastore delete              delete-datastore [guarded]             delete a data table and every row it holds (guarded)
 kilasflow datastore clear               clear-datastore [guarded]              delete every row of a data table, keeping its schema (guarded)
@@ -229,10 +241,10 @@ kilasflow datastore files upload        upload-datastore-file                  s
 kilasflow datastore files download      download-datastore-file                read the file one row's file column holds (--out <path> saves it)
 kilasflow datastore files clear         clear-datastore-file [guarded]         empty one row's file column and delete the file (guarded)
 kilasflow variable list                 list-variables                         list the variables workflows read as $vars.KEY, with their values
-kilasflow variable create               create-variable [guarded]              add a variable (--value, guarded)
-kilasflow variable update               update-variable [guarded]              change a variable's value or key; what is left out stays (--value, --key, guarded)
+kilasflow variable create               create-variable [guarded]              add a variable (--value, --staging-value, guarded)
+kilasflow variable update               update-variable [guarded]              change a variable's values or key; what is left out stays (--value, --staging-value, --key, guarded)
 kilasflow variable delete               delete-variable [guarded]              remove a variable; a workflow that still reads it gets an empty value (guarded)
-kilasflow schedule list                 list-schedules                         list cron schedules (--limit, --cursor)
+kilasflow schedule list                 list-schedules                         list cron schedules, each in plain words too (--limit, --cursor, --locale)
 kilasflow schedule preview              preview-schedule                       read a cron expression in plain words with its next run times, storing nothing (--cron)
 kilasflow schedule timezones            list-schedule-timezones                list the time zones a cron expression's TZ= prefix takes
 kilasflow schedule create               create-schedule [guarded]              run a workflow on a cron expression (--cron, --node, --active, guarded)
@@ -244,6 +256,8 @@ kilasflow tenant users                  list-tenant-users                      l
 kilasflow tenant delete                 delete-tenant [guarded]                delete a tenant and everything it owns (operator credential, guarded)
 kilasflow tenant create                 create-tenant [guarded]                add a tenant (--name, the id when left out) (operator credential, guarded)
 kilasflow tenant update                 update-tenant [guarded]                merge a patch into a tenant's settings (--settings) (operator credential, guarded)
+kilasflow tenant hosts list             list-endpoint-hosts                    list the host each workspace's API is served at (operator credential)
+kilasflow tenant hosts remove           remove-endpoint-host [guarded]         take an API host from the workspace that has it (operator credential, guarded)
 kilasflow tenant usage                  get-tenant-usage                       read what a tenant used over a range of UTC days (--from, --to, --granularity) (operator credential)
 kilasflow tenant create-key             create-tenant-api-key [guarded]        mint a tenant-wide API key for a tenant and print it once (--label) (operator credential, guarded)
 kilasflow tenant users create           create-tenant-user [guarded]           create a dashboard account that can sign in at once, from a document with email, name and password (--file <path>|-) (operator credential, guarded)
@@ -253,12 +267,15 @@ kilasflow tenant users set-password     set-tenant-user-password [guarded]     r
 kilasflow api-key list                  list-api-keys                          list this tenant's API keys, newest first, without any secret (--limit, --cursor)
 kilasflow api-key create                create-api-key [guarded]               mint an API key for this tenant and print it once (--label, --scope, --workflow, --expires-at) (guarded)
 kilasflow api-key revoke                revoke-api-key [guarded]               stop an API key working, at once and for good (guarded)
-kilasflow endpoint list                 list-endpoints                         list the API endpoints active workflows answer, and the address they are served at
-kilasflow endpoint openapi              get-endpoints-openapi                  read the OpenAPI document of the endpoints this workspace serves
-kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --before, --limit)
-kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window)
+kilasflow endpoint list                 list-endpoints                         list the API endpoints active workflows answer, and the address they are served at (--environment)
+kilasflow endpoint openapi              get-endpoints-openapi                  read the OpenAPI document of the endpoints this workspace serves (--environment)
+kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --environment, --before, --limit)
+kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window, --environment)
+kilasflow endpoint host get             get-endpoint-host                      read the host the endpoints are served at, or the DNS record that proves another host before it is set (--host)
+kilasflow endpoint host set             set-endpoint-host [guarded]            serve the endpoints at the root of a host of this workspace's own, proven with a DNS record, in place of the one it had (guarded)
+kilasflow endpoint host clear           delete-endpoint-host [guarded]         stop serving the endpoints at the workspace's own host; the handle address keeps answering (guarded)
 kilasflow endpoint keys list            list-endpoint-keys                     list the keys callers of the endpoints hold, without any secret
-kilasflow endpoint keys create          create-endpoint-key [guarded]          mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit) (guarded)
+kilasflow endpoint keys create          create-endpoint-key [guarded]          mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit, --environment) (guarded)
 kilasflow endpoint keys delete          delete-endpoint-key [guarded]          revoke an endpoint key; its callers are refused from the next request (guarded)
 kilasflow overview                      get-overview                           read this workspace's counts and its last 24 hours of runs, with the newest failures
 kilasflow usage                         get-usage                              read what this tenant used over a range of UTC days: runs, run time, model calls and tokens (--from, --to, --granularity)

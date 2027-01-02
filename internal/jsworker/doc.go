@@ -92,6 +92,17 @@
 // and a helper's answer are both awaited it cannot sleep on both, and asks the
 // server for a reply at the timer's time (methodWait).
 //
+// # Workers of Python
+//
+// With Options.Python set, a worker boots a CPython interpreter (internal/pyrun) after
+// the hello and before it confines itself, and runs every job in a copy of it. The
+// interpreter is itself a sandbox: WebAssembly compiled to Go, whose memory is a block
+// of its own and whose every way out is a function here. But it is a large C program,
+// so as with Node.js the process is the boundary: the strongest spawn profile and a
+// landlock domain, or the worker does not start (wholly, in python.go). It may ask the
+// server nothing, and a worker that asks has broken the protocol. Code that runs past
+// its time limit and does not stop is answered for and left behind, and its worker ends.
+//
 // This package starts processes, so it is kept apart from internal/jsrun,
 // which must reach no process, network or file.
 package jsworker

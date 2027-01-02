@@ -1,7 +1,8 @@
 package nodes
 
 import (
-	"encoding/json"
+	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -124,11 +125,11 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 func cellOf(value any) any {
 	switch typed := value.(type) {
 	case map[string]any, []any:
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return sheetsCellText(typed)
 		}
-		return string(encoded)
+		return encoded
 	default:
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)
@@ -389,7 +390,9 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	}
 	match := mapping.MatchingColumns[0]
 	forceAuto := upsert && len(context.existing) == 0 && !run.isToolCall()
-	if !forceAuto && len(context.header) == 0 {
+	// Automatic columns make the header row that is not there yet, below a title say.
+	makesHeader := forceAuto || upsert && mapping.Mode == property.MappingAuto
+	if !makesHeader && len(context.header) == 0 {
 		return nil, run.errorf("row %d of %q holds no column names, so there is nothing to map the values by", context.headerRow, tab.title)
 	}
 	data := make([]itemData, len(items))
@@ -404,8 +407,8 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	}
 
 	// The values of the matching column, as the sheet had them when the batch
-	// began: every item is matched against this snapshot, so a row one item adds
-	// is not a match for the next.
+	// began: every item is matched against this snapshot, and then against the
+	// rows that the items before it add.
 	var keyValues []string
 	var rowOfNumber func(value any) (int, error)
 	byRowNumber := match == "row_number"
@@ -429,7 +432,11 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		value   any
 	}
 	var writes []cellWrite
-	var appended [][]any
+	// The rows to append, and for each the value it was not found by: a later item with the
+	// same one goes into that row instead of adding a second.
+	var added []map[string]any
+	var addedFor []any
+	var unfound, unkeyed []string
 	updated := false
 	for index, entry := range data {
 		matchValue, hasMatch := entry.values[match]
@@ -454,7 +461,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			}
 			if run.isToolCall() && number < context.firstDataRow {
 				return nil, run.errorf("item %d: row %d is not a data row. The rows before row %d hold the sheet's column names, "+
-					"and a tool call does not rewrite them", index, number, context.firstDataRow)
+					"and a tool call does not rewrite them", run.itemNumber(index), number, context.firstDataRow)
 			}
 			rowNumber = number
 		default:
@@ -465,8 +472,19 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			}
 		}
 		if rowNumber == 0 {
-			if upsert {
-				appended = append(appended, rowFor(context.header, entry.values, ""))
+			number := strconv.Itoa(run.itemNumber(index))
+			switch {
+			case !upsert:
+				unfound = append(unfound, number)
+			case !hasMatch:
+				unkeyed = append(unkeyed, number)
+				added, addedFor = append(added, entry.values), append(addedFor, nil)
+			default:
+				if position := slices.IndexFunc(addedFor, func(value any) bool { return sheetsSameKey(value, matchValue, context.valueInput == "USER_ENTERED") }); position >= 0 {
+					added[position] = filledOver(added[position], entry.values)
+				} else {
+					added, addedFor = append(added, entry.values), append(addedFor, matchValue)
+				}
 			}
 			continue
 		}
@@ -498,8 +516,18 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			return nil, err
 		}
 	}
+	appended := make([][]any, len(added))
+	for index, values := range added {
+		appended[index] = rowFor(context.header, values, "")
+	}
 	if err := run.appendValues(context, appended); err != nil {
 		return nil, err
+	}
+	if len(unfound) > 0 {
+		warnOnRun(run.ir, run.request, fmt.Sprintf("No row has the value of %q, so nothing was changed for these items: %s", match, fieldList(unfound)))
+	}
+	if len(unkeyed) > 0 {
+		warnOnRun(run.ir, run.request, fmt.Sprintf("Added as new rows, because they have no value for the matching column %q. Items: %s", match, fieldList(unkeyed)))
 	}
 
 	if data[0].auto {
@@ -509,6 +537,31 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		return nil, nil
 	}
 	return mappedOutput(items, data), nil
+}
+
+// sheetsSameKey reports whether two values are found by the same cell.
+func sheetsSameKey(one, other any, asTyped bool) bool {
+	if one == nil || other == nil {
+		return false
+	}
+	if sheetsCellText(one) == sheetsCellText(other) {
+		return true
+	}
+	first, _, isNumber := sheetsNumberKey(one, asTyped)
+	second, _, alsoNumber := sheetsNumberKey(other, asTyped)
+	return isNumber && alsoNumber && first == second
+}
+
+// filledOver is a row's values with those that a later item has written over them, as an
+// update of the row would.
+func filledOver(values, later map[string]any) map[string]any {
+	values = maps.Clone(values)
+	for name, value := range later {
+		if value != nil {
+			values[name] = value
+		}
+	}
+	return values
 }
 
 // rowsByNumber finds the row whose cell holds a value as a number, where the
@@ -595,15 +648,15 @@ func (run *sheetsRun) oneSheet(resolved []workflow.IRNode, first sheetRef) error
 	for index, node := range resolved[1:] {
 		docID, err := sheetsDocumentID(node.Parameters["documentId"])
 		if err != nil {
-			return run.errorf("item %d: %v", index+1, err)
+			return run.errorf("item %d: %v", run.itemNumber(index+1), err)
 		}
 		ref, err := sheetsSheetRef(node.Parameters["sheetName"])
 		if err != nil {
-			return run.errorf("item %d: %v", index+1, err)
+			return run.errorf("item %d: %v", run.itemNumber(index+1), err)
 		}
 		if docID != run.docID || ref != first {
-			return run.errorf("item %d names another sheet than item 0, and this step works on one: "+
-				"put a Loop Over Items with a batch size of 1 before it", index+1)
+			return run.errorf("item %d names another sheet than item %d, and this step works on one: "+
+				"put a Loop Over Items with a batch size of 1 before it", run.itemNumber(index+1), run.itemNumber(0))
 		}
 	}
 	return nil
@@ -619,10 +672,10 @@ func (run *sheetsRun) spanText(index int, parameters map[string]any, key, label,
 	}
 	text := textValue(parameters[key], "")
 	if strings.TrimSpace(text) == "" {
-		return "", run.errorf("item %d: %q came to nothing, so no cells are touched", index, label)
+		return "", run.errorf("item %d: %q came to nothing, so no cells are touched", run.itemNumber(index), label)
 	}
 	if run.partIsMissing(index, authored) {
-		return "", run.errorf("item %d: a part of %q came to nothing, so no cells are touched", index, label)
+		return "", run.errorf("item %d: a part of %q came to nothing, so no cells are touched", run.itemNumber(index), label)
 	}
 	return text, nil
 }
@@ -630,17 +683,7 @@ func (run *sheetsRun) spanText(index int, parameters map[string]any, key, label,
 // partIsMissing reports a text in which one of several expressions came to nothing:
 // without its rows, A{{ … }}:F{{ … }} is A:F, and that is every row there is.
 func (run *sheetsRun) partIsMissing(index int, authored any) bool {
-	marker, _ := templateStringsAsExpressions(authored).(map[string]any)
-	template, _ := marker["value"].(string)
-	bodies, err := expression.Bodies(template)
-	if err != nil {
-		return false
-	}
-	context := expressionContext(run.input["main"][index], run.input, run.request, index)
-	return slices.ContainsFunc(bodies, func(body string) bool {
-		value, err := expression.Evaluate("{{"+body+"}}", context)
-		return err != nil || strings.TrimSpace(textValue(value, "")) == ""
-	})
+	return partIsEmpty(templateStringsAsExpressions(authored), expressionContext(run.input["main"][index], run.input, run.request, index))
 }
 
 // spanSwitch is spanText for a setting that is on or off.
@@ -654,7 +697,7 @@ func (run *sheetsRun) spanSwitch(index int, parameters map[string]any, key, labe
 	}
 	on, err := strconv.ParseBool(strings.TrimSpace(text))
 	if err != nil {
-		return false, run.errorf("item %d: %q must be true or false, not %s", index, label, shownValue(parameters[key]))
+		return false, run.errorf("item %d: %q must be true or false, not %s", run.itemNumber(index), label, shownValue(parameters[key]))
 	}
 	return on, nil
 }
@@ -667,7 +710,7 @@ func (run *sheetsRun) spanNumber(index int, parameters map[string]any, key, labe
 	}
 	number, whole := wholeNumber(parameters[key])
 	if !whole {
-		return 0, run.errorf("item %d: %q must be a whole number, not %s", index, label, shownValue(parameters[key]))
+		return 0, run.errorf("item %d: %q must be a whole number, not %s", run.itemNumber(index), label, shownValue(parameters[key]))
 	}
 	return number, nil
 }
@@ -712,7 +755,7 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 			return nil, err
 		}
 		if count < 1 {
-			return nil, run.errorf("item %d: the number to delete must be at least 1", index)
+			return nil, run.errorf("item %d: the number to delete must be at least 1", run.itemNumber(index))
 		}
 		var dimension string
 		var start int // zero-based
@@ -725,10 +768,10 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 			}
 			start = row - 1
 			if start < 0 {
-				return nil, run.errorf("item %d: the start row must be at least 1", index)
+				return nil, run.errorf("item %d: the start row must be at least 1", run.itemNumber(index))
 			}
 			if start == 0 && run.isToolCall() {
-				return nil, run.errorf("item %d: row 1 holds the sheet's column names, and a tool call does not delete them", index)
+				return nil, run.errorf("item %d: row 1 holds the sheet's column names, and a tool call does not delete them", run.itemNumber(index))
 			}
 		case "columns":
 			dimension = "COLUMNS"
@@ -738,11 +781,11 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 			}
 			number := colNumber(column)
 			if number < 1 {
-				return nil, run.errorf("item %d: the start column %q is not a column letter", index, column)
+				return nil, run.errorf("item %d: the start column %q is not a column letter", run.itemNumber(index), column)
 			}
 			start = number - 1
 		default:
-			return nil, run.errorf("item %d: delete %q is not supported, use rows or columns", index, kind)
+			return nil, run.errorf("item %d: delete %q is not supported, use rows or columns", run.itemNumber(index), kind)
 		}
 		onlyRows = onlyRows && dimension == "ROWS"
 		spans = append(spans, sheetSpan{dimension: dimension, start: start, end: start + count})
@@ -801,7 +844,7 @@ func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNo
 				return nil, err
 			}
 			if start < 1 || count < 1 {
-				return nil, run.errorf("item %d: the start row and the number of rows must be at least 1", index)
+				return nil, run.errorf("item %d: the start row and the number of rows must be at least 1", run.itemNumber(index))
 			}
 			rangeA1 = title + "!" + strconv.Itoa(start) + ":" + strconv.Itoa(start+count-1)
 		case "specificColumns":
@@ -815,7 +858,7 @@ func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNo
 				return nil, err
 			}
 			if start < 1 || count < 1 {
-				return nil, run.errorf("item %d: the start column must be a column letter and the number of columns at least 1", index)
+				return nil, run.errorf("item %d: the start column must be a column letter and the number of columns at least 1", run.itemNumber(index))
 			}
 			rangeA1 = title + "!" + colLetters(start-1) + ":" + colLetters(start+count-2)
 		case "specificRange":
@@ -825,11 +868,11 @@ func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNo
 			}
 			region = sheetsa1.Region(strings.TrimSpace(region))
 			if region == "" {
-				return nil, run.errorf("item %d: the range to clear is empty", index)
+				return nil, run.errorf("item %d: the range to clear is empty", run.itemNumber(index))
 			}
 			rangeA1 = title + "!" + region
 		default:
-			return nil, run.errorf("item %d: clear %q is not supported", index, kind)
+			return nil, run.errorf("item %d: clear %q is not supported", run.itemNumber(index), kind)
 		}
 		ranges = append(ranges, rangeA1)
 	}

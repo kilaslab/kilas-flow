@@ -69,6 +69,7 @@ func agentToolNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AgentToolExecutorID,
 		Validate:       validateAgentTool,
+		ValidateNew:    checkAgentIterations,
 	}
 	// The agent's own inputs, without the items: a tool is called, not fed.
 	for _, port := range agent.Inputs {
@@ -99,10 +100,7 @@ func executeAgentTool(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	connected := map[string]any{}
 	for _, port := range []string{"model", fallbackModelPort, "memory", "tools", "outputParser"} {
 		if port == fallbackModelPort && ir.Parameters[needsFallbackKey] != true {
@@ -118,7 +116,7 @@ func executeAgentTool(ctx context.Context, ir workflow.IRNode, input workflow.No
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind": toolKindAgent, "name": toolNameFor(ir), "nodeName": ir.Name,
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"parameters":  parameters, "connected": connected,
 	}}}}}, nil
 }
@@ -151,12 +149,7 @@ func (executor *AgentExecutor) agentAsTool(ctx context.Context, ir workflow.IRNo
 	}
 	tool := &agentTool{
 		name: name, description: textValue(descriptor["description"], ""),
-		executor: executor, node: inner, parts: parts, request: request,
-	}
-	for _, attached := range parts.tools {
-		if pausing, can := attached.(ai.PausingTool); can && pausing.Pauses() {
-			tool.pauses = true
-		}
+		executor: executor, node: inner, parts: parts, request: request, pauses: parts.tools.pauses(),
 	}
 	return tool, nil
 }
@@ -174,6 +167,8 @@ type agentTool struct {
 	// (bindToolsToItem).
 	item      workflow.Item
 	itemIndex int
+	// sessions are those of the calling agent for that item.
+	sessions *mcpSessions
 }
 
 var _ ai.PausingTool = (*agentTool)(nil)
@@ -233,16 +228,14 @@ func (tool *agentTool) run(ctx context.Context, arguments json.RawMessage, resum
 	if err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	agentRequest, err := tool.executor.agentRequest(tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex)
+	calls, sink := ai.AgentInTool(ctx)
+	agentRequest, err := tool.executor.agentRequest(ctx, tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex, calls, tool.sessions)
 	if err != nil {
 		return "", err
 	}
 	// Its answer is one text for the calling agent; nobody watches it written.
 	agentRequest.Stream = false
 	agentRequest.Resume = resume
-	calls, sink := ai.AgentInTool(ctx)
-	tool.parts.nameSources(calls)
-	agentRequest.Calls = calls
 
 	result, err := tool.executor.runtime.Run(ctx, agentRequest, sink)
 	spent := result.Usage

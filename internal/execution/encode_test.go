@@ -66,7 +66,7 @@ func TestItemEncoderMatchesRedact(t *testing.T) {
 		JSON:   shared,
 		Binary: map[string]workflow.BinaryRef{"token": {ID: "1"}, "photo": {ID: "b<1", FileName: "a.png", MediaType: "image/png", Size: 3}},
 		Paired: &workflow.PairedItem{SourceNodeID: "n\"1", SourcePort: "main", RunIndex: 2, ItemIndex: 3, Lost: true,
-			Parent: &workflow.PairedItem{SourceNodeID: "p"}, From: []workflow.ItemRef{{NodeID: "a", Port: "b", Output: 1, Run: 2, Index: 3}, {}}},
+			Parent: &workflow.PairedItem{SourceNodeID: "p"}, From: []workflow.ItemRef{{NodeID: "a", Port: "b", Output: 1, Run: 2, Index: 3}, {}}, Between: &[]string{"c", `d"`}, Shared: true},
 	}, {}}
 	// Rows next to each other may be of one file, of others or of none.
 	one, other := workflow.BinaryRef{ID: "1", FileName: "rows.csv"}, workflow.BinaryRef{ID: "2", FileName: "rows.csv"}

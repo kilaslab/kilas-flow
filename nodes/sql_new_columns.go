@@ -40,12 +40,17 @@ type newColumns struct {
 	undated error
 	// unknown, unread and filled are the fields that are not saved, by the reason.
 	unknown, unread, filled map[string]bool
+	// uniques are the unique indexes of the MySQL tables asked about (sqlMatching.unique).
+	uniques map[string][][]string
+	// leftOut and notUnique are matching columns with which an old step adds a row each time.
+	leftOut, notUnique map[string]bool
 }
 
 func (executor *SQLOperationExecutor) newColumns(ir workflow.IRNode, credential engine.Credential, guard sqlnode.Guard, options sqlOptions, request engine.Request) *newColumns {
 	columns := &newColumns{
 		executor: executor, ir: ir, credential: credential, guard: guard, options: options, request: request,
 		tables: map[[2]string][]sqlnode.Column{}, unknown: map[string]bool{}, unread: map[string]bool{}, filled: map[string]bool{},
+		uniques: map[string][][]string{}, leftOut: map[string]bool{}, notUnique: map[string]bool{},
 	}
 	if mapping, ok := property.ReadMapping(ir.Parameters["columns"]); ok {
 		columns.kept = make(map[string]bool, len(mapping.Schema))
@@ -102,9 +107,16 @@ func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any,
 	find := func(name string) int {
 		return slices.IndexFunc(table, func(column sqlnode.Column) bool { return column.Name == name })
 	}
+	takes := map[string]bool{}
 	for _, name := range filled {
 		if index := find(name); index >= 0 && !table[index].Generated {
-			columns.filled[name] = true
+			if workflow.KeepsOldResults(columns.ir.Settings) {
+				// Written from now on, an old updated_at of the item's would stand in
+				// for the one that the database gave each time.
+				columns.filled[name] = true
+			} else {
+				takes[name] = true
+			}
 		}
 	}
 	var added []any
@@ -115,13 +127,21 @@ func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any,
 			columns.unknown[name] = true
 		}
 	}
-	if len(added) == 0 {
+	if len(added)+len(takes) == 0 {
 		return parameters
 	}
 	stored, _ := parameters["columns"].(map[string]any)
 	stored = maps.Clone(stored)
 	schema, _ := stored["schema"].([]any)
-	stored["schema"] = append(slices.Clone(schema), added...)
+	schema = slices.Clone(schema)
+	for index, entry := range schema {
+		if field, _ := entry.(map[string]any); takes[textValue(field["id"], "")] {
+			field = maps.Clone(field)
+			field["readOnly"] = false
+			schema[index] = field
+		}
+	}
+	stored["schema"] = append(schema, added...)
 	parameters = maps.Clone(parameters)
 	parameters["columns"] = stored
 	return parameters
@@ -207,6 +227,8 @@ func (columns *newColumns) warn() {
 		{columns.unknown, "Not saved, because the table has no column with this name: "},
 		{columns.unread, "Not saved, because this step's list of columns does not have them and the table's columns could not be read: "},
 		{columns.filled, "Not saved, because this step has them as columns that the database fills. To load the table's columns again, change the step's column mapping once: "},
+		{columns.leftOut, "Rows were added and none updated, because this step leaves out the value of a column that the database fills. To update the rows, switch off Results as before 0.2.0 in the step's settings: "},
+		{columns.notUnique, "Rows were added and none updated by these columns, because the table has no unique index on them: "},
 	} {
 		if len(told.fields) > 0 {
 			warnOnRun(columns.ir, columns.request, told.why+fieldList(slices.Sorted(maps.Keys(told.fields))))

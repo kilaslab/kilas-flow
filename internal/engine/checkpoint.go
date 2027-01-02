@@ -76,6 +76,12 @@ type Checkpoint struct {
 	Batches map[string]map[string]int `json:"batches,omitempty"`
 	// Floors is runState's.
 	Floors map[string]int `json:"floors,omitempty"`
+	// Ways is how each run was reached, where a node that branches meet in may be
+	// behind one that runs for each of them. Nil in every other checkpoint, and in
+	// one written before it existed, where such a node gets the last run alone.
+	Ways *CheckpointWays `json:"ways,omitempty"`
+	// Returned is runState's.
+	Returned map[string]loopReturn `json:"returned,omitempty"`
 
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`
@@ -101,6 +107,9 @@ type Checkpoint struct {
 	// than failing it (SuspendError.ContinueAtLimit). Read by whoever settles
 	// the deadline, never by the resumed run, so it needs no version bump.
 	ContinueAtLimit bool `json:"continueAtLimit,omitempty"`
+	// ResumeMethod is the method a call to the resume URL has to have
+	// (SuspendError.ResumeMethod). The resumed run never reads it either.
+	ResumeMethod string `json:"resumeMethod,omitempty"`
 	// Partial is the run a node resolved one item at a time was in the middle
 	// of when one of its items suspended: the whole invocation's input, the
 	// position that waited, and what the items before it produced. The resume
@@ -129,6 +138,10 @@ type Checkpoint struct {
 	// StaticData is what the run changed in its workflow's static data and does
 	// not leave there: a manual or test run's own copy.
 	StaticData json.RawMessage `json:"staticData,omitempty"`
+	// Claims are the attempts at the run that let something through a Remove
+	// Duplicates node and are part of what goes on here (runClaims). One that is not
+	// among them was broken off after the last wait, and its items come again.
+	Claims []string `json:"claims,omitempty"`
 	// taken is what the run asked for to read this one. What it holds of it is
 	// counted instead once it goes on.
 	taken int64
@@ -175,6 +188,8 @@ type PendingNode struct {
 	Input  workflow.NodeInput `json:"input"`
 	// Back marks what a batch handed back to its loop.
 	Back bool `json:"back,omitempty"`
+	// From is the way to it, as CheckpointWays counts them.
+	From int `json:"from,omitempty"`
 }
 
 func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
@@ -269,6 +284,7 @@ type checkpointHead struct {
 	// input.
 	InputLeftOut bool            `json:"inputLeftOut"`
 	ChatMessage  string          `json:"chatMessage"`
+	ResumeMethod string          `json:"resumeMethod"`
 	Page         json.RawMessage `json:"page"`
 }
 

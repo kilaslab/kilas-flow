@@ -106,6 +106,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -146,6 +157,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -266,7 +288,7 @@ Can be missing: `warnings`.
 | --- | --- |
 | `diagnostics` | What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
 | `valid` | True when the document compiles and would run. |
-| `warnings` | What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
+| `warnings` | What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
 
 **Embed sessions** need `workflow:read`.
 
@@ -373,11 +395,106 @@ Can be missing: `nodeName`.
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 
+## Wait for one test request
+
+`POST /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`listen-for-webhook-request`)
+
+Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say.
+
+The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `restart` | boolean | Start over: forget a request that came already, and wait for the next one. |
+| `seconds` | integer | How long to wait for the request. 300 when it is left out. |
+
+**Answers** `200`:
+
+```json
+{
+  "expiresAt": "2026-01-02T15:04:05Z",
+  "files": 0,
+  "methods": [
+    "string"
+  ],
+  "nodeId": "string",
+  "receivedAt": "2026-01-02T15:04:05Z",
+  "request": null,
+  "state": "none",
+  "url": "https://flows.example"
+}
+```
+
+Can be missing: `expiresAt`, `files`, `receivedAt`, `request`.
+
+| Field | Description |
+| --- | --- |
+| `expiresAt` | When the window closes or, once a request came, until when it is kept. |
+| `files` | How many files the request had. They are not kept. |
+| `methods` | The HTTP methods the trigger takes. |
+| `nodeId` | The trigger node. |
+| `receivedAt` | When the request came. |
+| `request` | The request as the trigger hands it to the workflow. Secrets in it, such as an Authorization header, read [redacted]. Send it as input to POST /workflows/{id}/run to try the workflow with it. |
+| `state` | none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request. One of `none`, `waiting` or `received`. |
+| `url` | The trigger's address, the same one that answers once the workflow is active. |
+
+**Embed sessions** need `workflow:run`, and reach only their own workflow.
+
+## Read the test request a webhook got
+
+`GET /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`get-webhook-listen`)
+
+Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+**Answers** `200` with the same body as [Wait for one test request](#wait-for-one-test-request).
+
+**Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## Stop waiting for a test request
+
+`DELETE /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`stop-webhook-listen`)
+
+Closes the window and deletes the request it got. Does nothing when there is none.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+**Answers** `204` with no body.
+
+**Embed sessions** need `workflow:run`, and reach only their own workflow.
+
 ## List how a workflow's triggers are doing
 
 `GET /api/v1/workflows/{id}/triggers` (`list-workflow-triggers`)
 
-Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like.
+Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like.
 
 A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
 
@@ -400,6 +517,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
     "nextCheckAt": "2026-01-02T15:04:05Z",
     "nodeId": "string",
     "nodeType": "string",
+    "ownProblem": "unreachable",
     "problem": "unreachable",
     "since": "2026-01-02T15:04:05Z",
     "state": "starting"
@@ -407,7 +525,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
 ]
 ```
 
-Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
+Can be missing: `lastCheckAt`, `nextCheckAt`, `ownProblem`, `problem`, `since`.
 
 | Field | Description |
 | --- | --- |
@@ -415,7 +533,8 @@ Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
 | `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
 | `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. |
 | `nodeId` | The trigger node. |
-| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
 | `since` | When the problem began or, without one, when the connection was opened. |
 | `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. One of `starting`, `ok`, `waiting` or `failing`. |
 
@@ -604,7 +723,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 | Body field (the body is optional) | Type | Description |
 | --- | --- | --- |
 | `destinationMode` | string | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. One of `inclusive` or `exclusive`. |
-| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. |
+| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph. |
 | `input` | any | The item the run starts with: a JSON object. Omit it, or send null, for an empty item. |
 | `test` | boolean | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
 | `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
@@ -750,7 +869,7 @@ A [workspace session](/guides/embed-sessions/#workspace-sessions) needs `workflo
 
 Compiles the latest revision before pinning it as active.
 
-The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
@@ -761,6 +880,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
 | --- | --- | --- | --- |
 | `id` | path | string, required | Workflow identifier. |
 | `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends. |
+| `If-Match` | header | string | The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409. |
 
 **Answers** `200`:
 
@@ -796,6 +916,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -836,6 +967,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -996,6 +1138,17 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}" \
     "pinData": {},
     "schemaVersion": 0,
     "settings": {},
+    "staging": {
+      "allow": [
+        "string"
+      ],
+      "collections": {},
+      "credentials": {},
+      "dataTables": {},
+      "revision": 0,
+      "versionId": "string",
+      "workflows": {}
+    },
     "tags": [
       "string"
     ]
@@ -1102,7 +1255,7 @@ Can be missing: `actor`, `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `ac
 
 | Field | Description |
 | --- | --- |
-| `action` | One of `published`, `unpublished` or `restored`. |
+| `action` | staged and unstaged are changes to the workflow's staging side, which leave production as it is. One of `published`, `unpublished`, `restored`, `staged` or `unstaged`. |
 | `actor` | Who acted, where the actor is known. |
 | `actorId` | The host's identifier for the user an embed session acted for, as the host asserted it when minting the session. Not verified by KilasFlow. Absent for every other kind. |
 | `actorKeyId` | Identifier of the API key that acted. Absent for a session. |
@@ -1160,3 +1313,197 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/diagnostics" \
 Can be missing: `importedAt`, `source`.
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## Get a workflow's staging side
+
+`GET /api/v1/workflows/{id}/staging` (`get-workflow-staging`)
+
+Returns what is on staging and where it answers, the revision in production, the one a rollback goes back to, and what staging needs a counterpart for before the latest revision can go on it.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+
+**Answers** `200`:
+
+```json
+{
+  "active": false,
+  "baseUrl": "https://flows.example",
+  "endpoints": [
+    {
+      "authentication": "string",
+      "method": "string",
+      "nodeId": "string",
+      "parameters": [
+        "string"
+      ],
+      "pattern": "string",
+      "summary": "string",
+      "url": "https://flows.example",
+      "version": "string",
+      "workflowId": "string"
+    }
+  ],
+  "latest": {
+    "id": "string",
+    "revision": 0
+  },
+  "needs": [
+    {
+      "credentialType": "string",
+      "id": "string",
+      "kind": "credential",
+      "name": "string",
+      "nodes": [
+        {
+          "id": "string",
+          "name": "string"
+        }
+      ],
+      "using": "string",
+      "usingName": "string"
+    }
+  ],
+  "notices": [
+    {
+      "message": "string",
+      "nodeId": "string",
+      "nodeType": "string"
+    }
+  ],
+  "previous": {
+    "id": "string",
+    "revision": 0
+  },
+  "production": {
+    "id": "string",
+    "revision": 0
+  },
+  "stageable": false,
+  "staged": {
+    "id": "string",
+    "revision": 0
+  },
+  "stagedAt": "2026-01-02T15:04:05Z",
+  "workflowId": "string"
+}
+```
+
+Can be missing: `baseUrl`, `previous`, `production`, `staged`, `stagedAt`.
+
+| Field | Description |
+| --- | --- |
+| `active` | Whether staging answers requests. |
+| `baseUrl` | Where staging answers. It is the workspace's own, unlike production's and hard to guess. |
+| `endpoints` | The endpoints that answer on staging. |
+| `latest` | The newest saved revision. |
+| `needs` | What the latest revision uses and staging needs a counterpart for. Only what its API endpoints lead to counts: other triggers never run on staging. |
+| `notices` | What to look at after staging a revision. Empty otherwise. |
+| `previous` | The revision a rollback goes back to. Absent when there is none. |
+| `production` | The revision production runs. Absent when the workflow is not active. |
+| `stageable` | Whether the latest revision can go on staging: it needs an API Endpoint node that is switched on. |
+| `staged` | The revision on staging, or the last one that was. Promoting publishes this one. |
+
+## Put a revision on staging
+
+`PUT /api/v1/workflows/{id}/staging` (`stage-workflow`)
+
+Serves one revision of the workflow's API endpoints at the staging address, beside the published one.
+
+Staging has its own history of runs, static data and idempotency records, and reaches a credential, data table, workflow or vector collection only through the counterpart chosen for it: 422 names each that has none. Saving the workflow does not change staging; call this again to update it. Production is not touched, and no other trigger runs on staging.
+
+```sh
+curl -X PUT "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{}'
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allow` | array of string | What staging may use although there is only one, shared with production: workspace (the KilasFlow node), files (Read/Write Files), commands (Execute Command and the coding agent). It replaces the list chosen last. One of `workspace`, `files` or `commands`. |
+| `collections` | object | The same for the collections of the built-in vector store, by name. |
+| `credentials` | object | What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away. |
+| `dataTables` | object | The same for data tables, by id. |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision to put on staging. The latest one when omitted. |
+| `workflows` | object | The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data. |
+
+**Answers** `200` with the same body as [Get a workflow's staging side](#get-a-workflows-staging-side).
+
+## Take a workflow off staging
+
+`DELETE /api/v1/workflows/{id}/staging` (`unstage-workflow`)
+
+Its staging address answers 404 from the next request on. The choices are kept for the next time, and production is not touched.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends. |
+
+**Answers** `200` with the same body as [Get a workflow's staging side](#get-a-workflows-staging-side).
+
+## Publish the revision on staging
+
+`POST /api/v1/workflows/{id}/staging/promote` (`promote-workflow-staging`)
+
+Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names.
+
+A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/staging/promote" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes. |
+
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).
+
+## Go back to the revision published before
+
+`POST /api/v1/workflows/{id}/rollback` (`rollback-workflow`)
+
+Publishes the revision production ran before the one it runs now. Going back again goes back one further. 409 when there is none, or when versionId is not it. The draft and staging are not touched.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/rollback" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes. |
+
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).

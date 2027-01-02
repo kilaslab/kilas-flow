@@ -119,7 +119,7 @@ func NewLocal(options Options) (*Local, error) {
 		return nil, fmt.Errorf("codingagent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
 	}
 	if options.SignIn.Tenant != "" {
-		if !options.Confine {
+		if !options.Confine && !options.SignIn.Unconfined {
 			return nil, errors.New("codingagent.subscription_tenant needs codingagent.confine: without it every agent on this machine could read the sign-ins")
 		}
 		if !options.SignIn.MaxPermission.Valid() {
@@ -319,7 +319,7 @@ func (local *Local) lookAt(ctx context.Context, agent Agent) (path, reason strin
 	if err != nil {
 		return "", "the agents' state folder cannot be written"
 	}
-	defer os.RemoveAll(scratch)
+	defer func() { _ = removeTree(scratch) }()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	plan := launchPlan{Program: path, Home: scratch, Temp: scratch, Folder: scratch}
@@ -622,7 +622,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	if err != nil {
 		return Result{}, trouble("scratch", err)
 	}
-	defer os.RemoveAll(temp)
+	defer func() { _ = removeTree(temp) }()
 
 	plan := launchPlan{
 		Request: request, Program: program, Home: conversation.home(), Temp: temp, Folder: folder,
@@ -651,7 +651,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		if err != nil {
 			return Result{}, trouble("skills", err)
 		}
-		defer os.RemoveAll(root)
+		defer func() { _ = removeTree(root) }()
 		if plan.SkillSet, notes, err = local.prepareSkills(ctx, parent, plan, root, progress); err != nil {
 			return Result{}, trouble("skills", err)
 		}
@@ -1070,6 +1070,6 @@ func (local *Local) gitSays(ctx, parent context.Context, plan launchPlan, addres
 func empty(directory string) {
 	entries, _ := os.ReadDir(directory)
 	for _, entry := range entries {
-		_ = os.RemoveAll(filepath.Join(directory, entry.Name()))
+		_ = removeTree(filepath.Join(directory, entry.Name()))
 	}
 }

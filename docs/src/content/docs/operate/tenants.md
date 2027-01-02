@@ -99,7 +99,7 @@ curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $ACME_KEY" \
 | `workflow:read` | Read workflows, their versions, webhooks and exports. Validate and convert documents. Read runs and their files, the node list, and the names of credentials. |
 | `workflow:write` | Create, save, duplicate and restore workflows. Write schedules and variables. Includes `workflow:read`. |
 | `workflow:run` | Run workflows, retry and cancel runs, call published tools. Includes `workflow:read`. Running an unsaved draft also needs `workflow:write`. |
-| `workflow:activate` | Switch workflows on and off: the one in `workflowId`, or else only the ones made with this key. Includes `workflow:read`. |
+| `workflow:activate` | Switch workflows on and off: the one in `workflowId`, or else only the ones made with this key. Those also go on [staging](/concepts/api-endpoints/#staging), and back. Includes `workflow:read`. |
 | `datastore:read` | List and export data tables, read their rows and files. |
 | `datastore:write` | Insert, update and delete rows, import CSV, upload and clear files. Includes `datastore:read`. |
 
@@ -190,6 +190,9 @@ section. Only the operator key can do this, so a customer cannot raise their own
   is, and take it once there are runs again, as far as the service still has it: Telegram
   keeps updates for 24 hours, Kafka often keeps messages for 7 days, and a feed shows only
   its newest entries.
+- A polling trigger is still looked after about once an hour, without taking anything new. A
+  login that is refused meanwhile shows on the trigger beside the limit (`ownProblem` in
+  `GET /workflows/{id}/triggers`).
 - The limit can be passed by the runs that start while the last ones are counted, by a few
   more when several servers start runs at the same moment, and by what one poll finds. So
   bill by `used`, not by the limit. A customer never gets fewer runs than the limit.

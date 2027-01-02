@@ -124,3 +124,17 @@ func TestConvertToFileRefusesWhatItDoesNotWrite(t *testing.T) {
 		t.Fatalf("imported as %q, want the node", imported.Type)
 	}
 }
+
+// The order of the columns is a setting of this server's, which an export names and leaves out.
+func TestConvertToFileExportsWithoutItsColumns(t *testing.T) {
+	t.Parallel()
+
+	exported, lossy := exportOf(t, registry(t), workflow.Node{ID: "c", Name: "File", Type: n8n.ConvertToFileNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"operation": "csv", "options": map[string]any{"columns": "b,a", "onlyColumns": false, "delimiter": ";"}}})
+	if want := map[string]any{"delimiter": ";"}; !reflect.DeepEqual(exported.Parameters["options"], want) {
+		t.Errorf("options = %v, want %v", exported.Parameters["options"], want)
+	}
+	if len(lossy) != 1 || lossy[0].Field != "options.columns" {
+		t.Errorf("report = %+v, want the columns named", lossy)
+	}
+}

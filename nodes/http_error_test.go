@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -70,6 +71,41 @@ func TestHTTPRequestStatusErrorNamesTheStatusMethodURLAndBody(t *testing.T) {
 	}
 	if status.Body != upstreamFailure {
 		t.Errorf("status error body = %q, want %q", status.Body, upstreamFailure)
+	}
+}
+
+// A call the node's own timeout ended says so, and names the setting to raise.
+// Beside TestHTTPRequestStatusErrorNamesTheStatusMethodURLAndBody, which needs
+// a server that answers.
+func TestHTTPRequestTimeoutNamesItsLimitAndSetting(t *testing.T) {
+	t.Parallel()
+
+	for name, answerHeaders := range map[string]bool{"before the answer": false, "while the body arrives": true} {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if answerHeaders {
+				w.WriteHeader(http.StatusOK)
+				w.(http.Flusher).Flush()
+			}
+			<-release
+		}))
+		defer server.Close()
+		defer close(release)
+		node := httpNode(map[string]any{"url": server.URL, "requestTimeoutSeconds": 0.2})
+
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), node, workflow.NodeInput{}, engine.Request{})
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) ||
+			!strings.Contains(err.Error(), "longer than its timeout of 200ms") || !strings.Contains(err.Error(), "Request timeout (seconds)") {
+			t.Errorf("%s: error = %v, want the limit and the setting named", name, err)
+		}
+
+		// A run that ended first did not ask for too little time.
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		_, err = nodes.NewHTTPExecutor(localPolicy()).Execute(ctx, node, workflow.NodeInput{}, engine.Request{})
+		if err == nil || strings.Contains(err.Error(), "its timeout") {
+			t.Errorf("%s: error = %v, want the node's timeout left out when the run's context ended", name, err)
+		}
 	}
 }
 
@@ -231,5 +267,35 @@ func TestHTTPRequestErrorItemFieldsAreScrubbedOfTheCredential(t *testing.T) {
 	}
 	if strings.Contains(run.Error.Error(), secret) {
 		t.Errorf("the trace row's error = %q, want the credential withheld", run.Error)
+	}
+}
+
+// Run again, a step sends the requests of every item once more, so its error says that
+// some went out.
+func TestHTTPRequestErrorSaysWhichItemAndWhatWasSent(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	for paths, want := range map[string][2]string{
+		"/ok /ok /bad": {"item 3: ", "(the items before it were sent)"},
+		"/bad /ok":     {"item 1: ", "(no other item was sent)"},
+		"/bad":         {},
+	} {
+		items := []workflow.Item{}
+		for _, path := range strings.Fields(paths) {
+			items = append(items, workflow.Item{JSON: map[string]any{"path": path}})
+		}
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"method": "POST", "url": expr(server.URL + "{{ $json.path }}"),
+		}), workflow.NodeInput{"main": items}, engine.Request{})
+		var status *nodes.HTTPStatusError
+		if !errors.As(err, &status) || !strings.Contains(err.Error(), want[0]) || !strings.Contains(err.Error(), want[1]) ||
+			want[0] == "" && strings.Contains(err.Error(), "item") {
+			t.Errorf("%s: error = %v, want %q in it", paths, err, want)
+		}
 	}
 }

@@ -48,6 +48,17 @@ type Definition struct {
 	// carry the {message, node} object; n8n's own shape differs from node to
 	// node, and the HTTP Request node, for one, writes an object.
 	ErrorAsMessage bool `json:"-"`
+	// FailedItemOutput says where continueRegularOutput sends an item this node
+	// failed on when an error item on the first output would be wrong: the
+	// name of an output that takes the item as it came in, or
+	// workflow.FailedItemDropped for none. n8n's If hands such an item to its
+	// false branch and its Filter discards it; an error item on the first output
+	// would pass a Filter, or take an If's true branch, with none of its data.
+	// Empty is the error item on the first output, which other nodes write.
+	FailedItemOutput string `json:"-"`
+	// FailedItemOutputFor is FailedItemOutput for a node where it depends on the
+	// stored parameters, as a Switch's fallback does. Nil leaves FailedItemOutput.
+	FailedItemOutputFor func(parameters map[string]any) string `json:"-"`
 	// FormPage marks a node that serves a page of a hosted multi-page form
 	// (n8n's Form node). A form trigger in a workflow holding one answers its
 	// submission with the next page rather than an acknowledgement; marking
@@ -70,15 +81,18 @@ type Definition struct {
 	// Answers is workflow.NodeDefinition.Answers.
 	Answers bool `json:"-"`
 
-	DisplayName    string                   `json:"displayName"`
-	Description    string                   `json:"description,omitempty"`
-	Category       string                   `json:"category"`
-	Inputs         []workflow.Port          `json:"inputs"`
-	Outputs        []workflow.Port          `json:"outputs"`
-	Parameters     []PropertyDefinition     `json:"parameters"`
-	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
-	ExecutorID     string                   `json:"-"`
-	Validate       workflow.ConfigValidator `json:"-"`
+	DisplayName string          `json:"displayName"`
+	Description string          `json:"description,omitempty"`
+	Category    string          `json:"category"`
+	Inputs      []workflow.Port `json:"inputs"`
+	Outputs     []workflow.Port `json:"outputs"`
+	// PortsFromParameters says that PortsFor is set: Inputs and Outputs are
+	// those of a node with nothing configured. The registry writes it.
+	PortsFromParameters bool                     `json:"portsFromParameters,omitempty"`
+	Parameters          []PropertyDefinition     `json:"parameters"`
+	SharedSettings      []PropertyDefinition     `json:"sharedSettings"`
+	ExecutorID          string                   `json:"-"`
+	Validate            workflow.ConfigValidator `json:"-"`
 	// ValidateNew is workflow.NodeDefinition.ValidateNew.
 	ValidateNew workflow.ConfigValidator `json:"-"`
 
@@ -220,6 +234,10 @@ type Definition struct {
 	// server's own workspace: every other tenant is without it until the
 	// operator grants it by name; see home.go.
 	HomeOnly bool `json:"-"`
+	// Trial marks a built-in that is being tried out: it runs only on a server whose
+	// operator switched it on (Registry.SwitchOn), and a HomeOnly one cannot be
+	// granted to another tenant; see home.go.
+	Trial bool `json:"trial,omitempty" doc:"The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on"`
 	// ToolFormOf names the node type this one is the agent-tool form of. A
 	// tool form runs its base's executor with its base's credentials, so it
 	// can never be visible where its base is not: the registry refuses one
@@ -387,6 +405,9 @@ type CredentialRequirement struct {
 	// rule, so without this a node whose choice is computed is asked for the
 	// credential of each choice. Its Validate then says what it needs instead.
 	OnlyWhenFixed bool `json:"-"`
+	// StandIn is a credential type that, attached in place of this one, still
+	// lets the node run; see workflow.NodeDefinition.CredentialStandIns.
+	StandIn string `json:"-"`
 }
 
 // CredentialTypeParameter is a parameter naming a credential type the node
@@ -485,6 +506,9 @@ type Registry struct {
 	// alone; see home.go.
 	home     string
 	homeOnly map[string]struct{}
+	// trials are the types that are being tried out, and whether this server's
+	// operator switched each on.
+	trials map[string]bool
 }
 
 type definitionKey struct {
@@ -537,9 +561,11 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	definition.PortsFromParameters = definition.PortsFor != nil
 	// The picker's search terms come from the catalogue's own table, whatever
 	// registered the definition; see catalogueAliases.
 	definition = withCatalogueAliases(definition)
+	definition = withOldResults(definition)
 
 	if source != SourceBuiltin && strings.HasPrefix(definition.Type, BuiltinPrefix) {
 		return fmt.Errorf("node type %q claims the reserved %q namespace, which only built-in nodes may use", definition.Type, BuiltinPrefix)
@@ -581,11 +607,25 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	slices.SortFunc(versions, func(left, right workflow.TypeVersion) int { return right.Compare(left) })
 	registry.versions[definition.Type] = versions
 	registry.indexScope(definition.Type, tenants)
+	if read := readTexts(definition); read != nil {
+		workflow.NoteTextReader(definition.Type, definition.Version, func(parameters map[string]any) bool {
+			_, holdsText := read(parameters)
+			return holdsText
+		})
+	}
 	if definition.HomeOnly {
 		if registry.homeOnly == nil {
 			registry.homeOnly = map[string]struct{}{}
 		}
 		registry.homeOnly[definition.Type] = struct{}{}
+	}
+	if definition.Trial {
+		if registry.trials == nil {
+			registry.trials = map[string]bool{}
+		}
+		if _, known := registry.trials[definition.Type]; !known {
+			registry.trials[definition.Type] = false
+		}
 	}
 	return nil
 }
@@ -712,19 +752,20 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 // Its callbacks read the definition they are given and never change it.
 func compileDefinition(definition Definition) workflow.NodeDefinition {
 	return workflow.NodeDefinition{
-		Type:           definition.Type,
-		Version:        definition.Version,
-		LoopEntry:      definition.LoopEntry,
-		Transaction:    definition.Transaction,
-		ReentryPoint:   definition.ReentryPoint,
-		WholeBatch:     definition.WholeBatch,
-		WholeBatchFor:  definition.WholeBatchFor,
-		ErrorAsMessage: definition.ErrorAsMessage,
-		Pauses:         definition.Pauses,
-		Harmless:       definition.Harmless,
-		AsksFirst:      definition.AsksFirst,
-		Answers:        definition.Answers,
-		AttachmentRoot: attachmentRoot(definition),
+		Type:             definition.Type,
+		Version:          definition.Version,
+		LoopEntry:        definition.LoopEntry,
+		Transaction:      definition.Transaction,
+		ReentryPoint:     definition.ReentryPoint,
+		WholeBatch:       definition.WholeBatch,
+		WholeBatchFor:    definition.WholeBatchFor,
+		ErrorAsMessage:   definition.ErrorAsMessage,
+		FailedItemOutput: definition.FailedItemOutput,
+		Pauses:           definition.Pauses,
+		Harmless:         definition.Harmless,
+		AsksFirst:        definition.AsksFirst,
+		Answers:          definition.Answers,
+		AttachmentRoot:   attachmentRoot(definition),
 		// Clipped, so appending to a shared list copies it.
 		Inputs:             slices.Clip(slices.Clone(definition.Inputs)),
 		Outputs:            slices.Clip(slices.Clone(definition.Outputs)),
@@ -737,8 +778,11 @@ func compileDefinition(definition Definition) workflow.NodeDefinition {
 		// What counts as left empty is one rule, shared with the editor's
 		// live check (property.RequiredValueMissing).
 		ParameterMissing:    parameterMissing(definition.Parameters),
+		ReadTexts:           readTexts(definition),
+		UnreadTexts:         unreadTexts(definition),
 		PortsFor:            definition.PortsFor,
 		RequiredInputsFor:   definition.RequiredInputsFor,
+		FailedItemOutputFor: definition.FailedItemOutputFor,
 		RequiredCredentials: requiredCredentials(definition),
 		// A requirement shown only for some parameter values — the credential
 		// of one Authentication choice — is asked of a node only when its
@@ -746,6 +790,7 @@ func compileDefinition(definition Definition) workflow.NodeDefinition {
 		RequiredCredentialsFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
 			return visibleRequiredCredentials(definition, parameters, typeVersion.String())
 		},
+		CredentialStandIns:   credentialStandIns(definition),
 		CredentialTypes:      declaredCredentials(definition),
 		AcceptsCredential:    definition.AcceptsCredential,
 		ExecutorID:           definition.ExecutorID,
@@ -792,6 +837,21 @@ func requiredCredentials(definition Definition) []string {
 		return nil
 	}
 	return required
+}
+
+// credentialStandIns is the StandIn of each credential that names one.
+func credentialStandIns(definition Definition) map[string]string {
+	var standIns map[string]string
+	for _, declared := range definition.Credentials {
+		if declared.StandIn == "" {
+			continue
+		}
+		if standIns == nil {
+			standIns = map[string]string{}
+		}
+		standIns[declared.Type] = declared.StandIn
+	}
+	return standIns
 }
 
 // visibleRequiredCredentials lists the required credential types whose
@@ -1035,6 +1095,9 @@ func validateProperties(nodeType, group string, properties []PropertyDefinition)
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
 		if err := propertypkg.ValidateOperations(declared.Kind, declared.TypeOptions); err != nil {
+			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
+		}
+		if err := propertypkg.ValidateFieldNames(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
 		if err := propertypkg.ValidateRepeatedNames(declared.Kind, declared.TypeOptions); err != nil {
@@ -1373,8 +1436,10 @@ type (
 	PropertyGroup      = propertypkg.PropertyGroup
 	TypeOptions        = propertypkg.TypeOptions
 	// Editor and EditorLanguage are a string field's code-editor request.
-	Editor              = propertypkg.Editor
-	EditorLanguage      = propertypkg.EditorLanguage
+	Editor         = propertypkg.Editor
+	EditorLanguage = propertypkg.EditorLanguage
+	// FieldNames is how many names of fields a string field holds.
+	FieldNames          = propertypkg.FieldNames
 	VisibilityCondition = propertypkg.VisibilityCondition
 	// Visibility is the full display rule — show and hide groups, several
 	// accepted values per key.
@@ -1422,6 +1487,12 @@ const (
 	EditorLanguageGo         = propertypkg.EditorLanguageGo
 	EditorLanguagePython     = propertypkg.EditorLanguagePython
 	EditorLanguageJSON       = propertypkg.EditorLanguageJSON
+)
+
+// What a string field that holds names of fields asks for.
+const (
+	FieldNamesOne  = propertypkg.FieldNamesOne
+	FieldNamesList = propertypkg.FieldNamesList
 )
 
 // KnownPropertyKinds is the closed set, in a stable order.

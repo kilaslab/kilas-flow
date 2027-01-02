@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -85,8 +86,10 @@ const maxChatMemoryWindow = managerReadCeiling / 2
 
 // sessionKeyDescription is the Session key's text in every memory node.
 const sessionKeyDescription = "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. " +
-	"For a text in front, write one expression: {{ $json.phone && 'wa-' + $json.phone }}. It fails when the phone is missing. " +
-	"With the text outside the expression, everyone without a phone would share one conversation."
+	"It can have a text in front: wa-{{ $json.phone }}. The step fails when the phone is missing, so that people without one don't share a conversation."
+
+const sharedSessionBefore = "With a text in front of an expression that comes to nothing, everyone without a value shares one conversation. " +
+	"So do two memory nodes whose names are as long as each other and not in Latin letters."
 
 // memorySessionParameters are the session-key fields every memory shares, in
 // n8n's names, so a key travels across an import unchanged.
@@ -135,9 +138,10 @@ func memoryPostgresChatNode() node.Definition {
 		Credentials:    []node.CredentialRequirement{{Type: "postgres", Required: true}},
 		Outputs:        []workflow.Port{{Name: "memory", Kind: workflow.ConnectionMemory}},
 		Parameters:     parameters,
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryPostgresChatExecutorID,
 		Validate:       validateMemoryPostgresChat,
+		ValidateNew:    checkMemoryNumbers,
 		Codex:          memoryCodex(),
 	}
 }
@@ -146,8 +150,8 @@ func memoryRedisChatNode() node.Definition {
 	session := memorySessionParameters()
 	// The key is the Redis key itself, as n8n and LangChain write it, so the
 	// only place a namespace can go is the key's own expression.
-	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, inside the expression: {{ $json.sessionId && 'myapp:chat:' + $json.sessionId }}. " +
-		"Outside it, everyone without a session ID would share one conversation."
+	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here: myapp:chat:{{ $json.sessionId }}. " +
+		"The step fails when the session ID is missing, so that people without one don't share a conversation."
 	parameters := append(session,
 		node.PropertyDefinition{
 			Key: "sessionTTL", Label: "Session time to live (seconds)", Kind: node.PropertyNumber, Default: float64(0),
@@ -167,9 +171,10 @@ func memoryRedisChatNode() node.Definition {
 		Credentials:    []node.CredentialRequirement{{Type: RedisCredentialType, Required: true}},
 		Outputs:        []workflow.Port{{Name: "memory", Kind: workflow.ConnectionMemory}},
 		Parameters:     parameters,
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryRedisChatExecutorID,
 		Validate:       validateMemoryRedisChat,
+		ValidateNew:    checkMemoryNumbers,
 		Codex:          memoryCodex(),
 	}
 }
@@ -282,6 +287,7 @@ func memoryManagerNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MemoryManagerExecutorID,
 		Validate:       validateMemoryManager,
+		ValidateNew:    checkMemoryManager,
 		// One operation per batch, on the first item, as n8n's node runs:
 		// split into one-item calls it would repeat an insert per item.
 		WholeBatch: true,
@@ -333,6 +339,31 @@ func validateMemoryManager(n workflow.Node) error {
 	return nil
 }
 
+// checkMemoryManager refuses what the manager reads as another value: an
+// unknown insert or delete mode as the first one, and a count of nothing.
+func checkMemoryManager(n workflow.Node) error {
+	switch mode := statementText(n.Parameters, "mode"); mode {
+	case memoryManagerInsert:
+		switch insert := statementText(n.Parameters, "insertMode"); insert {
+		case "", memoryInsertAppend, memoryInsertOverride, "expression":
+		default:
+			return fmt.Errorf("insertMode must be %q or %q, got %q", memoryInsertAppend, memoryInsertOverride, insert)
+		}
+	case memoryManagerDelete:
+		switch remove := statementText(n.Parameters, "deleteMode"); remove {
+		case "", memoryDeleteLastN:
+			if count := n.Parameters["lastMessagesCount"]; !unwritten(count) {
+				_, err := wholeInRange(count, "lastMessagesCount", 1, math.MaxInt32)
+				return err
+			}
+		case memoryDeleteAll, "expression":
+		default:
+			return fmt.Errorf("deleteMode must be %q or %q, got %q", memoryDeleteLastN, memoryDeleteAll, remove)
+		}
+	}
+	return nil
+}
+
 // executeExternalMemory emits a memory descriptor naming its backend and the
 // credential it connects with. Like Simple Memory's, it carries the raw
 // parameters: the session key is resolved against the item the agent is
@@ -352,8 +383,21 @@ func executeExternalMemory(backend, credentialType string) engine.ExecutorFunc {
 			"nodeName":     ir.Name,
 			"parameters":   parameters,
 			"credentialId": strings.TrimSpace(ir.Credentials[credentialType]),
+			sharedKeyKey:   workflow.KeepsOldResults(ir.Settings),
 		}}}}}, nil
 	}
+}
+
+// sharedKeyKey marks the descriptor of a memory node that was saved when a session key whose
+// expression came to nothing was still taken.
+const sharedKeyKey = "sharedKey"
+
+// refuseSharedSession is refuseSharedKey for the session key of a memory node.
+func refuseSharedSession(descriptor, raw, resolved map[string]any, context expression.Context) error {
+	if kept, _ := descriptor[sharedKeyKey].(bool); kept {
+		return nil
+	}
+	return refuseSharedKey(raw["sessionKey"], strings.TrimSpace(textValue(resolved["sessionKey"], "")), "Session key", context)
 }
 
 // memorySources is what turning a memory descriptor into a store needs: the
@@ -392,11 +436,15 @@ func (sources memorySources) bind(owner string, descriptor map[string]any, item 
 	}
 
 	raw, _ := descriptor["parameters"].(map[string]any)
-	resolved, err := expression.Resolve(raw, expressionContext(item, input, request, index))
+	context := expressionContext(item, input, request, index)
+	resolved, err := expression.Resolve(raw, context)
 	if err != nil {
 		return memoryBinding{}, false, err
 	}
 	memoryNode := textValue(descriptor["nodeName"], owner)
+	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
+		return memoryBinding{}, false, fmt.Errorf("memory node %q: %w", memoryNode, err)
+	}
 	key := strings.TrimSpace(textValue(resolved["sessionKey"], ""))
 	if key == "" && textValue(resolved["sessionIdType"], sessionIDTypeFromInput) == sessionIDTypeFromInput {
 		// n8n's fromInput reads the chat trigger's sessionId; a workflow
@@ -587,21 +635,34 @@ type postgresChatMemory struct {
 
 var _ ai.ManagedMemory = (*postgresChatMemory)(nil)
 
-// open connects and makes sure the table exists. CREATE TABLE IF NOT EXISTS
-// is what LangChain runs before its first statement, so an imported n8n
-// workflow pointed at an empty database works the way it did there; the
-// statement never alters a table that is already there.
-func (memory *postgresChatMemory) open(ctx context.Context) (*sqlnode.Connection, error) {
-	connection, err := openCustomerPostgres(ctx, memory.request, memory.credentialID, memory.guard)
+// connect opens the customer's database. The table is not looked for: who finds
+// none makes it.
+func (memory *postgresChatMemory) connect(ctx context.Context) (*sqlnode.Connection, error) {
+	return openCustomerPostgres(ctx, memory.request, memory.credentialID, memory.guard)
+}
+
+// createTable makes the table LangChain's memory makes, so an imported n8n
+// workflow pointed at an empty database works the way it did there. Creating
+// one that is there needs the right to create tables all the same, so it is
+// done only when there is none. CREATE TABLE IF NOT EXISTS fails when two
+// runs send it at the same moment, so they take turns.
+func (memory *postgresChatMemory) createTable(ctx context.Context, connection *sqlnode.Connection) error {
+	_, err := connection.ExecuteBatch(ctx, []sqlnode.Statement{
+		memory.takeTurns(""),
+		{SQL: fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id SERIAL PRIMARY KEY, session_id VARCHAR(255) NOT NULL, message JSONB NOT NULL)`, quote(memory.table))},
+	}, sqlnode.DefaultLimits())
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("prepare the chat history table %q: %w", memory.table, err)
 	}
-	statement := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id SERIAL PRIMARY KEY, session_id VARCHAR(255) NOT NULL, message JSONB NOT NULL)`, quote(memory.table))
-	if _, err := connection.Execute(ctx, statement, nil, sqlnode.DefaultLimits()); err != nil {
-		_ = connection.Close()
-		return nil, fmt.Errorf("prepare the chat history table %q: %w", memory.table, err)
-	}
-	return connection, nil
+	return nil
+}
+
+// takeTurns holds off the other runs that write this conversation, or make the
+// table when sessionID is empty, until the transaction ends. Without it the
+// rows of two runs are numbered in turns, and a question is read back with the
+// answer to another one.
+func (memory *postgresChatMemory) takeTurns(sessionID string) sqlnode.Statement {
+	return sqlnode.Statement{SQL: `SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))`, Parameters: []any{"chat memory " + memory.table, sessionID}}
 }
 
 func (memory *postgresChatMemory) Load(ctx context.Context, session ai.SessionKey) ([]ai.Message, error) {
@@ -611,12 +672,18 @@ func (memory *postgresChatMemory) Load(ctx context.Context, session ai.SessionKe
 // LoadWithPolicy reads the newest MaxMessages messages, oldest first. Age is
 // not a bound here: n8n's memory has none, and the table is the customer's.
 func (memory *postgresChatMemory) LoadWithPolicy(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
-	connection, err := memory.open(ctx)
+	connection, err := memory.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer connection.Close()
-	return memory.read(ctx, connection, session, retention)
+	messages, err := memory.read(ctx, connection, session, retention)
+	if missingTable(err) {
+		// Made before the model is asked, so a user who may not make it is
+		// told before the answer is paid for.
+		return nil, memory.createTable(ctx, connection)
+	}
+	return messages, err
 }
 
 // ReadHistory implements chatHistorySource: the conversation read for a
@@ -624,7 +691,7 @@ func (memory *postgresChatMemory) LoadWithPolicy(ctx context.Context, session ai
 // so the read must not create a table in the customer's database, and a
 // table that does not exist yet (SQLSTATE 42P01) holds no conversation.
 func (memory *postgresChatMemory) ReadHistory(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
-	connection, err := openCustomerPostgres(ctx, memory.request, memory.credentialID, memory.guard)
+	connection, err := memory.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -675,17 +742,24 @@ func (memory *postgresChatMemory) AppendWithPolicy(ctx context.Context, session 
 	if len(rows) == 0 {
 		return nil
 	}
-	connection, err := memory.open(ctx)
+	connection, err := memory.connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer connection.Close()
 	statement := fmt.Sprintf(`INSERT INTO %s (session_id, message) VALUES ($1, $2::jsonb)`, quote(memory.table))
-	batch := make([]sqlnode.Statement, 0, len(rows))
+	batch := append(make([]sqlnode.Statement, 0, len(rows)+1), memory.takeTurns(session.SessionID))
 	for _, row := range rows {
 		batch = append(batch, sqlnode.Statement{SQL: statement, Parameters: []any{session.SessionID, row}})
 	}
-	if _, err := connection.ExecuteBatch(ctx, batch, sqlnode.DefaultLimits()); err != nil {
+	_, err = connection.ExecuteBatch(ctx, batch, sqlnode.DefaultLimits())
+	if missingTable(err) {
+		if err := memory.createTable(ctx, connection); err != nil {
+			return err
+		}
+		_, err = connection.ExecuteBatch(ctx, batch, sqlnode.DefaultLimits())
+	}
+	if err != nil {
 		return fmt.Errorf("write the chat history: %w", err)
 	}
 	return nil
@@ -695,26 +769,26 @@ func (memory *postgresChatMemory) DeleteLast(ctx context.Context, session ai.Ses
 	if count <= 0 {
 		return nil
 	}
-	connection, err := memory.open(ctx)
+	connection, err := memory.connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer connection.Close()
 	statement := fmt.Sprintf(`DELETE FROM %[1]s WHERE id IN (SELECT id FROM %[1]s WHERE session_id = $1 ORDER BY id DESC LIMIT $2)`, quote(memory.table))
-	if _, err := connection.Execute(ctx, statement, []any{session.SessionID, count}, sqlnode.DefaultLimits()); err != nil {
+	if _, err := connection.Execute(ctx, statement, []any{session.SessionID, count}, sqlnode.DefaultLimits()); err != nil && !missingTable(err) {
 		return fmt.Errorf("delete from the chat history: %w", err)
 	}
 	return nil
 }
 
 func (memory *postgresChatMemory) Clear(ctx context.Context, session ai.SessionKey) error {
-	connection, err := memory.open(ctx)
+	connection, err := memory.connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer connection.Close()
 	statement := fmt.Sprintf(`DELETE FROM %s WHERE session_id = $1`, quote(memory.table))
-	if _, err := connection.Execute(ctx, statement, []any{session.SessionID}, sqlnode.DefaultLimits()); err != nil {
+	if _, err := connection.Execute(ctx, statement, []any{session.SessionID}, sqlnode.DefaultLimits()); err != nil && !missingTable(err) {
 		return fmt.Errorf("clear the chat history: %w", err)
 	}
 	return nil
@@ -929,14 +1003,21 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	switch mode := textValue(parameters["mode"], memoryManagerLoad); mode {
 	case memoryManagerLoad:
 	case memoryManagerInsert:
-		if textValue(parameters["insertMode"], memoryInsertAppend) == memoryInsertOverride {
-			if err := managed.Clear(ctx, binding.session); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-		}
 		messages, err := managerMessages(parameters["messages"])
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if textValue(parameters["insertMode"], memoryInsertAppend) == memoryInsertOverride {
+			// Checked first: a message that came to nothing would be all that
+			// is left of the conversation.
+			for index, message := range messages {
+				if strings.TrimSpace(message.Content) == "" {
+					return nil, fmt.Errorf("node %q: message %d is empty, so the conversation is left as it is; check the expression and the field it reads", ir.Name, index+1)
+				}
+			}
+			if err := managed.Clear(ctx, binding.session); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		if err := managed.AppendWithPolicy(ctx, binding.session, messages, binding.policy); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -947,7 +1028,11 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 		} else {
 			count := 2
 			if value, present := parameters["lastMessagesCount"]; present {
-				count = int(numberValue(value))
+				number, isNumber := numberIn(value)
+				if !isNumber {
+					return nil, fmt.Errorf("node %q: lastMessagesCount must be a number, got %q", ir.Name, textValue(value, ""))
+				}
+				count = int(number)
 			}
 			err = managed.DeleteLast(ctx, binding.session, count)
 		}
@@ -966,7 +1051,14 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))}, nil
+	produced := managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))
+	// The conversation is the first item's, and so is every message of it.
+	ends := make([]int, len(items))
+	for index := range ends {
+		ends[index] = len(produced)
+	}
+	workflow.PairMade(ir.ID, items, produced, ends)
+	return workflow.NodeOutput{produced}, nil
 }
 
 // managerGroups reads options.groupMessages, on by default as in n8n.
@@ -1033,10 +1125,12 @@ func langChainClass(role ai.Role) string {
 func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item {
 	values := make([]map[string]any, 0, len(messages))
 	if simplify {
-		for index := 0; index < len(messages); index += 2 {
+		for index := 0; index < len(messages); index++ {
 			exchange := map[string]any{langChainType(messages[index].Role): messages[index].Content}
-			if index+1 < len(messages) {
-				exchange[langChainType(messages[index+1].Role)] = messages[index+1].Content
+			// Two of one kind in a row do not fit in one object.
+			if index+1 < len(messages) && messages[index+1].Role != messages[index].Role {
+				index++
+				exchange[langChainType(messages[index].Role)] = messages[index].Content
 			}
 			values = append(values, exchange)
 		}
@@ -1056,7 +1150,7 @@ func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item 
 		for _, value := range values {
 			list = append(list, value)
 		}
-		return []workflow.Item{{JSON: map[string]any{"messages": list}}}
+		return []workflow.Item{{JSON: map[string]any{"messages": list, "messagesCount": float64(len(list))}}}
 	}
 	items := make([]workflow.Item, 0, len(values))
 	for _, value := range values {

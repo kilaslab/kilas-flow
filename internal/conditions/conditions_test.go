@@ -152,6 +152,34 @@ func TestADateBesideATextIsItsText(t *testing.T) {
 	}
 }
 
+// A date alone in a field is written without the .000 that it has inside a longer text,
+// and one from a data table is in UTC, so "is equal to" was false for the same moment.
+func TestADateIsEqualToTheSameMomentInAnotherForm(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 2, 1, 0, 30, 0, 0, time.FixedZone("", 7*3600))
+	for name, test := range map[string]struct {
+		left, right any
+		same        bool
+	}{
+		"with milliseconds":    {date, "2026-02-01T00:30:00.000+07:00", true},
+		"the text on the left": {"2026-02-01T00:30:00.000+07:00", date, true},
+		"two dates":            {date, date.UTC(), true},
+		"another offset":       {date, "2026-01-31T17:30:00Z", true},
+		"another moment":       {date, "2026-02-01T00:30:00.001+07:00", false},
+		"no offset":            {date, "2026-02-01T00:30:00", false},
+		"no date":              {date, "tomorrow", false},
+		"nothing":              {date, nil, false},
+		"two texts":            {"2026-02-01T00:30:00+07:00", "2026-02-01T00:30:00.000+07:00", false},
+	} {
+		for operation, want := range map[string]bool{"equals": test.same, "notEquals": !test.same} {
+			condition := conditions.Condition{LeftValue: test.left, Operator: op(conditions.TypeString, operation), RightValue: test.right}
+			if got, err := conditions.Match(condition, conditions.Options{CaseSensitive: true}); err != nil || got != want {
+				t.Errorf("%s, %s = %t, %v, want %t", name, operation, got, err, want)
+			}
+		}
+	}
+}
+
 // Several conditions, joined. IF used to accept exactly one, which made every
 // "A and B" workflow unimportable.
 func TestCombinatorsJoinSeveralConditions(t *testing.T) {
@@ -340,8 +368,8 @@ func TestAPatternHasASize(t *testing.T) {
 // conversion recognises `"true"`/`"false"` and anything its `Number()` reads as
 // exactly 0 or 1, and falls back to JavaScript truthiness for the rest, which is
 // why `"yes"` — and `"no"` — are both true there; its number conversion is
-// `Number()`, where an empty string is zero; and a value that is not there
-// routes the item rather than failing the run.
+// `Number()`, but for an empty string, which is no value since IF 2.3; and a value
+// that is not there routes the item rather than failing the run.
 func TestLooseConversionFollowsN8nsOwnTable(t *testing.T) {
 	t.Parallel()
 
@@ -378,8 +406,9 @@ func TestLooseConversionFollowsN8nsOwnTable(t *testing.T) {
 		`"" is greater than 4`:              {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
 		`a missing field is greater than 4`: {conditions.Condition{LeftValue: missing, Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
 		`true is greater than 4`:            {conditions.Condition{LeftValue: true, Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
-		// JavaScript's Number('') is 0, so an empty field compares as zero.
-		`"" equals 0`: {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "equals"), RightValue: float64(0)}, true},
+		// An open field is no number, and counts as zero only by size, as null does.
+		`"" equals 0`:     {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "equals"), RightValue: float64(0)}, false},
+		`"" is at most 0`: {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "lte"), RightValue: float64(0)}, true},
 		// Null is coerced to zero in a relational comparison and is not equal to
 		// it; undefined satisfies neither.
 		`null is at most 0`:            {conditions.Condition{LeftValue: nil, Operator: op(conditions.TypeNumber, "lte"), RightValue: float64(0)}, true},
@@ -473,12 +502,55 @@ func TestLooseConversionStillNamesAnUnconvertibleValue(t *testing.T) {
 		t.Errorf(`Match("maybe") = %t, %v; want true with no error`, matched, err)
 	}
 
-	// Strict still refuses a value of the wrong type, and an empty number is a
-	// value of the wrong type there: n8n refuses it as well.
-	if _, err := conditions.Match(conditions.Condition{
-		LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4),
-	}, conditions.Options{CaseSensitive: true, TypeValidation: conditions.ValidationStrict}); err == nil {
-		t.Error("strict accepted an empty string as a number")
+	// Strict still refuses a value of the wrong type. An empty text is none, and was one
+	// for the conditions of n8n's versions before.
+	for version, refused := range map[int]bool{0: false, 2: true} {
+		if _, err := conditions.Match(conditions.Condition{
+			LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4),
+		}, conditions.Options{Version: version, TypeValidation: conditions.ValidationStrict}); (err != nil) != refused {
+			t.Errorf("strict, version %d, an empty string as a number: error = %v", version, err)
+		}
+	}
+}
+
+// What n8n 3.7.9 answers for each value, by the version of its conditions: T for true. The
+// strings were read off runs of its If node. Before020 is how version 0.1.0 of this server
+// answered, whatever the conditions say.
+func TestAnEmptyFieldIsComparedAsInTheVersionItWasWrittenFor(t *testing.T) {
+	t.Parallel()
+	values := []any{"", "  ", []any{}, nil, float64(0), "0", false}
+	for _, test := range []struct {
+		options conditions.Options
+		kind    conditions.ValueType
+		right   any
+		want    map[string]string
+	}{
+		{conditions.Options{}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "TTTT...", "notEmpty": "....TTT", "equals": "....TTT", "notEquals": "TTTT...", "lte": "TTTTTTT", "gt": "......."}},
+		{conditions.Options{}, conditions.TypeNumber, "", map[string]string{"equals": "TTTT...", "notEquals": "....TTT", "gte": "TTTTTTT"}},
+		{conditions.Options{Version: 3}, conditions.TypeNumber, float64(0), map[string]string{"empty": "TTTT...", "equals": "....TTT"}},
+		{conditions.Options{Version: 2}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "...T...", "notEmpty": "TTT.TTT", "equals": "TTT.TTT", "notEquals": "...T...", "lte": "TTTTTTT"}},
+		{conditions.Options{Before020: true}, conditions.TypeNumber, float64(0), map[string]string{"empty": "...T...", "equals": "TTT.TTT"}},
+		{conditions.Options{Version: 1, AsIs: true, EmptyLists: true}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "T.TT...", "notEmpty": ".T..TTT", "equals": "....T..", "notEquals": "TTTT.TT", "smallerEqual": "TTTTTTT"}},
+		{conditions.Options{}, conditions.TypeBoolean, nil, map[string]string{"true": ".T....."}},
+		{conditions.Options{Version: 1}, conditions.TypeBoolean, nil, map[string]string{"true": ".TT..T."}},
+		{conditions.Options{Version: 1, Before020: true}, conditions.TypeBoolean, nil, map[string]string{"true": ".T....."}},
+	} {
+		for operation, want := range test.want {
+			var got strings.Builder
+			for _, value := range values {
+				matched, err := conditions.Match(conditions.Condition{LeftValue: value, Operator: op(test.kind, operation), RightValue: test.right}, test.options)
+				if err != nil {
+					t.Fatalf("%+v: %#v %s: %v", test.options, value, operation, err)
+				}
+				got.WriteString(map[bool]string{true: "T", false: "."}[matched])
+			}
+			if got.String() != want {
+				t.Errorf("%+v: %s %#v = %s, want %s", test.options, operation, test.right, got.String(), want)
+			}
+		}
 	}
 }
 
@@ -522,5 +594,59 @@ func TestBothSpellingsOfTheCountComparisonsRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The first version of n8n's If and Filter took a list with nothing in it for an
+// empty text, which a filter imported from one asks for.
+func TestAnEmptyListIsAnEmptyTextWhereTheFilterSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		value      any
+		emptyLists bool
+		empty      bool
+	}{{[]any{}, true, true}, {[]any{}, false, false}, {[]any{"a"}, true, false}, {"", true, true}, {"a", true, false}, {nil, true, true}} {
+		for operation, want := range map[string]bool{"empty": test.empty, "notEmpty": !test.empty} {
+			filter, err := conditions.Parse(map[string]any{
+				"conditions": []any{map[string]any{"leftValue": test.value, "operator": map[string]any{"type": "string", "operation": operation}}},
+				"options":    map[string]any{"emptyLists": test.emptyLists},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := conditions.Match(filter.Conditions[0], filter.Options); err != nil || got != want {
+				t.Errorf("%#v %s with emptyLists %v = %v, %v, want %v", test.value, operation, test.emptyLists, got, err, want)
+			}
+		}
+	}
+}
+
+// Stripe and Telegram send seconds, JavaScript counts milliseconds, and Slack writes a
+// time as text.
+func TestALooseDateConditionReadsATimestamp(t *testing.T) {
+	t.Parallel()
+
+	same := func(value any, options conditions.Options) (bool, error) {
+		return conditions.Match(conditions.Condition{
+			LeftValue: value, Operator: op(conditions.TypeDateTime, "equals"), RightValue: "2026-01-01T00:00:00Z",
+		}, options)
+	}
+	for _, value := range []any{float64(1767225600), float64(1767225600000), "1767225600", "1767225600000", " 1767225600.000000"} {
+		if got, err := same(value, conditions.Options{}); err != nil || !got {
+			t.Errorf("%#v is the first of January = %t, %v; want true", value, got, err)
+		}
+		if _, err := same(value, conditions.Options{TypeValidation: conditions.ValidationStrict}); err == nil {
+			t.Errorf("a strict condition took %#v for a date", value)
+		}
+	}
+	// These are dates written another way, or no dates at all.
+	for _, value := range []any{"2026", "20260101", "202601011345", "20260101134500", "0812345678901234", "1767225600 WIB"} {
+		if got, err := same(value, conditions.Options{}); err == nil {
+			t.Errorf("%#v was taken for a date, equal = %t", value, got)
+		}
+	}
+	// A workflow saved before 0.2.0 compares as it did.
+	if got, err := same(float64(1767225600), conditions.Options{Before020: true}); err != nil || got {
+		t.Errorf("with the old reading, seconds are the first of January = %t, %v", got, err)
 	}
 }

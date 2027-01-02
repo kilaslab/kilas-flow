@@ -28,6 +28,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/inbound"
@@ -35,6 +36,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -90,6 +92,11 @@ type Deps struct {
 	// TriggerStatus knows how polling and consuming triggers are doing. A nil
 	// store lists none.
 	TriggerStatus repository.TriggerStatusReader
+	// WebhookListens are the windows in which a webhook trigger takes one test
+	// request, and CanListen says which trigger types have them. A nil store
+	// answers 503.
+	WebhookListens repository.WebhookListenRepository
+	CanListen      func(nodeType string) bool
 	// CredentialRepairs tries failing triggers again when a person changes a
 	// credential. Nil leaves them to their next try.
 	CredentialRepairs repository.CredentialRepairs
@@ -122,6 +129,16 @@ type Deps struct {
 	// Endpoints serves tenant API endpoints under /endpoints. A nil handler
 	// answers "not implemented" there, like Webhook.
 	Endpoints http.Handler
+	// EndpointAddress is the API host (endpoints.public_url). Every request
+	// sent to it goes to Endpoints whatever its path, and the addresses the
+	// API gives name it. The zero value names no host.
+	EndpointAddress endpointaddr.Address
+	// HomeTenant is the server's own workspace. HostExempt is it too, or empty
+	// when it has to prove an API host like every other one.
+	HomeTenant string
+	HostExempt string
+	// HostDNS looks those records up. Nil is the machine's resolver.
+	HostDNS endpointaddr.Resolver
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer
@@ -275,6 +292,15 @@ type Deps struct {
 // those of many.
 const maxRequestHead = 64 << 10
 
+const (
+	// runsShare is the part of the memory from which on no more requests begin that start
+	// a run. It is less than what a run may wait in the line with (runmemory.Roomy), which
+	// is much faster than the queue.
+	runsShare = 0.65
+	// connectionsShare is the part from which on no more connections are accepted.
+	connectionsShare = 0.85
+)
+
 // Server owns the HTTP listener and the route tree.
 type Server struct {
 	cfg    config.Config
@@ -298,6 +324,13 @@ func NewServer(deps Deps) *Server {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Recover(deps.Logger))
 	router.Use(middleware.Logger(deps.Logger))
+	// The API host answers the API and nothing else: no dashboard, no /api and
+	// no sign-in. It is handed over before every gate below, which guard the
+	// instance's own surfaces; the endpoint pipeline authenticates its callers
+	// itself.
+	if deps.Endpoints != nil {
+		router.Use(apiHost(deps.EndpointAddress, deps.Endpoints))
+	}
 	// Ahead of the authentication gate, and that order is the point: a
 	// preflight carries no credential by definition — it is the browser asking
 	// whether it may send one — so a gate that answered it would refuse the
@@ -323,6 +356,7 @@ func NewServer(deps Deps) *Server {
 		Sessions:  deps.AuthIssuer,
 		Users:     deps.AuthStore,
 		Cookies:   sessionCookies(deps.Config),
+		Names:     middleware.NewNames(deps.SignIn.NewDefaults, deps.Config.Server.PublicURL),
 		APIPrefix: APIPrefix,
 	}))
 	// Mounted for every request, but inert unless a request carries an embed
@@ -346,6 +380,7 @@ func NewServer(deps Deps) *Server {
 	// workflow binding, while a session, a tenant-wide key and an
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
+	router.Use(middleware.RefuseStagingIDs)
 
 	documentsSignIn := deps.SignIn.On(context.Background())
 	if !documentsSignIn {
@@ -375,7 +410,7 @@ func NewServer(deps Deps) *Server {
 		Addr: deps.Config.Server.Addr(),
 		// Outside the router so that it wraps every request, including the
 		// ones a router middleware answers itself.
-		Handler:           shutdown.Release(stopping, router),
+		Handler:           shutdown.Release(stopping, inbound.Turns(runmemory.Requests{Share: runsShare}, startsRuns, router)),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
 		MaxHeaderBytes:    maxRequestHead,
 		IdleTimeout:       idleConnection,
@@ -385,6 +420,11 @@ func NewServer(deps Deps) *Server {
 	}
 
 	return srv
+}
+
+// startsRuns reports whether a request is for a webhook or an endpoint.
+func startsRuns(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, WebhookPrefix+"/") || strings.HasPrefix(r.URL.Path, handlers.EndpointPrefix+"/")
 }
 
 // openAPIConfig describes the generated document and the docs UI.
@@ -544,6 +584,9 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	defer s.stop(context.Canceled)
 	base := context.WithoutCancel(ctx)
 	s.http.BaseContext = func(net.Listener) context.Context { return base }
+
+	// After the memory limit is set, and around every other handler.
+	listener = inbound.Outside(s.http, listener, runmemory.Requests{Share: connectionsShare})
 
 	go func() {
 		s.log.Info("http server listening",

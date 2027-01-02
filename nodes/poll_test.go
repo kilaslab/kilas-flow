@@ -46,6 +46,11 @@ func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next 
 	return nil
 }
 
+func (store *oneTrigger) Defer(_ context.Context, _ repository.DuePoll, next time.Time, _ string) error {
+	store.row.NextPollAt = &next
+	return nil
+}
+
 func (store *oneTrigger) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
 	return true, nil
 }
@@ -72,7 +77,7 @@ func pollDaily(t *testing.T, handler poller.Handler, node workflow.Node, request
 	var queued []map[string]any
 	service, err := poller.New(poller.Options{
 		Cursors: store, Versions: store, Handlers: map[string]poller.Handler{node.Type: handler}, WorkerID: "w",
-		Queue: func(_ context.Context, _, _, _, _ string, payload json.RawMessage) error {
+		Queue: func(_ context.Context, _, _, _, _, _ string, payload json.RawMessage) error {
 			var item map[string]any
 			if err := json.Unmarshal(payload, &item); err != nil {
 				return err
@@ -436,7 +441,7 @@ func TestGmailCatchesUpWhenHistoryIsForgotten(t *testing.T) {
 		t.Errorf("took %d polls, want 2 batches of up to 100", polls)
 	}
 	since := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC).Unix()
-	if want := fmt.Sprintf("after:%d (is:unread)", since); mailbox.searches[len(mailbox.searches)-1].Get("q") != want {
+	if want := fmt.Sprintf("after:%d -in:scheduled (is:unread)", since); mailbox.searches[len(mailbox.searches)-1].Get("q") != want {
 		t.Errorf("searched %q, want %q: the trigger's own filter, since the last poll", mailbox.searches[len(mailbox.searches)-1].Get("q"), want)
 	}
 	if items[0]["id"] != "m6" {
@@ -453,15 +458,15 @@ func TestTheGmailTriggersFiltersHoldAfterTheFirstPoll(t *testing.T) {
 		q          string
 		labels     []string
 	}{
-		"a search":              {map[string]any{"q": "subject:invoice OR subject:receipt"}, "after:%d (subject:invoice OR subject:receipt)", nil},
-		"a search in filters":   {map[string]any{"filters": map[string]any{"q": "is:starred"}}, "after:%d (is:starred)", nil},
-		"a label's name":        {map[string]any{"filters": map[string]any{"labelIds": "orders"}}, "after:%d (label:orders)", nil},
-		"label IDs":             {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, "after:%d", []string{"Label_7"}},
-		"a sender, only unread": {map[string]any{"filters": map[string]any{"sender": "ada@example.com", "readStatus": "unread"}}, "after:%d (from:ada@example.com is:unread)", nil},
+		"a search":              {map[string]any{"q": "subject:invoice OR subject:receipt"}, "after:%d -in:scheduled (subject:invoice OR subject:receipt)", nil},
+		"a search in filters":   {map[string]any{"filters": map[string]any{"q": "is:starred"}}, "after:%d -in:scheduled (is:starred)", nil},
+		"a label's name":        {map[string]any{"filters": map[string]any{"labelIds": "orders"}}, "after:%d -in:scheduled (label:orders)", nil},
+		"label IDs":             {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, "after:%d -in:scheduled", []string{"Label_7"}},
+		"a sender, only unread": {map[string]any{"filters": map[string]any{"sender": "ada@example.com", "readStatus": "unread"}}, "after:%d -in:scheduled (from:ada@example.com is:unread)", nil},
 		// Gmail would take the bound for a part of the phrase.
-		"an open quote": {map[string]any{"q": `subject:"weekly report`}, `after:%d (subject:"weekly report")`, nil},
+		"an open quote": {map[string]any{"q": `subject:"weekly report`}, `after:%d -in:scheduled (subject:"weekly report")`, nil},
 		"an open quote before a sender": {map[string]any{"filters": map[string]any{"q": `"weekly report`, "sender": "ada@example.com"}},
-			`after:%d ("weekly report" from:ada@example.com)`, nil},
+			`after:%d -in:scheduled ("weekly report" from:ada@example.com)`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Every message from 11 on matches; Gmail's search is the judge of it.
@@ -667,7 +672,7 @@ func TestAFilteredGmailTriggerGoesOnFromAnOlderCursor(t *testing.T) {
 	if err != nil || len(items) != 2 {
 		t.Fatalf("Poll() = %d messages, %v, want the 2 new ones", len(items), err)
 	}
-	if want := fmt.Sprintf("after:%d (is:unread)", last.Add(-5*time.Minute).Unix()); len(mailbox.searches) != 1 || mailbox.searches[0].Get("q") != want {
+	if want := fmt.Sprintf("after:%d -in:scheduled (is:unread)", last.Add(-5*time.Minute).Unix()); len(mailbox.searches) != 1 || mailbox.searches[0].Get("q") != want {
 		t.Errorf("searched %v, want %q", mailbox.searches, want)
 	}
 }
@@ -683,7 +688,7 @@ func TestAnOlderGmailCursorKeepsItsMomentThroughABacklog(t *testing.T) {
 	}
 	mailbox.forgotten = 1000
 	tick(last.Add(24*time.Hour + time.Minute))
-	if want := fmt.Sprintf("after:%d", last.Add(-5*time.Minute).Unix()); mailbox.searches[0].Get("q") != want {
+	if want := fmt.Sprintf("after:%d -in:scheduled", last.Add(-5*time.Minute).Unix()); mailbox.searches[0].Get("q") != want {
 		t.Errorf("searched %q, want %q", mailbox.searches[0].Get("q"), want)
 	}
 }

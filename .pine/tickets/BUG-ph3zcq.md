@@ -48,15 +48,3 @@ Recorded from commits by `pine close --evidence --commit` on 2026-11-26.
 
 - Commits (1):
   - `193b9118` — BUG-ph3zcq: the epic no-Node check judges the binary host's server by its own pid instead of finding the listener with lsof
-- Files changed:
-
-```
-193b9118 BUG-ph3zcq: the epic no-Node check judges the binary host's server by its own pid instead of finding the listener with lsof
-
- .pine/tickets/BUG-ph3zcq.md   | 7 ++++++-
- e2e/fixtures/datastore.ts     | 3 +++
- e2e/fixtures/epic-external.ts | 8 +++++++-
- e2e/fixtures/epic-hermetic.ts | 3 ++-
- e2e/fixtures/epic-proofs.ts   | 4 ++++
- 5 files changed, 22 insertions(+), 3 deletions(-)
-```

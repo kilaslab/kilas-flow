@@ -182,4 +182,67 @@ func TestParseOutputSchemaRejectsBadShapes(t *testing.T) {
 	if err := ai.ValidateValue(schema, map[string]any{"city": "Utrecht"}, "output"); err == nil {
 		t.Error("ValidateValue accepted a missing required property")
 	}
+	// A whole number in an example is an example of a number: held to an
+	// integer, the model drops the decimal point and 12500.50 comes back as
+	// 1250050.
+	if err := ai.ValidateValue(schema, map[string]any{"city": "Utrecht", "tempC": 19.5}, "output"); err != nil {
+		t.Errorf("ValidateValue(fractional tempC) = %v, want a whole-number example to admit fractions", err)
+	}
+	if kind := schema["properties"].(map[string]any)["tempC"].(map[string]any)["type"]; kind != "number" {
+		t.Errorf("tempC type = %v, want number", kind)
+	}
+}
+
+// A repair is asked for with the same token limit and would be cut again.
+func TestAnAnswerCutAtTheTokenLimitIsNotRepaired(t *testing.T) {
+	t.Parallel()
+	schema := map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}}
+	for name, response := range map[string]ai.ModelResponse{
+		"as text":              answer(`{"city":"Utre`),
+		"in the format tool":   toolTurn(ai.FormatFinalJSONResponse, `{"city":"Utre`),
+		"closed by the server": toolTurn(ai.FormatFinalJSONResponse, `{}`),
+	} {
+		for _, reason := range []string{"length", "max_tokens"} {
+			response.FinishReason = reason
+			model := &fakeModel{responses: []ai.ModelResponse{response, response, response}}
+			sink, events := collect()
+			_, err := ai.NewLoopRuntime().Run(t.Context(), ai.AgentRequest{
+				Model: model, ModelName: "m", Input: "weather?", OutputSchema: schema, MaxTokens: 20,
+			}, sink)
+			if err == nil || !strings.Contains(err.Error(), "token limit (maxTokens 20)") || !strings.Contains(err.Error(), "Maximum number of tokens") {
+				t.Errorf("%s, %s: Run() = %v, want the limit and its setting named", name, reason, err)
+			}
+			if len(model.requests) != 1 {
+				t.Errorf("%s, %s: %d model calls, want 1", name, reason, len(model.requests))
+			}
+			if last := (*events)[len(*events)-1]; last.Kind != ai.EventAgentFailed {
+				t.Errorf("%s, %s: last event = %v, want the failure", name, reason, last.Kind)
+			}
+		}
+	}
+}
+
+// A call the token limit cut is never run with what had arrived of it, and a
+// model that is cut twice in a row is not asked until its iterations are spent.
+func TestAToolCallCutAtTheTokenLimitDoesNotRun(t *testing.T) {
+	t.Parallel()
+	cut := toolTurn("send", "")
+	cut.FinishReason = "length"
+	half := toolTurn("send", `{"text":"Dear cus`)
+	half.FinishReason = "length"
+	sent := 0
+	send := funcTool{name: "send", invoke: func(context.Context, string) (string, error) { sent++; return "sent", nil }}
+
+	model := &fakeModel{responses: []ai.ModelResponse{cut, toolTurn("send", `{"text":"Hi"}`), half, toolTurn("send", `{"text":"Bye"}`), answer("done")}}
+	result, err := ai.NewLoopRuntime().Run(t.Context(), ai.AgentRequest{Model: model, ModelName: "m", Input: "x", Tools: []ai.Tool{send}}, nil)
+	if err != nil || result.Output != "done" || sent != 2 {
+		t.Errorf("result = %q, %v after %d sends, want done after the two whole calls", result.Output, err, sent)
+	}
+
+	sent = 0
+	model = &fakeModel{responses: []ai.ModelResponse{cut, half, half, half}}
+	_, err = ai.NewLoopRuntime().Run(t.Context(), ai.AgentRequest{Model: model, ModelName: "m", Input: "x", Tools: []ai.Tool{send}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "token limit") || len(model.requests) != 2 || sent != 0 {
+		t.Errorf("Run() = %v after %d model calls and %d sends, want the limit named after 2 and 0", err, len(model.requests), sent)
+	}
 }

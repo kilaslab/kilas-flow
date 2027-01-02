@@ -24,6 +24,9 @@ export const SAVE_SUCCESS_KEY = 'saveDataSuccessExecution';
 export const SAVE_MANUAL_KEY = 'saveManualExecutions';
 export const SAVE_PROGRESS_KEY = 'saveExecutionProgress';
 
+/** A workflow from before 0.2.0 writes a null inside a text as the word null (`workflow.OldResultsSetting`). */
+export const OLD_TEXTS_KEY = 'resultsBefore020';
+
 /** A data setting as the form holds it: empty is the default. */
 export type SaveDataChoice = '' | 'all' | 'none';
 /** A flag as the form holds it, since a select binds strings: empty is the default. */
@@ -50,6 +53,8 @@ export interface WorkflowSettingsForm {
 	saveManual: SaveFlagChoice;
 	/** Write each node's result as it finishes rather than when the run ends (`saveExecutionProgress`). */
 	saveProgress: SaveFlagChoice;
+	/** Write a null inside a text as the word null. The form shows it only where it is on. */
+	oldTexts: boolean;
 }
 
 /** The form of a document with no settings. */
@@ -61,7 +66,8 @@ export const EMPTY_SETTINGS_FORM: WorkflowSettingsForm = {
 	saveError: '',
 	saveSuccess: '',
 	saveManual: '',
-	saveProgress: ''
+	saveProgress: '',
+	oldTexts: false
 };
 
 /** The four saving fields and the settings keys they own. */
@@ -101,7 +107,8 @@ export function readSettingsForm(document: Document): WorkflowSettingsForm {
 		saveError: readSaveData(settings[SAVE_ERROR_KEY]),
 		saveSuccess: readSaveData(settings[SAVE_SUCCESS_KEY]),
 		saveManual: readSaveFlag(settings[SAVE_MANUAL_KEY]),
-		saveProgress: readSaveFlag(settings[SAVE_PROGRESS_KEY])
+		saveProgress: readSaveFlag(settings[SAVE_PROGRESS_KEY]),
+		oldTexts: settings[OLD_TEXTS_KEY] === true
 	};
 }
 
@@ -143,6 +150,9 @@ export function applySettingsForm(document: Document, form: WorkflowSettingsForm
 		else if (choice === 'true' || choice === 'false') next[key] = choice === 'true';
 		else next[key] = choice;
 	}
+
+	// Off is written down: a workflow that leaves the key out keeps its old texts.
+	if (form.oldTexts !== before.oldTexts) next[OLD_TEXTS_KEY] = form.oldTexts;
 
 	if (sameSettings(document.settings ?? {}, next)) return { document };
 	return { document: { ...document, settings: next } };
@@ -202,4 +212,31 @@ export function errorWorkflowOptions(workflows: readonly { id: string; name: str
 		options.unshift({ id: selected, name: selected, missing: true });
 	}
 	return options;
+}
+
+/** The zone the workflow's own setting names, or '' when it leaves it to the server. */
+export function workflowZone(document: Pick<Document, 'settings'>): string {
+	const zone = document.settings?.[TIMEZONE_KEY];
+	return typeof zone === 'string' && zone.trim().toUpperCase() !== 'DEFAULT' ? zone.trim() : '';
+}
+
+export function withZone(document: Document, zone: string): Document {
+	return { ...document, settings: { ...(document.settings ?? {}), [TIMEZONE_KEY]: zone } };
+}
+
+/** The zone of the clock in front of the reader: "at 9" means nine there. */
+export function readerZone(): string {
+	return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/**
+ * The document with the reader's zone, when it has none of its own.
+ *
+ * A Schedule step says "at hour 9" and the server reads it in its own zone,
+ * usually UTC, which in Jakarta is four in the afternoon. So the first one
+ * added gives the workflow the zone of whoever adds it; a zone already chosen
+ * is left alone.
+ */
+export function withReaderZone(document: Document, zone = readerZone()): Document {
+	return workflowZone(document) || zone === 'UTC' ? document : withZone(document, zone);
 }

@@ -133,6 +133,19 @@ func TestCodeNodeValidatesSourceAtSaveTimeWithoutCompiling(t *testing.T) {
 	if err := definition.Validate(workflow.Node{Parameters: map[string]any{"code": "return items, nil"}}); err != nil {
 		t.Errorf("a valid body was rejected: %v", err)
 	}
+	// A time limit nothing could honour is refused rather than replaced by the
+	// default at run, on both Code nodes.
+	javaScript, _ := registry.Lookup(nodes.JSCodeNodeType, workflow.V(1))
+	for _, seconds := range []any{float64(0), float64(-1), "abc", float64(3601)} {
+		for name, err := range map[string]error{
+			"Go":         checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{"code": "return items, nil", "scriptTimeoutSeconds": seconds}}),
+			"JavaScript": checkOnTheWayIn(javaScript.Validate, javaScript.ValidateNew, workflow.Node{Parameters: map[string]any{"jsCode": "return items;", "scriptTimeoutSeconds": seconds}}),
+		} {
+			if err == nil || !strings.Contains(err.Error(), "scriptTimeoutSeconds") {
+				t.Errorf("%s with scriptTimeoutSeconds %v: error = %v, want it refused", name, seconds, err)
+			}
+		}
+	}
 }
 
 func TestCodeNodeTransformsTheWholeBatch(t *testing.T) {

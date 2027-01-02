@@ -75,7 +75,13 @@ func orderedAssignments(object map[string]any) ([]assignmentRow, bool) {
 			return nil, false
 		}
 		name, named := declared["name"].(string)
-		if !named {
+		if marker, isMarker := declared["name"].(map[string]any); isMarker && expression.IsExpression(marker) {
+			// Before the item is there, the name is its template.
+			name, _ = marker["value"].(string)
+		} else if _, present := declared["name"]; !named && present {
+			// What an expression gave.
+			name, _ = scalarText(declared["name"])
+		} else if !named {
 			return nil, false
 		}
 		typeName, _ := declared["type"].(string)
@@ -119,11 +125,11 @@ func (row assignmentRow) coerce() (any, error) {
 		if at, ok := expression.DateOf(row.Value); ok {
 			return expression.DateText(at), nil
 		}
-		encoded, err := json.Marshal(row.Value)
+		encoded, err := jsonText(row.Value)
 		if err != nil {
 			return nil, fmt.Errorf("assignment %q cannot be read as text", row.Name)
 		}
-		return string(encoded), nil
+		return encoded, nil
 	case property.AssignmentNumber:
 		if number, ok := conditions.Number(row.Value); ok {
 			return number, nil

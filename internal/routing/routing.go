@@ -201,8 +201,14 @@ type Send struct {
 	// PropertyInDotNotation defaults to true, matching the format.
 	PropertyInDotNotation *bool `json:"propertyInDotNotation,omitempty"`
 	// Value overrides what is sent. Usually an expression over `$value`, which
-	// is this property's own value.
+	// is this property's own value. Of a "binary" it names the uploaded file;
+	// empty leaves the file its own name.
 	Value string `json:"value,omitempty"`
+	// DropWhenRefused is a text in the service's own words. When it answers 400
+	// with that text, the request is sent once more without this value: a
+	// message whose formatting does not parse goes out as plain text instead of
+	// not at all. A refused request did nothing, so it is not done twice.
+	DropWhenRefused string `json:"dropWhenRefused,omitempty"`
 	// PreSend names JavaScript hooks. Any entry is a registration error: the
 	// closure it names does not exist here, and a request that quietly skips
 	// the step that was going to sign it is worse than a pack that will not
@@ -391,6 +397,12 @@ func (send Send) validate() error {
 	case "", "body", "query", "path", "binary":
 	default:
 		return fmt.Errorf("send type %q is not supported; use body, query, path or binary", send.Type)
+	}
+	if send.DropWhenRefused != "" {
+		dotted := send.PropertyInDotNotation == nil || *send.PropertyInDotNotation
+		if send.Type == "path" || send.Type == "binary" || dotted && strings.Contains(send.Property, ".") {
+			return fmt.Errorf("dropWhenRefused works for a body or query value at the top, and %q is not one", send.Property)
+		}
 	}
 	if strings.TrimSpace(send.Property) == "" {
 		return fmt.Errorf("send needs a destination property")

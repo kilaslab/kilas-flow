@@ -244,7 +244,7 @@ func TestACalendarToolTheNodeCannotRunArrivesAsThePlaceholderWithTheNodesReason(
 
 	for name, parameters := range map[string]string{
 		"unknown operation": `{"resource":"calendar","operation":"list"}`,
-		"unknown field":     `{"operation":"get","eventId":"e","options":{"returnNextInstance":true}}`,
+		"unknown field":     `{"operation":"get","eventId":"e","options":{"alwaysIncludeEmail":true}}`,
 	} {
 		_, base := importNode(t, "n8n-nodes-base.googleCalendar", 1.3, parameters)
 		tool, result := importWorkspaceTool(t, "googleCalendarTool", 1.3, parameters)

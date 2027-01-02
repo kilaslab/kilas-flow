@@ -60,6 +60,48 @@ func writeNode(node workflow.Node, entry mapping, settings map[string]any) writt
 	return written
 }
 
+// withoutHiddenFields leaves out of a node's collections what its form does not
+// show for the operation it runs: a field set for one operation stays stored when
+// another is chosen, and the import refuses a file that sets one the operation
+// does not take.
+func withoutHiddenFields(exported workflow.Node, catalog workflow.Catalog) workflow.Node {
+	definitions, answers := catalog.(operationCatalog)
+	if !answers {
+		return exported
+	}
+	definition, found := definitions.Resolve(exported.Type, exported.TypeVersion)
+	if !found {
+		return exported
+	}
+	version := exported.TypeVersion.String()
+	filled := property.WithDefaults(definition.Parameters, exported.Parameters)
+	for _, declared := range definition.Parameters {
+		group, isGroup := exported.Parameters[declared.Key].(map[string]any)
+		if declared.Kind != property.KindCollection || !isGroup || expression.IsExpression(group) || !property.VisibleProperty(declared, filled, version) {
+			continue
+		}
+		beside := maps.Clone(filled)
+		maps.Copy(beside, property.WithDefaults(declared.Fields, group))
+		shown := maps.Clone(group)
+		maps.DeleteFunc(shown, func(key string, _ any) bool {
+			hidden := false
+			for _, field := range declared.Fields {
+				if field.Key == key {
+					if property.VisibleProperty(field, beside, version) {
+						return false
+					}
+					hidden = true
+				}
+			}
+			return hidden
+		})
+		if len(shown) < len(group) {
+			exported.Parameters = withSetting(exported.Parameters, declared.Key, shown, true)
+		}
+	}
+	return exported
+}
+
 // unwrittenSettings names the settings somebody changed that the export neither
 // wrote nor reported.
 func unwrittenSettings(exported workflow.Node, written writtenNode, settings map[string]any, catalog workflow.Catalog) []Lossy {
@@ -97,7 +139,7 @@ func unwrittenSettings(exported workflow.Node, written writtenNode, settings map
 	check := func(field string, declared node.PropertyDefinition, value any, with func(value any, present bool) map[string]any) {
 		if unsetSetting(declared, value) || said(field) || settingUnread(exported, field) ||
 			holdsSetting(written.parameters, declared.Key, toN8NTree(value)) ||
-			!sameWith(with(nil, false)) || declared.Default != nil && !sameWith(with(declared.Default, true)) {
+			!sameWith(with(nil, false)) || declared.Default != nil && !expression.IsExpression(value) && !sameWith(with(declared.Default, true)) {
 			return
 		}
 		if text, isText := value.(string); isText && declared.Kind == property.KindString && !sameWith(with(text+"_", true)) {
@@ -163,6 +205,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.GmailNodeType + " messageFields", nodes.GmailToolNodeType + " messageFields", nodes.GmailTriggerNodeType + " messageFields":
 		// n8n has one set of names, and the setting of an import is that one.
 		return text(field) == gmailMessageFields
+	case nodes.GmailNodeType + " simple", nodes.GmailToolNodeType + " simple":
+		// n8n reads a draft in one way, which is this node's with Simplify off.
+		return text("resource") == "draft" && exported.Parameters[field] == false
 	case nodes.StopAndErrorNodeType + " errorObject":
 		// The message comes first, and an object without one is an entry of its own.
 		return true
@@ -177,9 +222,17 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("tools")
 	case ChainSummarizationType + " options.binaryDataKey":
 		return text("operationMode") != "nodeInputBinary"
-	case nodes.PostgresNodeType + " jsonColumns", "kilasflow.postgresTool jsonColumns", "kilasflow.mysql jsonColumns":
-		// n8n's node has one way, and the setting of an import is that one.
-		return text(field) == nodes.SQLJSONColumnsValues
+	case SummarizeNodeType + " separator":
+		// Nothing is joined.
+		return !slices.ContainsFunc(groupedRows(exported.Parameters["fieldsToSummarize"]), func(row any) bool {
+			column, _ := row.(map[string]any)
+			return column["aggregation"] == "concatenate"
+		})
+	case SummarizeNodeType + " emptyGroups":
+		return text(field) == nodes.SummarizeEmptyApart
+	case DateTimeToolNodeType + " includeInputFields":
+		// A tool answers with the result alone.
+		return true
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":
@@ -190,6 +243,8 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case OpenAIAppNodeType + " " + nodes.AppAnswerKey:
 		// Where n8n's node writes its answer.
 		return text(field) == nodes.AppAnswerMessage
+	case GoogleGeminiAppNodeType + " " + nodes.AppAnswerKey:
+		return text(field) == nodes.AppAnswerParts
 	case "kilasflow.httpTool " + nodes.ToolItemSourceKey, "kilasflow.workflowTool " + nodes.ToolItemSourceKey:
 		// The agent's item is what `$json` is in every tool there.
 		return true

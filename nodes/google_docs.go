@@ -72,8 +72,9 @@ func googleDocsNode() node.Definition {
 		Subtitle:    "{{ $parameter.operation }}: {{ $parameter.resource }}",
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleDocsCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleDocsCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnFiles),
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "document",
 				Options: []node.PropertyOption{{Label: "Document", Value: "document"}},
@@ -301,6 +302,10 @@ func googleDocumentIDFrom(raw any) (string, error) {
 	if googleDocumentID.MatchString(text) {
 		return text, nil
 	}
+	// A link of Drive's own, such as https://drive.google.com/open?id=…
+	if id := driveID(text); id != text && !strings.Contains(text, "/folders/") && !strings.Contains(text, "docs.google.com/") {
+		return id, nil
+	}
 	return "", fmt.Errorf("%q is neither a Google Docs ID nor a link to a document", text)
 }
 
@@ -346,7 +351,7 @@ func (executor *GoogleDocsExecutor) create(ctx context.Context, ir workflow.IRNo
 	body := map[string]any{"name": title, "mimeType": googleDocumentMIMEType, "parents": []any{parent}}
 	if err := executor.call(ctx, request, ir, "drive.files.create", http.MethodPost, driveAPIRoot+"/files", query, body, &file); err != nil {
 		var refusal *GoogleAPIError
-		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
+		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound && refusal.Account == nil {
 			// The credential's drive.file scope reaches only the files and
 			// folders this app made or was handed, so a folder the user made
 			// in Drive reads as missing.

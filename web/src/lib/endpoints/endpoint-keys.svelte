@@ -13,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { describeScope, readKeyForm, scopeOptions, type KeyField, type KeyFormProblem } from '#lib/endpoints/keys.js';
@@ -38,8 +39,33 @@
 	 * It is null while that list is loading or could not be read: then no
 	 * entry is marked and the form says the list is not known, rather than
 	 * that no endpoint takes a key.
+	 *
+	 * `staging` is the same list for the staging side, and null in a workspace
+	 * that has nothing there: then every key is production's and nothing says
+	 * so. A key opens one side only, so its scope is read against that side.
+	 * `side` is the one the page shows, which a new key starts on.
 	 */
-	let { endpoints }: { endpoints: readonly EndpointResource[] | null } = $props();
+	let {
+		endpoints,
+		staging = null,
+		side = 'production',
+		keyless = $bindable(0)
+	}: {
+		endpoints: readonly EndpointResource[] | null;
+		staging?: readonly EndpointResource[] | null;
+		side?: EndpointKeyResource['environment'];
+		/** How many of the shown side's routes ask for a key while there is none to send, so every call to them is refused. */
+		keyless?: number;
+	} = $props();
+	const sides: readonly EndpointKeyResource['environment'][] = ['production', 'staging'];
+	const sideName = (name: EndpointKeyResource['environment']) => (name === 'staging' ? m.staging_title() : m.staging_production());
+	const servedOn = (name: EndpointKeyResource['environment']) => (name === 'staging' ? (staging ?? []) : endpoints);
+
+	/** Opens the form for a new key, for the page's notice that one is missing. */
+	export function openCreate() {
+		startCreate();
+		createOpen = true;
+	}
 
 	let keys = $state<EndpointKeyResource[]>([]);
 	let loading = $state(true);
@@ -68,7 +94,14 @@
 		void loadKeys();
 	});
 
-	const options = $derived(endpoints === null ? [] : scopeOptions(endpoints));
+	$effect(() => {
+		const known = !loading && !unavailable && listFailure === null;
+		keyless = !known || keys.some((key) => key.environment === side) ? 0 : (servedOn(side) ?? []).filter((endpoint) => endpoint.authentication === 'apiKey').length;
+	});
+
+	let keySide = $state<EndpointKeyResource['environment']>('production');
+	const servedForKey = $derived(servedOn(keySide));
+	const options = $derived(servedForKey === null ? [] : scopeOptions(servedForKey));
 
 	let createOpen = $state(false);
 	let name = $state('');
@@ -113,7 +146,7 @@
 		const mine = dialogGeneration;
 		creating = true;
 		try {
-			const response = await createEndpointKey(body);
+			const response = await createEndpointKey({ ...body, environment: keySide });
 			if (response.status !== 201) throw new Error(m.endpoint_keys_unexpected());
 			if (mine === dialogGeneration) minted = response.data;
 			await loadKeys();
@@ -134,6 +167,11 @@
 		createErrors.reset();
 		minted = null;
 		copied = false;
+	}
+
+	function startCreate() {
+		pageError = null;
+		keySide = side;
 	}
 
 	function closeCreate() {
@@ -181,7 +219,7 @@
 				<h2 id="endpoint-keys" class="text-sm font-semibold">{m.endpoint_keys_heading()}</h2>
 				<p class="mt-1 max-w-prose text-xs leading-5 text-muted-foreground">{m.endpoint_keys_description()}</p>
 			</div>
-			<Dialog.Root bind:open={createOpen} onOpenChange={(open) => (open ? (pageError = null) : closeCreate())}>
+			<Dialog.Root bind:open={createOpen} onOpenChange={(open) => (open ? startCreate() : closeCreate())}>
 				<Dialog.Trigger>
 					{#snippet child({ props })}
 						<Button {...props} variant="outline" class="w-full sm:w-auto sm:shrink-0">
@@ -227,6 +265,33 @@
 								<FieldError id="endpoint-key-name-error" text={createErrors.of('name')} />
 								<p id="endpoint-key-name-hint" class="text-xs text-muted-foreground">{m.endpoint_keys_name_hint()}</p>
 							</div>
+							{#if staging !== null}
+								<fieldset class="grid gap-2">
+									<legend class="mb-2 text-sm font-medium">{m.endpoint_keys_side_label()}</legend>
+									<div class="flex gap-4">
+										{#each sides as name (name)}
+											<label class="flex items-center gap-2 text-sm">
+												<input
+													type="radio"
+													name="endpoint-key-side"
+													value={name}
+													class="size-3.5 accent-primary"
+													bind:group={keySide}
+													aria-describedby="endpoint-key-side-hint"
+													onchange={() => {
+														// The ticks named the other side's endpoints.
+														chosen = [];
+														scoped = false;
+														createErrors.clear('endpoints');
+													}}
+												/>
+												{sideName(name)}
+											</label>
+										{/each}
+									</div>
+									<p id="endpoint-key-side-hint" class="text-xs text-muted-foreground">{m.endpoint_keys_side_hint()}</p>
+								</fieldset>
+							{/if}
 							<div class="grid gap-2">
 								<label for="endpoint-key-rate" class="text-sm font-medium">{m.endpoint_keys_rate_label()}</label>
 								<Input
@@ -256,7 +321,7 @@
 									{m.endpoint_keys_scope_label()}
 								</label>
 								<p id="endpoint-key-scope-hint" class="text-xs text-muted-foreground">
-									{endpoints === null ? m.endpoint_keys_scope_unknown() : options.length === 0 ? m.endpoint_keys_scope_none() : m.endpoint_keys_scope_hint()}
+									{servedForKey === null ? m.endpoint_keys_scope_unknown() : options.length === 0 ? m.endpoint_keys_scope_none() : m.endpoint_keys_scope_hint()}
 								</p>
 								{#if scoped && options.length > 0}
 									<div
@@ -312,10 +377,13 @@
 			>
 				<ul bind:this={rowFocus.list} aria-label={m.endpoint_keys_heading()} class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
 					{#each keys as key (key.id)}
-						{@const scope = describeScope(key, endpoints)}
+						{@const scope = describeScope(key, servedOn(key.environment))}
 						<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-2">
 							<div class="min-w-0 flex-1">
-								<p class="truncate text-sm font-medium">{key.name}</p>
+								<p class="flex min-w-0 items-center gap-2 text-sm font-medium">
+									<span class="truncate">{key.name}</span>
+									{#if key.environment === 'staging'}<StatusBadge status="staged" label={m.staging_title()} class="shrink-0" />{/if}
+								</p>
 								<p class="truncate text-xs text-muted-foreground">
 									<span class="font-mono">{key.prefix}</span>
 									{m.endpoint_keys_created({ at: whenInline(key.createdAt) })}

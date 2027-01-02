@@ -161,7 +161,7 @@ func TestGoogleSheetsDocumentsExplainAMissingScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v, want an explanation the user can act on rather than a failure", err)
 	}
-	if len(result.Options) != 0 || !strings.Contains(result.Reason, "By URL") {
+	if len(result.Options) != 0 || !strings.Contains(result.Reason, "By URL") || !strings.HasPrefix(result.Reason, "Google Drive refused the list of spreadsheets (403). ") {
 		t.Fatalf("result = %#v, want an empty list that points to By URL and By ID", result)
 	}
 	if strings.Contains(result.Reason, "SECRET-DETAIL") {

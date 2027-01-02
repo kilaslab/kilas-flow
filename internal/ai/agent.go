@@ -141,6 +141,12 @@ func loadSessionMemory(ctx context.Context, request AgentRequest) ([]Message, er
 	// and a 400 the user cannot explain.
 	for index, message := range history {
 		if message.OpensATurn() {
+			// An odd number of messages to keep cuts a question off and leaves its
+			// answer, which some models refuse at the start of a conversation.
+			if kept := request.SessionPolicy.MaxMessages; kept > 1 && len(history) >= kept &&
+				message.Role == RoleAssistant && index+1 < len(history) && history[index+1].Role == RoleUser {
+				index++
+			}
 			return history[index:], nil
 		}
 	}
@@ -200,6 +206,25 @@ func unknownToolMessage(name string, definitions []ToolDefinition) string {
 		names = append(names, definition.Name)
 	}
 	return fmt.Sprintf("tool %q is not available; available tools: %s", name, strings.Join(names, ", "))
+}
+
+// CutAtTokenLimit reports a finish reason that says the token limit ended the
+// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
+// Anthropic.
+func CutAtTokenLimit(finishReason string) bool {
+	return finishReason == "length" || finishReason == "max_tokens"
+}
+
+// TokenLimitError is an answer the token limit cut before it was complete.
+// limit is the bound the request sent; zero sent none, so the provider's own
+// default was the limit.
+func TokenLimitError(limit int) error {
+	bound := "the provider's default limit"
+	if limit > 0 {
+		bound = fmt.Sprintf("maxTokens %d", limit)
+	}
+	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
+		"raise the model node's Maximum number of tokens option", bound)
 }
 
 // argumentsError reports why a tool call's argument text is not JSON. No text

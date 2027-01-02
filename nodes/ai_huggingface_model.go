@@ -57,7 +57,7 @@ func huggingFaceInferenceModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI agent or a chain", Kind: node.PropertyNotice,
+				Key: connectNoticeKey, Label: "Connect this to an AI agent or a chain", Kind: node.PropertyNotice,
 				Description: "A model is configuration for an agent or a chain rather than a step of its own. " +
 					"Wire its Model output into their Model input.",
 			},
@@ -75,6 +75,7 @@ func huggingFaceInferenceModelNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     HuggingFaceInferenceModelExecutorID,
 		Validate:       validateHuggingFaceInferenceModel,
+		ValidateNew:    checkModelOptions,
 	}
 }
 

@@ -113,8 +113,12 @@ name of your own.
 
 On `SIGTERM` a process takes no new runs. Runs in progress have until
 [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout)
-(15 seconds) to finish, less up to 2 seconds for writing the result. After that they are
-cancelled. A caller who still waits for a webhook's answer then gets a `503`.
+(15 seconds) to finish, less up to 2 seconds for writing the result.
+
+After that, a run that changed nothing and sent nothing goes back to the queue, and another server
+or the next start runs it from its first step. A run that may have changed something is cancelled.
+Every HTTP Request, app or AI model step counts as that, a `GET` too. A run whose caller still waits
+for a webhook's answer is cancelled as well, and the caller gets a `503`.
 
 Set your orchestrator's grace period at least 5 seconds above that timeout, because the server then
 writes the [request log](/concepts/api-endpoints/#monitoring) for up to 4 seconds. Docker's default of 10 seconds
@@ -242,7 +246,11 @@ volumeMounts:
   as they hold little data. Use the Execute Sub-workflow step to call workflows of the same server. Over
   HTTP each call is a run of its own, and callers with much data can fill all places.
 - **Many callers at once.** 128 MiB is enough for about 1,000 callers who wait at the same moment
-  with small requests, or about 600 with 15 KB each. Give the server 256 MiB for twice as many.
+  with small requests, or about 600 with 15 to 300 KB each. Give the server 256 MiB for twice as many.
+  While memory is short, requests that start a run wait in the order they came before the server
+  reads them, so their answer takes longer. A sender that gives up before its turn still has its
+  run. Health checks don't wait behind them, but with thousands of connections at 128 MiB they can
+  take a few seconds, so keep `timeoutSeconds: 10`.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
@@ -253,10 +261,10 @@ volumeMounts:
 - **Large webhooks.** A request may have 1 MiB. At 128 MiB raise
   [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) to 2 MB at
   the most, and use 256 MiB for larger ones.
-- **Files that a step sends** are in memory while it does. Gmail needs five times their size, AI
-  models four and a half times for a picture, Outlook three and a half times, Summarization three
-  times, Send Email two and a half times, GitHub one and a half times, uploads and audio once. At
-  128 MiB a run has 32 MB for that, so Gmail takes attachments up to 6 MB. A step that needs more
+- **Files that a step sends** are in memory while it does. Outlook needs three and a half times
+  their size, Summarization three times, Send Email two and a half times, Gmail twice, GitHub and
+  AI models (for a picture) one and a half times, uploads and audio once. At
+  128 MiB a run has 32 MB for that, so Gmail takes attachments up to 16 MB. A step that needs more
   fails and says so.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
@@ -272,15 +280,30 @@ The server logs to standard output, as JSON in the Docker image and as text else
 ([`log.format`](/operate/configuration-reference/#logformat)). Each finished run is one
 line. `log.execution_level: warn` keeps only the failed ones.
 
-Runs and old workflow versions are kept forever until you set a limit:
+**A new server on SQLite makes room by itself.** When less than 1 GB of its disk is left, or
+less than two fifths of a disk smaller than 2.5 GB, it deletes the oldest finished runs until
+there is that much again. Runs that wait or are at work always stay. If the disk fills up all the
+same, webhooks, forms, chats and API endpoints answer `503` until there is room.
+
+Each workspace keeps its newest 100 runs. When the server has answered `503` for a minute and the
+runs are what fills the disk, newer ones go too, down to the last one. Files on another disk
+(`binary.root`) count the same way: when that disk runs low, the oldest runs go, with or without
+a file. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches all of this off.
+
+A server upgraded from 0.1.0 deletes nothing and warns in its log instead. `true` switches it on
+there. KilasFlow can't see the disk of a PostgreSQL server: set `execution.retention_runs` for
+that.
+
+Otherwise runs and old workflow versions are kept forever until you set a limit:
 
 - [`execution.retention`](/operate/configuration-reference/#executionretention), such as
   `720h`, deletes a run with its files that long after it finished.
   With SQLite on a slow disk and little memory, clearing runs with large data can make
   webhooks wait for some seconds, and a few get a `503`. More memory or PostgreSQL avoids
   that.
-  Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
-  every round. They keep a copy of the run for each round until the run is deleted.
+  A run that waited in a *Wait* keeps a second copy of its data until it is over. The copy stays
+  until the run is deleted if the run ended before version 0.2.0, was too large to read again, or
+  the server stopped just as it ended.
 - [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
   as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
   it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day
@@ -322,6 +345,7 @@ Do one of these if you run code you don't trust:
   cannot start a worker as that user.
 
 [Safety boundaries](/concepts/safety-boundaries/#what-confines-a-worker) lists the layers.
+[Python](/guides/code-python/#switch-it-on) needs all of them, or it does not run.
 
 ## Optional parts
 

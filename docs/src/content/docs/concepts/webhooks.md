@@ -65,6 +65,31 @@ There is no separate test address. To try a workflow without a sender, press
 **Execute** and type a sample request as JSON. The workflow does not have to be
 active.
 
+### Try it with a real request
+
+Before the workflow is active, its trigger can take one request from the real sender,
+so you build with the data it really sends:
+
+1. Press **Execute**, then **Wait for a real request**.
+2. Send the request within 5 minutes, for example with the test button of the other
+   service. The sender gets a `200`, and nothing runs.
+3. The request is now your sample. Press **Run with this request** to try the workflow with it.
+
+![The sample dialog while it waits, with the address to send the request to and the time left](../../../assets/guides/webhook-listen-light.webp)
+
+**Execute step** on the Webhook asks for the request too, so you can catch one before the
+steps after it exist.
+
+The request is checked as on an active workflow: the method, the sign-in, the IP
+allow-list and the filter. It is kept for 15 minutes, without its files, and secrets in
+it read `[redacted]`. Once the workflow is active, every request runs it, so there is
+nothing to wait for. Forms, chats, MCP servers and API endpoints do not have this.
+
+The same from a terminal is [`kilasflow workflow
+listen`](/reference/cli/#get-a-real-request-while-you-build), in the API `POST
+/api/v1/workflows/{id}/webhooks/{nodeId}/listen`, and for an agent over MCP
+`workflow_listen`.
+
 ## Shapes: what the trigger emits
 
 The Webhook node puts out one item:
@@ -111,7 +136,7 @@ and a filter can answer before any of them.
 | A [trigger filter](#trigger-filters) that refuses the request | `200 {"filtered": true, "reason": "…"}`, and no run |
 
 **Immediately** suits work that takes longer than the sender will wait. Under
-*Options*, *Response code* sets the status (100 to 599). *Response data* sends your own text as `text/html`, and *No response body*
+*Options*, *Response code* sets the status (200 to 599). *Response data* sends your own text as `text/html`, and *No response body*
 sends only the status.
 
 The other two run the workflow at once. If it only computes or reads, its run is [saved just after the
@@ -123,6 +148,11 @@ after the trigger put out an item, the first choice answers
 `500 {"message":"No item to return was found"}`. A field with a name such as `token`
 or `password` arrives as `[redacted]`, so hand out a token with a Respond to Webhook
 node.
+
+The trigger's own settings are read before a run exists, so none of them can be an
+expression. To work out a status or a header from the request, use a Respond to Webhook
+node. If its *Status code* is an expression that finds nothing, the node fails, and the caller
+gets a `500`.
 
 **Using a Respond to Webhook node** sends that node's status, headers and body as
 written. The rest of the workflow goes on after it, which suits Slack and WhatsApp:
@@ -195,6 +225,10 @@ leaves nothing under Executions.
 
 `$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
 the workflow itself.
+
+With `typeValidation` `loose`, a `dateTime` condition also reads a timestamp: `1767225600` in
+seconds or `1767225600000` in milliseconds, as a number or as text. An empty text is no number:
+it is empty, and not equal to 0.
 
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
@@ -436,10 +470,18 @@ cloudflared tunnel --url http://localhost:8080   # or: ngrok http 8080
 KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
-**Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Every message starts one
-run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
-trigger again puts it back.
+**Polling** needs no public address, because the server asks Telegram for updates. Every message
+starts one run, also when the server restarts. Activating it removes the bot's webhook, and activating
+a Webhook trigger again puts it back.
+
+The node on the canvas says when Telegram refuses the token, cannot be reached, or gives the bot's
+messages to something else. Each message goes to one receiver only, so give each workflow a bot of
+its own. `GET /api/v1/workflows/{id}/triggers` and `kilasflow workflow triggers` say the same.
+
+With [several servers](/operate/deployment/#roles) on one database, one of them asks. If you stop it,
+another one takes over within about five seconds. If it dies, that takes about half a minute, and
+Telegram keeps the messages until then. A changed credential is used from the next call, within half a
+minute.
 
 ## Triggers that look for something new
 
@@ -461,6 +503,8 @@ refused when you activate the workflow.
 
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
+- **The pace holds**: every minute is 60 looks an hour. One look can come up to 15 seconds
+  early or late.
 - **After a restart**, a look that was missed happens once.
 - **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
   and is tried again after 5 minutes, then 10, 20 and so
@@ -469,6 +513,8 @@ refused when you activate the workflow.
 - **A Gmail Trigger** starts for mail that arrives, and for mail you send to yourself.
   Drafts and other sent mail do not start it. To include them, put `in:sent`,
   `from:me` or `in:drafts` in Search. A workflow that sends mail can then start itself.
+- **A Google Sheets Trigger** takes the rows below the last one it knew as new. When one row is
+  deleted and another added between two looks, the new one is missed.
 
 A run by hand does not look. It starts with the input you give it.
 
@@ -483,10 +529,14 @@ seconds first. Your backend can also schedule a workflow through
 
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
-  when the workflow has none.
-- **Every 2 weeks or more** is counted from the week of the first run, and publishing
-  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+  when the workflow has none. A Schedule you add in the editor gives a workflow without one
+  the time zone of your browser, and the step says which one it uses.
+- **Every 2 days or weeks, or more,** is counted from the first run, and publishing again
+  keeps the count. To start on another day or week, use a new trigger. Weeks begin on
   Sunday.
+- **Minutes, hours and months** that fit into an hour, a day or a year are the same each time: every 6
+  hours is 00:00, 06:00, 12:00 and 18:00, and every 3 months is January, April, July and
+  October. Other numbers, such as every 45 minutes or 5 hours, are counted from the last run.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

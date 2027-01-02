@@ -230,6 +230,16 @@ func TestValidateRejectsBadConfig(t *testing.T) {
 		"prefix with uppercase letters":        func(c *Config) { c.Database.TablePrefix = "Kflow_" },
 		"prefix with a dash":                   func(c *Config) { c.Database.TablePrefix = "k-flow_" },
 		"prefix past the length cap":           func(c *Config) { c.Database.TablePrefix = "0123456789abcdefg_" },
+		// The API host serves the API at its root, so it names an origin and
+		// nothing under it, and never the instance's own host.
+		"endpoints url with no scheme": func(c *Config) { c.Endpoints.PublicURL = "api.example.com" },
+		"endpoints url with a path":    func(c *Config) { c.Endpoints.PublicURL = "https://api.example.com/v1" },
+		"endpoints url with a query":   func(c *Config) { c.Endpoints.PublicURL = "https://api.example.com?x=1" },
+		"endpoints url with a user":    func(c *Config) { c.Endpoints.PublicURL = "https://u@api.example.com" },
+		"endpoints url is the instance": func(c *Config) {
+			c.Server.PublicURL = "https://flows.example.com"
+			c.Endpoints.PublicURL = "https://flows.example.com:8443"
+		},
 	}
 
 	for name, mutate := range cases {
@@ -249,6 +259,13 @@ func TestValidateAcceptsAPublicURLWithAPathOrPort(t *testing.T) {
 		cfg.Server.PublicURL = raw
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("Validate() with public_url %q = %v, want nil", raw, err)
+		}
+	}
+	for _, raw := range []string{"", "https://api.example.com", "http://api.localhost:8080", "https://api.example.com/"} {
+		cfg := Default()
+		cfg.Endpoints.PublicURL = raw
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() with endpoints.public_url %q = %v, want nil", raw, err)
 		}
 	}
 }
@@ -1082,6 +1099,11 @@ func TestJavaScriptLimitsMustBePositive(t *testing.T) {
 	}{
 		{"zero timeout", func(c *Code) { c.JavaScriptTimeout = 0 }, "code.javascript_timeout"},
 		{"timeout past the ceiling", func(c *Code) { c.JavaScriptTimeout = 6 * time.Minute }, "at most 5m0s"},
+		{"no time for Python", func(c *Code) { c.PythonTimeout = 0 }, "code.python_timeout"},
+		{"too long for Python", func(c *Code) { c.PythonTimeout = 6 * time.Minute }, "code.python_timeout"},
+		{"less than Python boots in", func(c *Code) { c.PythonMemoryMB = 63 }, "code.python_memory_mb"},
+		{"more than Python can have", func(c *Code) { c.PythonMemoryMB = 2049 }, "code.python_memory_mb"},
+		{"negative Pythons", func(c *Code) { c.PythonMaxConcurrent = -1 }, "code.python_max_concurrent"},
 		{"an unknown engine", func(c *Code) { c.JavaScriptEngine = "v8" }, `code.javascript_engine "v8"`},
 		{"zero input cap", func(c *Code) { c.JavaScriptMaxInputBytes = 0 }, "code.javascript_max_input_bytes"},
 		{"negative output cap", func(c *Code) { c.JavaScriptMaxOutputBytes = -1 }, "code.javascript_max_output_bytes"},

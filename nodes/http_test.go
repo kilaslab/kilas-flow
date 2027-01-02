@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -24,10 +26,14 @@ import (
 type stubCredentials struct {
 	credential engine.Credential
 	err        error
-	calls      []string
+
+	mu    sync.Mutex
+	calls []string
 }
 
 func (stub *stubCredentials) ResolveCredential(_ context.Context, credentialID string) (engine.Credential, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
 	stub.calls = append(stub.calls, credentialID)
 	return stub.credential, stub.err
 }
@@ -286,6 +292,8 @@ func TestHTTPRequestFullResponseMatchesN8NEnvelope(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Trace", "abc")
+		w.Header()["Set-Cookie"] = []string{"session=1; Path=/", "refresh=2; Path=/"}
+		w.Header()["Link"] = []string{`</b>; rel="next"`, `</a>; rel="prev"`}
 		if r.URL.Path == "/text" {
 			w.Header().Set("Content-Type", "text/plain")
 			w.WriteHeader(http.StatusCreated)
@@ -299,11 +307,14 @@ func TestHTTPRequestFullResponseMatchesN8NEnvelope(t *testing.T) {
 	defer server.Close()
 
 	executor := nodes.NewHTTPExecutor(localPolicy())
+	old := map[string]any{}
 	run := func(path string) map[string]any {
 		t.Helper()
-		output, err := executor.Execute(context.Background(), httpNode(map[string]any{
+		ir := httpNode(map[string]any{
 			"method": "GET", "url": server.URL + path, "fullResponse": true,
-		}), workflow.NodeInput{}, engine.Request{})
+		})
+		ir.Settings = old
+		output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{})
 		if err != nil {
 			t.Fatalf("Execute(%s) error = %v", path, err)
 		}
@@ -321,6 +332,10 @@ func TestHTTPRequestFullResponseMatchesN8NEnvelope(t *testing.T) {
 	if headers["x-trace"] != "abc" || headers["content-type"] != "application/json" {
 		t.Errorf("headers = %#v, want lower-case names", headers)
 	}
+	// A log in that sets two cookies gave the workflow the first alone.
+	if want := []any{"session=1; Path=/", "refresh=2; Path=/"}; !reflect.DeepEqual(headers["set-cookie"], want) || headers["link"] != `</b>; rel="next", </a>; rel="prev"` {
+		t.Errorf("headers = %#v, want every cookie and both links", headers)
+	}
 	// The whole point: a workflow reading `$json.body.ok` — or any field of a
 	// JSON response — has to find the parsed object there.
 	body, isObject := item["body"].(map[string]any)
@@ -337,6 +352,11 @@ func TestHTTPRequestFullResponseMatchesN8NEnvelope(t *testing.T) {
 	}
 	if text["statusCode"] != float64(http.StatusCreated) {
 		t.Errorf("statusCode = %#v, want the status beside the text body", text["statusCode"])
+	}
+
+	old[workflow.OldResultsSetting] = true
+	if headers, _ := run("")["headers"].(map[string]any); headers["set-cookie"] != "session=1; Path=/" || headers["link"] != `</b>; rel="next"` {
+		t.Errorf("headers = %#v, want a step from before 0.2.0 to keep the first of each", headers)
 	}
 }
 
@@ -492,6 +512,24 @@ func TestHTTPRequestEncodesInterpolatedURLValues(t *testing.T) {
 	}
 }
 
+// What the URL says already was lost once Send query parameters was on, if a ";" was in it.
+func TestHTTPRequestKeepsTheQueryOfItsURL(t *testing.T) {
+	t.Parallel()
+	upstream := newRequestRecorder(t)
+	for _, send := range []bool{false, true} {
+		if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"url": upstream.server.URL + "/?ids=1;2&sale=50%&b=3", "sendQuery": send, "queryParameters": map[string]any{"c": "4"},
+		}), workflow.NodeInput{}, engine.Request{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index, want := range []string{"ids=1;2&sale=50%25&b=3", "b=3&c=4&sale=50%25&ids=1;2"} {
+		if got := upstream.sent()[index].rawQuery; got != want {
+			t.Errorf("sent ?%s, want ?%s", got, want)
+		}
+	}
+}
+
 // An existing escape must survive: encoding `%20` a second time sends `%2520`
 // and the upstream receives the literal text instead of a space.
 func TestHTTPRequestDoesNotDoubleEncodeAnExistingEscape(t *testing.T) {
@@ -559,6 +597,30 @@ func TestHTTPRequestCompilerValidationRejectsBadFixedConfiguration(t *testing.T)
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+	// Up to 0.1.0 a time limit no run can use was let in and ignored. It is refused
+	// now, but an active workflow that has one does not stop over it.
+	for name, parameters := range map[string]map[string]any{
+		"timeout zero":   {"url": "https://api.test/x", "requestTimeoutSeconds": float64(0)},
+		"timeout minus":  {"url": "https://api.test/x", "requestTimeoutSeconds": float64(-1)},
+		"timeout text":   {"url": "https://api.test/x", "requestTimeoutSeconds": "abc"},
+		"timeout a day":  {"url": "https://api.test/x", "requestTimeoutSeconds": float64(86400)},
+		"legacy timeout": {"url": "https://api.test/x", "timeoutSeconds": float64(-1)},
+	} {
+		document := wired([]workflow.Node{plainNode("start", "kilasflow.manual", nil), plainNode("step", "kilasflow.httpRequest", parameters)}, "start>step")
+		if _, err := workflow.Compile(document, registry); err == nil || !strings.Contains(err.Error(), "imeoutSeconds") {
+			t.Errorf("%s: a new workflow: %v, want the field named", name, err)
+		}
+		if _, err := workflow.CompileAdmitted(document, registry); err != nil {
+			t.Errorf("%s: an active workflow: %v", name, err)
+		}
+	}
+	for _, timeout := range []any{0.5, float64(3600), "30", map[string]any{"mode": "expression", "value": "{{ $json.t }}"}} {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{
+			"url": "https://api.test/x", "requestTimeoutSeconds": timeout,
+		}}); err != nil {
+			t.Errorf("timeout %v was rejected: %v", timeout, err)
 		}
 	}
 
@@ -899,5 +961,67 @@ func TestHTTPRequestReducesAResponseFileNameToOneSegment(t *testing.T) {
 	}
 	if name := output[0][0].Binary["data"].FileName; name != "evil.exe" {
 		t.Fatalf("FileName = %q, want the trailing segment only", name)
+	}
+}
+
+// Accept-Encoding comes along with headers copied from a browser or a curl command. With
+// it, the packed bytes of the answer were the item, and the run succeeded.
+func TestHTTPRequestUnpacksAnAnswerThatAHeaderAskedToPack(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Header.Get("Accept-Encoding"))
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		packed := gzip.NewWriter(w)
+		_, _ = packed.Write([]byte(`{"ok":true}`))
+		_ = packed.Close()
+	}))
+	defer server.Close()
+	for _, accepted := range []string{"gzip, deflate, br, zstd", "identity"} {
+		output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"url": server.URL, "sendHeaders": true, "headers": map[string]any{"accept-encoding": accepted},
+		}), workflow.NodeInput{}, engine.Request{})
+		if err != nil || output[0][0].JSON["ok"] != true {
+			t.Errorf("%s: %v, %v, want the answer unpacked", accepted, output, err)
+		}
+	}
+	// Host comes along with the others. It is not sent, so another one is not passed over.
+	host := strings.TrimPrefix(server.URL, "http://")
+	for name, want := range map[string]string{host: "", "127.0.0.1": "", strings.ToUpper(host): "", "shop.example": "the header Host"} {
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"url": server.URL, "sendHeaders": true, "headers": map[string]any{"host": name, "Accept-Encoding": "identity"},
+		}), workflow.NodeInput{}, engine.Request{})
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("Host %s: error = %v, want %q", name, err, want)
+		}
+	}
+	asked = asked[:2]
+
+	// A step from before 0.2.0 that stores the packed file may have another unpack it.
+	store := binaryStore(t)
+	for _, old := range []bool{false, true} {
+		ir := httpNode(map[string]any{"url": server.URL, "responseFormat": "file", "sendHeaders": true, "headers": map[string]any{"Accept-Encoding": "gzip"}})
+		ir.Settings = map[string]any{workflow.OldResultsSetting: old}
+		output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Binaries: store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents, _, err := store.Get(output[0][0].Binary["data"].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, _ := io.ReadAll(contents)
+		_ = contents.Close()
+		if (string(stored) == `{"ok":true}`) == old {
+			t.Errorf("before 0.2.0 %v: stored %q", old, stored)
+		}
+	}
+	if want := []string{"gzip", "identity", "gzip", "gzip"}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -36,7 +37,9 @@ func (defaultTenantResolver) Resolve(context.Context) repository.TenantScope {
 
 // Workflows provides the REST lifecycle surface over canonical workflow JSON.
 type Workflows struct {
-	workflows  repository.WorkflowRepository
+	workflows repository.WorkflowRepository
+	// address names the API host in the endpoint addresses this handler gives.
+	address    endpointaddr.Address
 	executions repository.ExecutionRepository
 	catalog    workflow.Catalog
 	// triggers runs webhook registration around activation. Optional: without
@@ -70,7 +73,10 @@ type Workflows struct {
 	// triggerStatus knows how polling and consuming triggers are doing, and
 	// consumersPerTenant is how many of the latter a workspace may have.
 	// Optional: without it no trigger is listed.
-	triggerStatus      repository.TriggerStatusReader
+	triggerStatus repository.TriggerStatusReader
+	// listens are the windows in which a webhook trigger takes one test request.
+	listens            repository.WebhookListenRepository
+	canListen          func(nodeType string) bool
 	consumersPerTenant int
 }
 
@@ -212,6 +218,15 @@ type workflowWriteInput struct {
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends"`
 }
 
+// activateWorkflowInput is workflowWriteInput with the revision the caller
+// looked at. The editor saves by itself while somebody types, so what is
+// latest may be a draft nobody has finished.
+type activateWorkflowInput struct {
+	ID         string `path:"id" minLength:"1" doc:"Workflow identifier"`
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends"`
+	IfMatch    string `header:"If-Match" doc:"The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409"`
+}
+
 type workflowVersionPathInput struct {
 	ID        string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	VersionID string `path:"versionId" minLength:"1" doc:"Workflow revision identifier"`
@@ -251,7 +266,7 @@ type WorkflowVersionListResource struct {
 type WorkflowPublishEventResource struct {
 	WorkflowID string    `json:"workflowId"`
 	VersionID  string    `json:"versionId" doc:"For a restore, the revision that was restored from"`
-	Action     string    `json:"action" enum:"published,unpublished,restored"`
+	Action     string    `json:"action" enum:"published,unpublished,restored,staged,unstaged" doc:"staged and unstaged are changes to the workflow's staging side, which leave production as it is"`
 	Actor      string    `json:"actor,omitempty" doc:"Who acted, where the actor is known"`
 	ActorKind  string    `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated."`
 	ActorLabel string    `json:"actorLabel,omitempty" doc:"The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known"`
@@ -326,7 +341,7 @@ type runWorkflowInput struct {
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
 		// DestinationNodeID makes the run partial: the editor's "Execute
 		// step". Only the named node and the nodes it needs run.
-		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph."`
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		// Test marks the run as a trial (FEAT-mh4e8g).
@@ -521,6 +536,7 @@ func aiCallLog(stored json.RawMessage) *AICallLog {
 type ExecutionResource struct {
 	ID                      string            `json:"id"`
 	WorkflowID              string            `json:"workflowId"`
+	Environment             string            `json:"environment,omitempty" enum:"staging" doc:"staging for a run on the workflow's staging side. Absent for production"`
 	WorkflowVersionID       string            `json:"workflowVersionId"`
 	Status                  execution.Status  `json:"status"`
 	Trigger                 execution.Trigger `json:"trigger"`
@@ -547,9 +563,11 @@ type ExecutionResource struct {
 	// when a timer wait continues on its own. All are present only while the
 	// execution waits; any other status omits them, and so does an answer to
 	// an embed session or a scoped key, which may answer no such wait.
-	ResumeURL   string     `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
-	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
-	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
+	ResumeURL string `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
+	// ResumeMethod goes with ResumeURL, where that is no page.
+	ResumeMethod string     `json:"resumeMethod,omitempty" enum:"POST,GET,PUT,PATCH,DELETE,ANY" doc:"The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person"`
+	ApprovalURL  string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
+	ResumeAt     *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
 	// WaitingChatMessage is the question a Respond to Chat node asked, while
 	// the run waits for the chat's reply (POST /executions/{id}/chat-reply
 	// answers it from the editor). A pointer, so an empty question is still
@@ -600,6 +618,7 @@ func (handler *Workflows) Register(api huma.API) {
 		Tags:        []string{"Workflows"},
 	}, handler.ListWebhooks)
 	handler.registerTriggers(api)
+	handler.registerListens(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-version", Method: http.MethodGet, Path: "/workflows/{id}/versions/{versionId}",
 		Summary: "Get one workflow revision", Description: "Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.", Tags: []string{"Workflows"},
@@ -630,7 +649,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Delete)
 	huma.Register(api, huma.Operation{
 		OperationID: "activate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/activate",
-		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Activate)
 	huma.Register(api, huma.Operation{
 		OperationID: "deactivate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/deactivate",
@@ -831,7 +850,7 @@ func (handler *Workflows) ListWebhooks(ctx context.Context, input *workflowPathI
 	}
 	// An empty array rather than null: a workflow with no trigger has an empty
 	// list of addresses, not an absent one.
-	resources, err := webhookRouteResources(ctx, handler.workflows, tenant, bindings)
+	resources, err := webhookRouteResources(ctx, handler.workflows, handler.address, tenant, bindings)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -844,6 +863,12 @@ func (handler *Workflows) GetVersion(ctx context.Context, input *workflowVersion
 		return nil, err
 	}
 	version, err := handler.workflows.GetVersionByID(ctx, handler.tenant(ctx), input.ID, input.VersionID)
+	if _, _, _, confined := confinedCaller(ctx); errors.Is(err, repository.ErrNotFound) && !confined {
+		// The revision a staging run names is its staging side's: the same graph,
+		// with the credentials staging uses.
+		version, err = handler.workflows.GetVersionByID(ctx, handler.tenant(ctx), workflow.StagingID(input.ID), input.VersionID)
+		version.WorkflowID, _ = workflow.ProductionID(version.WorkflowID)
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -1013,6 +1038,17 @@ func (handler *Workflows) saveOver(ctx context.Context, tenant repository.Tenant
 	return handler.workflows.SaveDraft(ctx, tenant, document)
 }
 
+// staleActivationProblem refuses to put live a revision the caller has not
+// seen: it named the one it looked at, and somebody saved since.
+func staleActivationProblem(base, latest string) error {
+	return &huma.ErrorModel{
+		Status: http.StatusConflict,
+		Title:  "Conflict",
+		Detail: "Nothing changed: you named revision " + base + ", and the latest is " + latest +
+			". Somebody saved this workflow since you read it. Read the latest version, then activate that one.",
+	}
+}
+
 // staleSaveProblem refuses a save made from a revision that is not the latest.
 func staleSaveProblem(base, latest string) error {
 	return &huma.ErrorModel{
@@ -1078,7 +1114,7 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 // to the same check, and to the workflows it made (ownActivationProblem). What
 // goes live for either is the revision that was checked: a save that lands in
 // between is a 409.
-func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInput) (*activationOutput, error) {
+func (handler *Workflows) Activate(ctx context.Context, input *activateWorkflowInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -1091,6 +1127,20 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
+	if base := strings.TrimSpace(input.IfMatch); base != "" {
+		latest := checked
+		if latest == "" {
+			stored, err := handler.workflows.Get(ctx, tenant, input.ID)
+			if err != nil {
+				return nil, handler.problem(ctx, err)
+			}
+			latest = stored.LatestVersion.ID
+		}
+		if base != latest {
+			return nil, staleActivationProblem(base, latest)
+		}
+		checked = base
+	}
 	// The one activation path, the KilasFlow node's too: the repository's
 	// checks, then the trigger hooks after the commit, never inside it — a
 	// remote call can block for seconds against somebody else's API while
@@ -1547,8 +1597,9 @@ func workflowVersionResource(version workflow.Version) WorkflowVersionResource {
 }
 
 func executionRequestResource(record execution.Record) ExecutionRequestResource {
+	workflowID, _ := sideOf(record.WorkflowID)
 	return ExecutionRequestResource{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
 		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,
@@ -1560,8 +1611,9 @@ func executionRequestResource(record execution.Record) ExecutionRequestResource 
 // here rather than stored so it stays consistent with the timestamps a client
 // can already see.
 func executionSummaryResource(record execution.Record) ExecutionSummary {
+	workflowID, environment := sideOf(record.WorkflowID)
 	summary := ExecutionSummary{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, Environment: environment, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
@@ -1577,8 +1629,9 @@ func executionSummaryResource(record execution.Record) ExecutionSummary {
 }
 
 func executionResource(record execution.Record) ExecutionResource {
+	workflowID, environment := sideOf(record.WorkflowID)
 	resource := ExecutionResource{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, Environment: environment, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
@@ -1661,6 +1714,13 @@ func (handler *Workflows) WithRateLimiter(limiter RateLimiter) *Workflows {
 	if limiter != nil {
 		handler.rateLimiter = limiter
 	}
+	return handler
+}
+
+// WithEndpointAddress names the API host in the endpoint addresses this
+// handler gives.
+func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Workflows {
+	handler.address = address
 	return handler
 }
 

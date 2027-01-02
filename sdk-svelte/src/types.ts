@@ -24,6 +24,8 @@ export interface KilasFlowFrameProps extends EmbedCallbacks {
 	title?: string;
 	/** Class for the iframe itself. */
 	frameClass?: string;
+	/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+	allowPopups?: boolean;
 	/** Class and style for the element the iframe is mounted in. */
 	class?: string;
 	style?: string;
@@ -88,6 +90,8 @@ export interface KilasFlowDatastoreProps extends DatastoreCallbacks {
 	title?: string;
 	/** Class for the iframe itself. */
 	frameClass?: string;
+	/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+	allowPopups?: boolean;
 	/** Class and style for the element the iframe is mounted in. */
 	class?: string;
 	style?: string;

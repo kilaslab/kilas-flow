@@ -63,6 +63,14 @@ func newFakeDrive(t *testing.T, routes map[string]string) *fakeDrive {
 
 func (fake *fakeDrive) run(t *testing.T, parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) workflow.NodeOutput {
 	t.Helper()
+	output, err := fake.try(parameters, item, binaries)
+	if err != nil {
+		t.Fatalf("Execute(%v) error = %v", parameters, err)
+	}
+	return output
+}
+
+func (fake *fakeDrive) try(parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) (workflow.NodeOutput, error) {
 	executor := nodes.NewGoogleDriveExecutor(allowing(fake.server))
 	ir := workflow.IRNode{
 		ID: "drive", Name: "Drive", Type: nodes.GoogleDriveNodeType, TypeVersion: workflow.V(1),
@@ -70,11 +78,7 @@ func (fake *fakeDrive) run(t *testing.T, parameters map[string]any, item workflo
 	}
 	request := secretRequest(fake.server, nodes.GoogleDriveCredentialType)
 	request.Binaries = binaries
-	output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, request)
-	if err != nil {
-		t.Fatalf("Execute(%v) error = %v", parameters, err)
-	}
-	return output
+	return executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, request)
 }
 
 func (fake *fakeDrive) poll(t *testing.T, parameters map[string]any, cursor string) ([]workflow.Item, string) {
@@ -522,7 +526,7 @@ func TestGoogleDriveDownloadLeavesItsInputAlone(t *testing.T) {
 	if item.JSON["id"] != 7.0 || item.JSON["name"] != "Budi" || len(item.JSON) != 2 || len(item.Binary) != 1 {
 		t.Errorf("the incoming item is now %v with %v", item.JSON, item.Binary)
 	}
-	if got := output[0][0]; got.JSON["name"] != "a.txt" || len(got.Binary) != 2 {
+	if got := output[0][0]; got.JSON["name"] != "Budi" || got.JSON["mimeType"] != "text/plain" || len(got.Binary) != 2 {
 		t.Errorf("output = %v with %v, want the file beside what came in", got.JSON, got.Binary)
 	}
 }

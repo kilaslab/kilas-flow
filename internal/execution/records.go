@@ -74,6 +74,13 @@ const (
 	TriggerSubworkflow Trigger = "subworkflow"
 )
 
+// EndedWait is an answered wait that nobody goes on from any more, or none when its ID is
+// zero. Left is what stays in the place of its run's data.
+type EndedWait struct {
+	ID   uint
+	Left []byte
+}
+
 // Record is a redaction-ready execution record pinned to one immutable
 // workflow revision. Input, output, and error must already be safe to persist.
 type Record struct {
@@ -110,6 +117,10 @@ type Record struct {
 	// $execution.test reads true, so a host API can answer without acting.
 	// A sub-workflow or error workflow a test run starts is a test run too.
 	Test bool `json:"test,omitempty"`
+	// FromStaging is true for a run that a run on staging started, at any depth:
+	// a sub-workflow or an error workflow has a side of its own only where it
+	// names something the whole workspace shares, such as an event channel.
+	FromStaging bool `json:"-"`
 	// Recovered is set only on the record a claim hands its worker, and only
 	// when that claim took the run over from a worker whose lease expired. It
 	// is a fact about one claim, not about the run, so it is never stored or
@@ -154,6 +165,9 @@ type Record struct {
 	// nil when it changed nothing. It is set only to be stored with the end, unless
 	// the run was cancelled by then: whatever starts once the run is over finds it.
 	StaticData json.RawMessage `json:"-"`
+	// LastWait is the wait that a run which ends went on from last, and is set only to be
+	// stored with the end, as StaticData is.
+	LastWait EndedWait `json:"-"`
 	// LeaseOwner is an internal fencing token copied from durable storage when
 	// a worker claims a record. It is intentionally never part of the API.
 	LeaseOwner string `json:"-"`

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // Google Calendar, its trigger and Google Docs (FEAT-2m24nh). The native nodes
@@ -58,7 +60,7 @@ var (
 	googleCalendarCreateFields = withKeys(googleCalendarEventFields, "id")
 	googleCalendarUpdateFields = withKeys(googleCalendarEventFields, "start", "end", "attendeesUi")
 	googleCalendarOptions      = map[string]map[string]bool{
-		"get": {"maxAttendees": true, "timeZone": true},
+		"get": {"maxAttendees": true, "timeZone": true, "returnNextInstance": true},
 		"getAll": {
 			"query": true, "singleEvents": true, "recurringEventHandling": true, "orderBy": true,
 			"showDeleted": true, "showHiddenInvitations": true, "iCalUID": true, "updatedMin": true,
@@ -182,6 +184,9 @@ func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	resource := defaultString(stringOf(parameters["resource"]), "event")
 	operation := defaultString(stringOf(parameters["operation"]), googleCalendarDefaultOperation[resource])
+	if googleCalendarOperations[resource][operation] {
+		keepRead(parameters, nil, map[string]map[string]bool{"options": googleCalendarOptions[operation]})
+	}
 	if resource != "event" || operation != "getAll" {
 		return parameters, lossy
 	}
@@ -249,12 +254,6 @@ var (
 
 func refuseUnsupportedGoogleDocs(node Node) string {
 	const runs = "it creates, gets and updates documents"
-	// An export leaves the selector out at its default, so the service-account
-	// credential it names says the same.
-	_, serviceAccount := node.Credentials["googleApi"]
-	if authentication, expression := chatSelector(node, "authentication", "oAuth2"); serviceAccount || (!expression && authentication == "serviceAccount") {
-		return "this Google Docs node signs in with a Google service account, and KilasFlow's Google Docs node signs in with OAuth2 (googleDocsOAuth2Api)" + googleWorkspaceRefusalTail
-	}
 	resource, resourceIsExpression := chatSelector(node, "resource", "document")
 	if resourceIsExpression {
 		return ""
@@ -307,19 +306,23 @@ func googleDocsToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, present := parameters["operation"]; !present {
 		parameters["operation"] = "create"
 	}
-	// One way to sign in here, so the selector has nothing to select.
-	delete(parameters, "authentication")
+	googleSignInToKilas(parameters, node, credentials.GoogleDocsOAuthType, atVersionOne)
+	if parameters["authentication"] == nodes.GoogleAuthOAuth2 {
+		delete(parameters, "authentication")
+	}
 	return parameters, nil
 }
 
-// googleDocsToN8N writes n8n's node: the parameters as they are, signed in
-// with OAuth2, which is not n8n's default for this node.
+// googleDocsToN8N writes n8n's node: the parameters as they are, and the
+// sign-in always, since n8n's default for it depends on the version.
 func googleDocsToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters, _ := packToN8N(node)
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
-	parameters["authentication"] = "oAuth2"
+	if value, _ := parameters["authentication"].(string); value == "" {
+		parameters["authentication"] = nodes.GoogleAuthOAuth2
+	}
 	rowsToN8N(parameters, node.Parameters, map[string]string{"actionsUi": "actionFields", "updateFields": "writeControlObject"})
 	var lossy []Lossy
 	actions, _ := parameters["actionsUi"].(map[string]any)

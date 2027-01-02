@@ -553,6 +553,17 @@ func (scope CredentialScope) allowsHop(next *url.URL, via []*http.Request) bool 
 	return true
 }
 
+// AllowsNext reports whether the credential may go along to next, an address that
+// an answer from first named and the caller asks itself, as allowsHop does where
+// the client follows a redirect. The credential's own domains are for whoever
+// puts it on the request to check, and not checked again here.
+func (scope CredentialScope) AllowsNext(first, next *url.URL) bool {
+	if scope.Unbounded && !sameHostname(first, next) {
+		return false
+	}
+	return !strings.EqualFold(first.Scheme, "https") || strings.EqualFold(next.Scheme, "https")
+}
+
 // sameHostname compares two URLs' hostnames the way the domain rule does:
 // case-insensitive, a trailing dot ignored, the port left out.
 func sameHostname(first, next *url.URL) bool {

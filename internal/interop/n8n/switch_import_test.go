@@ -72,7 +72,7 @@ func switchRouting(t *testing.T, imported workflow.Node, inputs ...map[string]an
 	if !found {
 		t.Fatalf("%s is not registered", imported.Type)
 	}
-	catalogued, _ := catalogue.Get(imported.Type, imported.TypeVersion)
+	catalogued, _ := catalogue.Resolve(imported.Type, imported.TypeVersion)
 	definition.Inputs, definition.Outputs = catalogued.PortsFor(imported.Parameters, imported.TypeVersion)
 
 	items := make([]workflow.Item, 0, len(inputs))
@@ -358,5 +358,24 @@ func TestSwitchV2RulesRouteByPosition(t *testing.T) {
 	held := nodeByName(named.Document, "Switch").Parameters
 	if held["fallbackOutput"] != "rule" || held["fallbackRule"] != 1.0 || len(named.Unsupported) != 0 {
 		t.Errorf("fallback = %v %v, %+v, want the first rule's output and nothing to say", held["fallbackOutput"], held["fallbackRule"], named.Unsupported)
+	}
+}
+
+// n8n leaves out of a file what is as n8n made it, so a Switch that nobody set up has no
+// rules there. It has one all the same, which every item passes.
+func TestASwitchThatWasNeverSetUpSendsEveryItemToItsFirstOutput(t *testing.T) {
+	imported, own := importOne(t, "n8n-nodes-base.switch", 3.2, `{}`)
+	if imported.Type != "kilasflow.switch" || len(switchRuleConditions(t, imported, 0)) != 0 {
+		t.Errorf("imported %q with %v, want one rule without conditions", imported.Type, imported.Parameters)
+	}
+	if routed := switchRouting(t, imported, map[string]any{"id": "a"}, map[string]any{"id": "b"}); len(routed[0]) != 2 {
+		t.Errorf("routed %v, want both items at the first output", routed)
+	}
+	if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || own.Unsupported[0].Field != "rules" {
+		t.Errorf("issues = %+v, want one that says where the items go", own.Unsupported)
+	}
+	// An emptied list of rules is one that somebody emptied, and no item leaves.
+	if _, emptied := importOne(t, "n8n-nodes-base.switch", 3.2, `{"rules":{"values":[]}}`); len(emptied.Unsupported) != 1 || emptied.Unsupported[0].Severity != n8n.SeverityBlocking {
+		t.Errorf("issues = %+v, want the Switch without rules blocked", emptied.Unsupported)
 	}
 }

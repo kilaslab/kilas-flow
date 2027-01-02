@@ -166,6 +166,41 @@ func TestChatModelNeedsNoCredentialButInventsNone(t *testing.T) {
 			t.Errorf("%s was accepted with no credential", nodeType)
 		}
 	}
+
+	// A number no run could honour is refused at save, at the top level (the
+	// OpenAI-compatible node's own token limit) and in Options, rather than
+	// replaced by a default at run. -1 is n8n's "no limit of the node's own",
+	// and an expression is only known when it runs.
+	local, _ := aiRegistry(t).Get(nodes.ChatModelNodeType, workflow.V(1))
+	openAI, _ := aiRegistry(t).Get(nodes.OpenAIChatModelNodeType, workflow.V(1))
+	withKey := map[string]string{nodes.OpenAICredentialType: "cred-key"}
+	for _, test := range []struct {
+		definition node.Definition
+		parameters map[string]any
+		want       string
+	}{
+		{local, map[string]any{"maxTokens": float64(0)}, "maxTokens must be a whole number from 1 to 10000000"},
+		{local, map[string]any{"maxTokens": float64(-1)}, ""},
+		{local, map[string]any{"options": map[string]any{"maxTokens": float64(20.5)}}, "maxTokens must be"},
+		{local, map[string]any{"options": map[string]any{"maxTokens": map[string]any{"mode": "expression", "value": "{{ 5 }}"}}}, ""},
+		{local, map[string]any{"options": map[string]any{"timeout": float64(-5)}}, "timeout must be"},
+		{local, map[string]any{"options": map[string]any{"timeout": float64(0), "maxRetries": float64(10)}}, ""},
+		{local, map[string]any{"options": map[string]any{"maxRetries": float64(11)}}, "maxRetries must be a whole number from 0 to 10"},
+		{openAI, map[string]any{"options": map[string]any{"maxTokens": float64(-1), "maxRetries": "abc"}}, "maxRetries must be"},
+		{openAI, map[string]any{"options": map[string]any{"maxTokens": float64(-1), "timeout": float64(60000)}}, ""},
+	} {
+		parameters := map[string]any{"model": "llama3"}
+		if test.definition.Type == nodes.OpenAIChatModelNodeType {
+			parameters["model"] = modelLocator("gpt-test")
+		}
+		for key, value := range test.parameters {
+			parameters[key] = value
+		}
+		err := checkOnTheWayIn(test.definition.Validate, test.definition.ValidateNew, workflow.Node{Parameters: parameters, Credentials: withKey})
+		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("%s %v: Validate() = %v, want %q", test.definition.Type, test.parameters, err, test.want)
+		}
+	}
 }
 
 func TestChatModelDescriptorCarriesNoAPIKey(t *testing.T) {
@@ -933,6 +968,11 @@ func TestAStreamedRunReportsTheProvidersOwnTokenUsage(t *testing.T) {
 	usage, _ := output[0][0].JSON["usage"].(map[string]any)
 	if usage["totalTokens"] != float64(19) || usage["promptTokens"] != float64(17) {
 		t.Errorf("usage = %#v, want the provider's own figures rather than zero", usage)
+	}
+	// The last turn's finish reason travels beside the answer, so a workflow
+	// can tell a complete answer from one the token limit cut.
+	if output[0][0].JSON["finishReason"] != "stop" {
+		t.Errorf("finishReason = %#v, want the provider's stop beside the output", output[0][0].JSON["finishReason"])
 	}
 }
 
@@ -1785,6 +1825,29 @@ func TestMemorySessionKeyIsResolvedPerItem(t *testing.T) {
 	}
 }
 
+// Two memory nodes named in another script each keep their own conversation. A node saved
+// before 0.2.0 goes on with the key its conversations are under.
+func TestMemoryNodesNamedInAnotherScriptKeepApart(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string]bool{}
+	for _, name := range []string{"記憶", "会話"} {
+		descriptor := memoryDescriptorFor(t, name, map[string]any{"sessionIdType": "fromInput", "sessionKey": "alice"})
+		for _, old := range []bool{false, true} {
+			descriptor["sharedKey"] = old
+			for key := range agentSessionsFor(t, descriptor, nil, workflow.Item{JSON: map[string]any{}}) {
+				if old != (key == "alice____") {
+					t.Errorf("%s, saved before 0.2.0 = %v: the conversation is under %q", name, old, key)
+				}
+				keys[key] = true
+			}
+		}
+	}
+	if len(keys) != 3 {
+		t.Errorf("keys = %v, want one for each node and the one they shared", keys)
+	}
+}
+
 // TestMemorySessionKeyCanReferenceAnUpstreamNode is the reported repro: a chat
 // trigger's id, read through $('Trigger'), reached the memory node before the
 // trigger had produced anything.
@@ -1936,6 +1999,11 @@ func TestChainRunsOneModelCallPerItem(t *testing.T) {
 		if item.JSON["text"] != "42" {
 			t.Errorf("item %d text = %#v, want the model's answer under n8n's key", index, item.JSON["text"])
 		}
+		// The provider's finish reason travels beside the answer, so a
+		// workflow can tell a complete answer from one the token limit cut.
+		if item.JSON["finishReason"] != "stop" {
+			t.Errorf("item %d finishReason = %#v, want the provider's stop", index, item.JSON["finishReason"])
+		}
 	}
 	if len(bodies) != 2 {
 		t.Fatalf("provider received %d calls, want exactly one per item", len(bodies))
@@ -1957,6 +2025,22 @@ func TestChainRunsOneModelCallPerItem(t *testing.T) {
 	}
 	if started != 2 || completed != 2 {
 		t.Errorf("events = %v, want one model started/completed pair per item", published)
+	}
+
+	// An answer the token limit cut says so: it is still the answer, and
+	// the run succeeds, but a workflow can branch on it.
+	truncating := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"The refund was appr"},"finish_reason":"length"}]}`))
+	}))
+	defer truncating.Close()
+	output, err = runChainNode(t, map[string]any{"promptType": "auto", "inputField": "question"},
+		chainModelInput(truncating.URL, workflow.Item{JSON: map[string]any{"question": "Refund?"}}), bearerResolver(), nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if got := output[0][0].JSON; got["text"] != "The refund was appr" || got["finishReason"] != "length" {
+		t.Fatalf("output = %#v, want the cut answer with finishReason length", got)
 	}
 }
 
@@ -2061,18 +2145,80 @@ func TestChainRequiresAModelOnTheModelPort(t *testing.T) {
 func TestChainRejectsAnEmptyPrompt(t *testing.T) {
 	t.Parallel()
 
+	system := map[string]any{"messageValues": []any{map[string]any{"type": "system", "message": "You are a CS bot."}}}
+	for name, parameters := range map[string]map[string]any{
+		"no such field": {"promptType": "auto", "inputField": "question"},
+		// A system turn is not a prompt: sent on its own, the model answers
+		// something, the run succeeds, and the customer reads it.
+		"no such field, a system message":      {"promptType": "auto", "inputField": "question", "messages": system},
+		"empty defined text, a system message": {"promptType": "define", "text": " ", "messages": system},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var bodies []map[string]any
+			provider := countingProvider(t, &bodies)
+			defer provider.Close()
+
+			_, err := runChainNode(t, parameters,
+				chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"other": "field"}}),
+				bearerResolver(), nil)
+			if err == nil || !strings.Contains(err.Error(), "prompt is empty") {
+				t.Fatalf("Execute() = %v, want an empty-prompt rejection", err)
+			}
+			if parameters["promptType"] == "auto" && !strings.Contains(err.Error(), `"question"`) {
+				t.Errorf("Execute() = %v, want the field it looked in named", err)
+			}
+			if len(bodies) != 0 {
+				t.Error("the model was called with an empty prompt")
+			}
+		})
+	}
+
+	// The AI Agent names the field its prompt read too, where it used to say
+	// only "an agent needs input".
+	t.Run("agent", func(t *testing.T) {
+		t.Parallel()
+		var bodies []map[string]any
+		provider := countingProvider(t, &bodies)
+		defer provider.Close()
+
+		executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+		_, err := executor.Execute(context.Background(), agentIR(t, map[string]any{
+			"prompt": map[string]any{"mode": "expression", "value": "{{ $json.chatInput }}"},
+		}), workflow.NodeInput{
+			"main":  {{JSON: map[string]any{"other": "field"}}},
+			"model": {modelItem(provider.URL)},
+		}, engine.Request{Credentials: agentCredentials(), Execution: agentExecution(), ItemOffset: 2})
+		if err == nil || !strings.Contains(err.Error(), "item 3: the prompt is empty: Prompt ({{ $json.chatInput }}) resolved to no text") {
+			t.Fatalf("Execute() = %v, want the prompt's expression named with the item", err)
+		}
+		if len(bodies) != 0 {
+			t.Error("the model was called with an empty prompt")
+		}
+	})
+}
+
+// TestChainSendsANumberFieldAsText: a number in the prompt field is the
+// prompt, written out, not a field the chain skips.
+func TestChainSendsANumberFieldAsText(t *testing.T) {
+	t.Parallel()
+
 	var bodies []map[string]any
 	provider := countingProvider(t, &bodies)
 	defer provider.Close()
 
-	_, err := runChainNode(t, map[string]any{"promptType": "auto", "inputField": "question"},
-		chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"other": "field"}}),
+	_, err := runChainNode(t, map[string]any{"promptType": "auto"},
+		chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"chatInput": float64(12345)}}),
 		bearerResolver(), nil)
-	if err == nil || !strings.Contains(err.Error(), "prompt is empty") {
-		t.Fatalf("Execute() = %v, want an empty-prompt rejection", err)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
 	}
-	if len(bodies) != 0 {
-		t.Error("the model was called with an empty prompt")
+	if len(bodies) != 1 {
+		t.Fatalf("model calls = %d, want 1", len(bodies))
+	}
+	contents := promptContents(t, bodies[0])
+	if last := contents[len(contents)-1]; last["role"] != "user" || last["content"] != "12345" {
+		t.Errorf("last message = %v, want the user turn 12345", last)
 	}
 }
 

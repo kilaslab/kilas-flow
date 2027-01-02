@@ -18,7 +18,7 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | `error` | a structured `{code, message}` object, present on a failed run |
 | `nodeRuns[]` | one entry per node invocation, in execution order |
 | `waitingQuestion` | what a person is asked, while the run waits for a yes or a reply: an agent's tool call held by `kilasflow.humanReview`, or a node that sent a message and waits for its answer |
-| `resumeUrl` / `approvalUrl` | present only while `status` is `waiting`; the machine link and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
+| `resumeUrl`, `resumeMethod` / `approvalUrl` | present only while `status` is `waiting`; the machine link with the HTTP method it takes (`ANY` is each of them; absent where the link is a page) and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
 
 Redaction runs on the way out (and on the way into storage for node runs), so a
 credential-shaped value appears as `[redacted]`: a visible marker rather than an
@@ -34,7 +34,7 @@ The execution's `error.code` names the class of failure:
 | Code | Meaning |
 | --- | --- |
 | `execution.failed` | a node failed without tolerating it |
-| `execution.timeout` | a node run reported hitting the execution deadline |
+| `execution.timeout` | the run reached its time limit; the message names the limit and the setting to raise |
 | `execution.cancelled` | the context was cancelled |
 | `execution.crashed` | an expired worker lease was handed on twice, so the run was settled instead of given to a third worker |
 | `execution.unreadable` | the stored workflow of the run could not be read, so no step ran |
@@ -55,11 +55,13 @@ that crashes the server is told apart from those that were only there.
 | `attempt` | which try this row is, counting from 1. Every failed attempt is its own row, so a node that succeeded on the third try has three rows |
 | `runIndex` | the Nth time this node ran in the execution, from zero — a loop body or a fan-out produces several, and this is deliberately separate from `attempt` |
 | `sequence` | monotonic position in the run; on a failed execution the failed row with the lowest sequence is the cause |
-| `status` | `succeeded`, `failed` or `skipped` — a node no incoming channel delivered to is `skipped`, which is not a failure. A row with an error is `failed` even when the node tolerated it, so check the execution's own status before calling a row the cause |
+| `status` | `succeeded`, `failed`, `skipped`, `pinned` (the output came from the document's `pinData`, and the node did not run) or `reused` (a partial run took it from an earlier run) — a node no incoming channel delivered to is `skipped`, which is not a failure. A row with an error is `failed` even when the node tolerated it, so check the execution's own status before calling a row the cause |
 | `input` | the item stream the node was invoked with; this is what `$json` resolved against |
 | `output` | what it emitted, per port |
 | `error` | the node's own error, with an `errorCode` |
 | `response` | the HTTP answer a `kilasflow.respondToWebhook` node produced, persisted so a boundary in another process answers from the record |
+| `console` | what the node printed: `lines[]` of `level` and `text`. A node that succeeded warns here too, for example of a value it could not read, so look when an output is emptier than expected |
+| `aiLog` | the calls a node made to models and tools, in order, each with its input, output, error and tokens (docs: concepts/execution-model). Read it when an agent answered without using a tool |
 
 Node error codes worth recognising: `node.failed` (the executor returned an
 error), `node.timeout` (the node's own timeout), `execution.timeout` (the run's

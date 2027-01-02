@@ -481,7 +481,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.summarize", kilasType: SummarizeNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
+		exportTypeVersion: 1.1, exportVersionFor: summarizeVersionFor, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.removeDuplicates", kilasType: RemoveDuplicatesNodeType, kilasVersion: workflow.V(1),
@@ -505,7 +505,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.crypto", kilasType: CryptoNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: cryptoToKilas, toN8N: cryptoToN8N,
-		refuseKilas: refuseUnsupportedCryptoAlgorithm,
+		refuseKilas: refuseUnsupportedCrypto,
 	},
 	{
 		n8nType: "n8n-nodes-base.xml", kilasType: XMLNodeType, kilasVersion: workflow.V(1),
@@ -524,6 +524,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.html", kilasType: HTMLNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		importVersionFor: htmlImportVersion, exportVersionFor: htmlExportVersion,
 		refuseKilas: refuseUnsupportedHTMLOption,
 	},
 	{
@@ -578,14 +579,19 @@ var mappings = []mapping{
 	},
 
 	// Code. JavaScript runs, as JavaScript, on the embedded engine; Python is
-	// kept as a first-class placeholder that refuses to run. The second entry
-	// exists so that placeholder exports back as the n8n node it came from.
+	// kept as a first-class placeholder that refuses to run, or runs where the
+	// operator switched it on (pythonMapping). The other entries exist so that
+	// each exports back as the n8n node it came from.
 	{
 		n8nType: "n8n-nodes-base.code", kilasType: JSCodeNodeType, kilasVersion: workflow.V(1),
 		kilasTypeFor: codeKilasType, exportTypeVersion: 2, toKilas: codeToKilas, toN8N: codeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.code", kilasType: ForeignCodeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toN8N: codeToN8N, exportOnly: true,
+	},
+	{
+		n8nType: "n8n-nodes-base.code", kilasType: PyCodeNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, toN8N: codeToN8N, exportOnly: true,
 	},
 	// The legacy Function nodes. Their JavaScript is real JavaScript written
@@ -962,15 +968,18 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleDrive", kilasType: GoogleDriveNodeType, kilasVersion: workflow.V(1),
 		alsoRuns:          map[string]bool{"deleteFile": true, "deleteFolder": true},
 		exportTypeVersion: 3, toKilas: googleDriveToKilas, toN8N: googleDriveToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDriveOAuthType, atVersionOne),
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDriveTrigger", kilasType: GoogleDriveTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1, toKilas: googleDriveTriggerToKilas, toN8N: packToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDriveOAuthType, never),
 	},
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
 		minimumExportVersion: gmailMinimumExportVersion,
+		credentialsInUse:     googleCredentialInUse(credentials.GmailOAuthType, never),
 		// The version-2 implementation's versions: export writes that shape
 		// (sendTo, emailType), which version 1 does not read. 2.3 is the
 		// same implementation with the same parameters; only its custom
@@ -981,6 +990,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: gmailTriggerToKilas, toN8N: gmailTriggerToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GmailOAuthType, never),
 	},
 	// Google Sheets and its trigger. The action node imports at the version it
 	// was authored at and goes back out at it; 4.7 is the pin because it is the
@@ -990,7 +1000,7 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleSheets", kilasType: GoogleSheetsNodeType, kilasVersion: workflow.V(1),
 		refusesUnknown:    true,
 		exportTypeVersion: 4.7, publishedVersions: googleSheetsPublishedVersions,
-		toKilas: googleSheetsToKilas, toN8N: googleSheetsToN8N,
+		toKilas: googleSheetsToKilas, toN8N: googleSheetsToN8N, importSettings: googleSheetsSettings,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleSheetsTrigger", kilasType: GoogleSheetsTriggerNodeType, kilasVersion: workflow.V(1),
@@ -1017,17 +1027,18 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
-		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
+		toKilas: googleCalendarToKilas, toN8N: withoutGoogleSignIn(googleCalendarToN8N), refuseKilas: refuseUnsupportedGoogleCalendar,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
-		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
+		toKilas: packToKilas, toN8N: withoutGoogleSignIn(packToN8N), refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDocsOAuthType, atVersionOne),
 	},
 	// Google Analytics, on the native node that reads n8n's version 2 GA4
 	// report keys; see googleanalytics.go. Version 1 spoke Universal
@@ -1042,7 +1053,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
-		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
+		toKilas: googleTasksToKilas, toN8N: withoutGoogleSignIn(googleTasksToN8N), refuseKilas: refuseUnsupportedGoogleTasks,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -1051,7 +1062,7 @@ var mappings = []mapping{
 	// genuinely drops: n8n's attribution footer.
 	{
 		n8nType: "n8n-nodes-base.emailSend", kilasType: EmailSendNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1},
+		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1, 2.2}, minimumExportVersion: emailSendMinimumExportVersion,
 		toKilas: emailSendToKilas, toN8N: emailSendToN8N, refuseKilas: refuseUnsupportedEmailSend,
 	},
 	{
@@ -1087,7 +1098,7 @@ var mappings = []mapping{
 		// parameter shape, which slackToKilas rewrites onto version 2's
 		// names, so it lands at 2 and goes back out there.
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
-		toKilas: slackToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedSlack,
+		toKilas: slackToKilas, toN8N: slackToN8N, refuseKilas: refuseUnsupportedSlack,
 		importVersionFor: slackImportVersion,
 	},
 	{
@@ -1124,7 +1135,7 @@ var mappings = []mapping{
 	// options are refused by name. See microsoft_outlook.go.
 	{
 		n8nType: "n8n-nodes-base.microsoftOutlook", kilasType: MicrosoftOutlookNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1},
+		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1, 2.2},
 		toKilas: microsoftOutlookToKilas, toN8N: microsoftOutlookToN8N, refuseKilas: refuseUnsupportedOutlook,
 	},
 	// Microsoft Excel workbooks in the signed-in account's OneDrive, under
@@ -1341,7 +1352,8 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.informationExtractor", kilasType: InformationExtractorType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, publishedVersions: []float64{1, 1.1, 1.2},
-		toKilas: informationExtractorToKilas, toN8N: informationExtractorToN8N,
+		minimumExportVersion: extractorExportVersion,
+		toKilas:              informationExtractorToKilas, toN8N: informationExtractorToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textClassifier", kilasType: TextClassifierType, kilasVersion: workflow.V(1),
@@ -1549,11 +1561,34 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
 	}
-	// Last, and only for a type the table does not know: a community package
+	// Only for a type the table does not know: a community package
 	// this installation runs through the sidecar or a covering pack. The
 	// static table stays the authority for everything with a native
 	// equivalent, so a package can never override a mapping written here.
-	return communityMapping(nodeType, catalog)
+	if entry, ok := communityMapping(nodeType, catalog); ok {
+		return entry, true
+	}
+	return ownMapping(nodeType, catalog)
+}
+
+// ownTypePrefix starts the type of every built-in node. A pack picks its own.
+const ownTypePrefix = "kilasflow."
+
+// ownMapping reads back a node that Export wrote under its own type, because
+// n8n has no equivalent of it. Its parameters are this server's already, so
+// they are carried as they stand; the compiler checks them like any others.
+func ownMapping(nodeType string, catalog workflow.Catalog) (mapping, bool) {
+	if nodeType == UnsupportedNodeType {
+		return mapping{}, false
+	}
+	typed, ok := catalog.(workflow.TypeCatalog)
+	if !ok || !typed.HasType(nodeType) {
+		return mapping{}, false
+	}
+	return mapping{
+		n8nType: nodeType, kilasType: nodeType, kilasVersion: workflow.V(1), sharedVersion: true, importOnly: true,
+		toKilas: func(node Node) (map[string]any, []Unsupported) { return node.Parameters, nil },
+	}, true
 }
 
 // n8nSourceCatalog is implemented by a catalogue whose definitions record the
@@ -1606,7 +1641,8 @@ func communityTypeParts(nodeType string) (packageName, nodeName string, communit
 	}
 	packageName, nodeName = nodeType[:index], nodeType[index+1:]
 	switch {
-	case packageName == "n8n-nodes-base":
+	case packageName == "n8n-nodes-base", packageName+"." == ownTypePrefix:
+		// Neither n8n's own packages nor this server is installed in a sidecar.
 		return "", "", false
 	case strings.HasPrefix(packageName, "@n8n/"):
 		return "", "", false
@@ -1777,6 +1813,7 @@ func toolVariantExportMapping(kilasType string) (mapping, bool) {
 			n8nType: base.n8nType + "Tool", kilasType: kilasType, kilasVersion: base.kilasVersion,
 			exportTypeVersion: base.exportTypeVersion, publishedVersions: published,
 			minimumExportVersion: base.minimumExportVersion, exportVersionFor: base.exportVersionFor, toN8N: toN8N,
+			refuseKilas: base.refuseKilas,
 		}, true
 	}
 	return mapping{}, false
@@ -1978,6 +2015,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	if len(payload) == 0 {
 		return ImportResult{}, fmt.Errorf("no workflow JSON was supplied")
 	}
+	payload, title := unwrapTemplate(payload)
 	var source Document
 	decoder := json.NewDecoder(strings.NewReader(string(payload)))
 	if err := decoder.Decode(&source); err != nil {
@@ -1988,6 +2026,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	}
 
 	name := strings.TrimSpace(source.Name)
+	if name == "" {
+		name = title
+	}
 	if name == "" {
 		name = "Imported workflow"
 	}
@@ -2000,9 +2041,8 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
-	// A Split In Batches v1/v2 whose context another node reads cannot be
-	// carried; one whose context nobody reads can.
-	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
+	// Code that gathers the batches of an older loop run by run finds the last only.
+	rerankerIssues = append(rerankerIssues, splitInBatchesRunIssues(&source)...)
 	// And a tool wired to an OpenAI node that hides its tools input is one
 	// n8n never called.
 	rerankerIssues = append(rerankerIssues, openAiHiddenToolWireIssues(&source)...)
@@ -2049,9 +2089,17 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		}
 		seenName[name] = true
 
+		// n8n keeps an id of any length. Here one that no node may have gives way
+		// like a missing one: nothing in an export refers to a node by its id.
 		id := strings.TrimSpace(node.ID)
-		if id == "" {
-			id = fmt.Sprintf("n8n-%d", index+1)
+		if _, taken := sourceByID[id]; id == "" || taken || !workflow.StorableNodeID(id) {
+			// n8n connects nodes by name, so a file with two nodes of one ID, as
+			// scripts and models write them, runs there.
+			for id = fmt.Sprintf("n8n-%d", index+1); ; id += "-n8n" {
+				if !slices.ContainsFunc(source.Nodes, func(other Node) bool { return strings.TrimSpace(other.ID) == id }) {
+					break
+				}
+			}
 		}
 		idByName[name] = id
 		sourceByID[id] = node
@@ -2091,6 +2139,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 			nodes = append(nodes, converted)
 			continue
 		}
+		entry = pythonMapping(entry, node, catalog)
 		// A mapped node the source variant disqualifies: imported as the
 		// target it would run a workflow the author never wrote, so it
 		// arrives as the same placeholder an unmapped node does.
@@ -2259,7 +2308,6 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// the connections to know whether it calls tools at all.
 	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
 	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
-	unsupported = append(unsupported, differentResultIssues(nodes, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept
@@ -2680,7 +2728,17 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			})
 			continue
 		}
-		items, err := pinnedItems(value)
+		if value == nil {
+			// The dashboard and the command line take the pins out of a file that is
+			// larger than a request may be, and leave the names.
+			issues = append(issues, ImportIssue{
+				Severity: SeverityDropped, Field: "pinData", NodeName: name,
+				Reason: fmt.Sprintf("the data pinned to node %q made the file larger than an import takes, so it was left out; "+
+					"the node runs for real until you pin its output again", name),
+			})
+			continue
+		}
+		items, files, err := pinnedItems(value)
 		if err != nil {
 			issues = append(issues, ImportIssue{
 				Severity: SeverityDropped, Field: "pinData", NodeName: name,
@@ -2689,6 +2747,12 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			continue
 		}
 		pinned[name] = items
+		if files {
+			issues = append(issues, ImportIssue{
+				Severity: SeverityDropped, Field: "pinData", NodeName: name,
+				Reason: "the pinned items had files, which were not carried: a step that reads one fails until this node runs or its pin is set again",
+			})
+		}
 	}
 	if len(pinned) == 0 {
 		// Nothing was carried, so the document gets no pinData at all — an
@@ -2698,26 +2762,29 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 	return pinned, issues
 }
 
-// pinnedItems reads one node's pinned data as n8n writes it: a list of
-// `{json: …}` items, binary attachments aside.
-func pinnedItems(value any) ([]workflow.Item, error) {
+// pinnedItems reads one node's pinned data: a list of `{json: …}` items, or of
+// objects that are the items themselves, which n8n's editor takes too. files says
+// whether any had a file.
+func pinnedItems(value any) (items []workflow.Item, files bool, err error) {
 	list, ok := value.([]any)
 	if !ok {
-		return nil, fmt.Errorf("not a list")
+		return nil, false, fmt.Errorf("not a list")
 	}
-	items := make([]workflow.Item, 0, len(list))
+	items = make([]workflow.Item, 0, len(list))
 	for _, entry := range list {
 		object, ok := entry.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("not a list of items")
+			return nil, false, fmt.Errorf("not a list of items")
 		}
-		item := workflow.Item{}
-		if payload, ok := object["json"].(map[string]any); ok {
-			item.JSON = payload
+		attached, _ := object["binary"].(map[string]any)
+		payload, wrapped := object["json"].(map[string]any)
+		if !wrapped && attached == nil {
+			payload = object
 		}
-		items = append(items, item)
+		items = append(items, workflow.Item{JSON: payload})
+		files = files || len(attached) > 0
 	}
-	return items, nil
+	return items, files, nil
 }
 
 // importConnections converts n8n's name-keyed connection map into canonical
@@ -2761,7 +2828,7 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 	sort.Strings(byName)
 	loaderByStore := documentLoadersByStore(source, byName)
 
-	counter := 0
+	listedBefore := map[workflow.Connection]bool{}
 	for _, sourceName := range sourceNames {
 		sourceID, known := idByName[sourceName]
 		if !known {
@@ -2946,16 +3013,27 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						continue
 					}
 
-					counter++
-					connections = append(connections, workflow.Connection{
-						ID:     fmt.Sprintf("n8n-c%d", counter),
+					built := workflow.Connection{
 						Kind:   kind,
 						Source: workflow.Endpoint{NodeID: edgeSourceID, Port: sourcePort},
 						Target: workflow.Endpoint{NodeID: targetID, Port: targetPort},
-					})
+					}
+					if listedBefore[built] {
+						// Kept twice, it would keep the workflow from running.
+						issues = append(issues, Unsupported{
+							Severity: SeverityLossy, NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("this step is connected to %q twice by the same line; n8n runs it once for each, and here one is kept, so it runs once", sourceName),
+						})
+						continue
+					}
+					listedBefore[built] = true
+					connections = append(connections, built)
 				}
 			}
 		}
+	}
+	for index := range connections {
+		connections[index].ID = fmt.Sprintf("n8n-c%d", index+1)
 	}
 	return connections, issues
 }
@@ -3501,7 +3579,19 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			continue
 		}
 
+		if len(node.Credentials) > 0 {
+			// Credential *references* are KilasFlow IDs and mean nothing in an
+			// n8n instance, so they are named as lost rather than emitted as
+			// broken references.
+			result.Lossy = append(result.Lossy, Lossy{
+				NodeName: node.Name, Field: "credentials",
+				Reason: "credential references are KilasFlow identifiers and were not exported; reattach credentials in n8n",
+			})
+		}
 		entry, supported := exportMappingFor(node, catalog)
+		if entry.refuseKilas != nil {
+			node = withoutHiddenFields(node, catalog)
+		}
 		if !supported {
 			// Emitted under its own type rather than omitted. n8n does not
 			// know this type and will show it as unrecognised and refuse to
@@ -3513,12 +3603,17 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// touching the node went with it, so a linear workflow came out as
 			// two disconnected halves and an n8n user would see a workflow
 			// that looked complete and ran only the first part.
-			result.Document.Nodes = append(result.Document.Nodes, Node{
+			own := Node{
 				ID: node.ID, Name: node.Name, Type: node.Type,
 				TypeVersion: node.TypeVersion.Float(),
 				Position:    []float64{node.Position.X, node.Position.Y},
 				Parameters:  node.Parameters,
-			})
+				Disabled:    node.Disabled,
+			}
+			// Importing the file here reads the node back, so its settings go too.
+			applyErrorHandling(&own, node)
+			applyNotes(&own, node.Settings)
+			result.Document.Nodes = append(result.Document.Nodes, own)
 			result.Lossy = append(result.Lossy, Lossy{
 				NodeName: node.Name,
 				Reason: fmt.Sprintf("n8n has no equivalent of the KilasFlow node %q; it was exported under its "+
@@ -3574,15 +3669,6 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
 			}
-		}
-		if len(node.Credentials) > 0 {
-			// Credential *references* are KilasFlow IDs and mean nothing in an
-			// n8n instance, so they are named as lost rather than emitted as
-			// broken references.
-			result.Lossy = append(result.Lossy, Lossy{
-				NodeName: node.Name, Field: "credentials",
-				Reason: "credential references are KilasFlow identifiers and were not exported; reattach credentials in n8n",
-			})
 		}
 		result.Document.Nodes = append(result.Document.Nodes, exported)
 		portIndex[node.ID] = outputIndexesFor(catalog, node.Type, node.TypeVersion, node.Parameters)

@@ -224,6 +224,31 @@ func TestInformationExtractorRepairsAnAnswerThatBreaksTheSchema(t *testing.T) {
 	if parsed, _ := output[0][0].JSON["output"].(map[string]any); parsed["fullName"] != "Budi" {
 		t.Fatalf("output = %#v, want the repaired object", output[0][0].JSON)
 	}
+
+	// An answer cut by the token limit is not repaired: a repair asks with
+	// the same limit and is cut again, three paid calls that ended in "not
+	// valid JSON". It fails at once, naming the limit to raise.
+	for _, reason := range []string{"length", "max_tokens"} {
+		cut := 0
+		truncating := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			cut++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"{\"fullName\":\"Bu"},"finish_reason":"` + reason + `"}]}`))
+		}))
+		limited := chainModelDescriptor(t, truncating.URL)
+		limited.JSON["$ai"].(map[string]any)["maxTokens"] = float64(20)
+		_, err = executor.Execute(context.Background(), ir, workflow.NodeInput{
+			"main":  {{JSON: map[string]any{}}},
+			"model": {limited},
+		}, engine.Request{Credentials: bearerResolver()})
+		truncating.Close()
+		if err == nil || !strings.Contains(err.Error(), "stopped at the token limit (maxTokens 20)") {
+			t.Errorf("%s: Execute() = %v, want the token limit named", reason, err)
+		}
+		if cut != 1 {
+			t.Errorf("%s: calls = %d, want one: a cut answer is not repaired with the same limit", reason, cut)
+		}
+	}
 }
 
 // TestInformationExtractorValidationNamesTheRow: an attribute list with no
@@ -243,6 +268,9 @@ func TestInformationExtractorValidationNamesTheRow(t *testing.T) {
 		}}},
 		"unknown type": {"text": "hi", "attributes": map[string]any{"values": []any{
 			map[string]any{"name": "a", "type": "vibe"},
+		}}},
+		"required as text": {"text": "hi", "attributes": map[string]any{"values": []any{
+			map[string]any{"name": "a", "required": "yes"},
 		}}},
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
@@ -470,14 +498,61 @@ func TestChainRetrievalQaAnswersFromTheItemsReferenceText(t *testing.T) {
 		t.Fatalf("prompt = %q, want the reference text beside the question", prompt)
 	}
 
+	// The field's name may come from an expression. One that gives the text
+	// itself, or nothing, was answered from the question alone.
+	fieldFrom := func(text string) error {
+		_, err := runChainKind(t, nodes.ChainRetrievalQaNodeType, map[string]any{
+			"prompt": "Where?", "options": map[string]any{"contextField": map[string]any{"mode": "expression", "value": text}},
+		}, run.provider.URL, workflow.Item{JSON: map[string]any{"which": "manual", "manual": "The Exports tab."}})
+		return err
+	}
+	if err := fieldFrom("{{ $json.which }}"); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if prompt := promptContents(t, (*run.bodies)[1])[1]["content"].(string); !strings.Contains(prompt, "The Exports tab.") {
+		t.Errorf("prompt = %q, want the text of the field the expression names", prompt)
+	}
+	for _, text := range []string{"{{ $json.manual }}", "{{ $json.missing }}"} {
+		if err := fieldFrom(text); err == nil || !strings.Contains(err.Error(), "item 1 has no field named what the expression in Context field gave") {
+			t.Errorf("%s: %v, want the setting named", text, err)
+		}
+	}
+
 	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, map[string]any{"prompt": "hi"},
 		run.provider.URL, workflow.Item{JSON: map[string]any{"context": 41}})
 	if err == nil || !strings.Contains(err.Error(), `context field "context"`) {
 		t.Fatalf("Execute() = %v, want the misshapen context field named", err)
 	}
 	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, nil, run.provider.URL, workflow.Item{JSON: map[string]any{}})
-	if err == nil || !strings.Contains(err.Error(), "question is empty") {
-		t.Fatalf("Execute() = %v, want the empty question named", err)
+	if err == nil || !strings.Contains(err.Error(), "question is empty") || !strings.Contains(err.Error(), "item 1") {
+		t.Fatalf("Execute() = %v, want the empty question named with its item", err)
+	}
+
+	// A question the author set that resolves to nothing is refused by name.
+	// It used to fall back to chatInput, so the model answered the previous
+	// chat turn and the run succeeded. Run one item at a time under
+	// continue-on-error, as here with the third, the item is named by its
+	// place in the whole input (Request.ItemOffset).
+	calls := len(*run.bodies)
+	_, err = runChainKindWith(t, nodes.ChainRetrievalQaNodeType, map[string]any{
+		"prompt": map[string]any{"mode": "expression", "value": "{{ $json.body.message }}"},
+	}, run.provider.URL, engine.Request{Credentials: bearerResolver(), ItemOffset: 2},
+		workflow.Item{JSON: map[string]any{"chatInput": "the previous turn", "body": map[string]any{}}})
+	if err == nil || !strings.Contains(err.Error(), "item 3: the question is empty: prompt is set but resolved to no text") {
+		t.Fatalf("Execute() = %v, want the set but empty prompt named, with the item's place in the whole input", err)
+	}
+	if len(*run.bodies) != calls {
+		t.Fatal("the model was asked with the chatInput fallback in place of the prompt the author set")
+	}
+
+	// A chatInput that is a number is the question, written out, as the Basic
+	// LLM Chain reads its field.
+	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, nil, run.provider.URL, workflow.Item{JSON: map[string]any{"chatInput": float64(42)}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want a number chatInput read as the question", err)
+	}
+	if prompt := promptContents(t, (*run.bodies)[len(*run.bodies)-1])[1]["content"].(string); !strings.Contains(prompt, "42") {
+		t.Fatalf("prompt = %q, want the number sent as text", prompt)
 	}
 }
 
@@ -631,4 +706,74 @@ func TestTextClassifierRoutesToTheOtherBranch(t *testing.T) {
 			t.Errorf("%s: Validate() = %v, want it refused naming %s", name, err, test.needle)
 		}
 	}
+}
+
+// TestTextClassifierDiscardsATextThatFitsNoCategory is n8n's default, Discard
+// Item: a text that fits none of the categories leaves on no output, where
+// holding the model to the categories would send off-topic text down a real
+// branch. Closest keeps that old choice for an author who wants it. Beside
+// TestTextClassifierRoutesToTheOtherBranch, whose runs answer other.
+func TestTextClassifierDiscardsATextThatFitsNoCategory(t *testing.T) {
+	t.Parallel()
+
+	for name, fallback := range map[string]any{"by default": nil, "set to discard": "discard"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			parameters := classifierParameters(nil)
+			if fallback != nil {
+				parameters["options"] = map[string]any{"fallback": fallback}
+			}
+			run := startChainRun(t, `{"classification":"none"}`)
+			output, err := runChainKind(t, nodes.TextClassifierNodeType, parameters, run.provider.URL,
+				workflow.Item{JSON: map[string]any{"ticket": "Who was the first president of the United States?"}})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if len(output) != 3 || len(output[0])+len(output[1])+len(output[2]) != 0 {
+				t.Fatalf("output = %#v, want three empty outputs", output)
+			}
+			prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+			if !strings.Contains(prompt, "- none: ") {
+				t.Errorf("prompt = %q, want none offered to the model", prompt)
+			}
+		})
+	}
+
+	t.Run("a category already named none", func(t *testing.T) {
+		t.Parallel()
+		parameters := classifierParameters(map[string]any{"categories": map[string]any{"values": []any{
+			map[string]any{"category": "none"}, map[string]any{"category": "some"},
+		}}})
+		run := startChainRun(t, `{"classification":"none"}`)
+		output, err := runChainKind(t, nodes.TextClassifierNodeType, parameters, run.provider.URL,
+			workflow.Item{JSON: map[string]any{"ticket": "x"}})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if len(output[0]) != 1 {
+			t.Fatalf("output = %#v, want the item on the category named none", output)
+		}
+		prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+		if !strings.Contains(prompt, "- none_of_these: ") {
+			t.Errorf("prompt = %q, want the no-match choice renamed past the category", prompt)
+		}
+	})
+
+	t.Run("closest", func(t *testing.T) {
+		t.Parallel()
+		run := startChainRun(t, `{"classification":"question"}`)
+		output, err := runChainKind(t, nodes.TextClassifierNodeType,
+			classifierParameters(map[string]any{"options": map[string]any{"fallback": "closest"}}), run.provider.URL,
+			workflow.Item{JSON: map[string]any{"ticket": "Nice weather"}})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if len(output) != 3 || len(output[1]) != 1 {
+			t.Fatalf("output = %#v, want the item on the closest category", output)
+		}
+		prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+		if strings.Contains(prompt, "- none") {
+			t.Errorf("prompt = %q, want no way out offered", prompt)
+		}
+	})
 }

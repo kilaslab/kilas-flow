@@ -39,6 +39,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/endpointlog"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
@@ -325,7 +326,7 @@ func run(args []string) error {
 		return err
 	}
 	nodeRegistry := node.NewRegistry()
-	if err := nodes.RegisterAll(nodeRegistry); err != nil {
+	if err := nodes.RegisterAll(nodeRegistry, codingAgentCatalogue(cfg.CodingAgent)...); err != nil {
 		return fmt.Errorf("register built-in nodes: %w", err)
 	}
 
@@ -406,6 +407,8 @@ func run(args []string) error {
 		return err
 	}
 	defer closeJavaScript()
+	python, pythonOff, closePython := pythonRuntime(cfg.Code, log)
+	defer closePython()
 	// Off by default. Where it is on, its runs end with the executions they
 	// belong to, which have drained when run() returns.
 	agents, err := setupCodingAgents(cfg, *configPath, role, peopleOf(repository.NewAuthStore(db.DB).ListUsers), log)
@@ -431,7 +434,7 @@ func run(args []string) error {
 		nodes.WithCodingAgents(agents.Runner),
 		nodes.WithCommands(commands),
 		nodes.WithRedisPool(redisPool),
-		javaScript); err != nil {
+		javaScript, python); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}
 	// Declarative node packs run on one interpreter rather than shipping Go.
@@ -461,6 +464,9 @@ func run(args []string) error {
 	// egress policy and the credential's own allowed hosts.
 	if err := loadoptions.RegisterGoogleSheets(optionLoader); err != nil {
 		return fmt.Errorf("register the Google Sheets option loaders: %w", err)
+	}
+	if err := loadoptions.RegisterGoogleCalendar(optionLoader); err != nil {
+		return fmt.Errorf("register the Google Calendar option loader: %w", err)
 	}
 	// The Airtable pickers read Airtable's metadata API as the token, under the
 	// same checks.
@@ -591,6 +597,11 @@ func run(args []string) error {
 	if err := nodeRegistry.SetHome(homeTenant(cfg.Auth)); err != nil {
 		return fmt.Errorf("auth.bootstrap_tenant: %w", err)
 	}
+	if pythonOff == "" {
+		if err := nodeRegistry.SwitchOn(nodes.PyCodeNodeType); err != nil {
+			return err
+		}
+	}
 	// The entries as written, so a mistyped tenant ID, the one mistake the
 	// registry cannot catch, is visible to the operator here.
 	allowedEntries, deniedEntries, grantedEntries := nodeRegistry.AvailabilityRulesApplied()
@@ -631,7 +642,7 @@ func run(args []string) error {
 	// What this deployment cannot run, for the node catalogue to stamp on the
 	// way out. The sidecar report is appended only when it was booted, so a
 	// declined sidecar leaves the Code-node answer exactly as it was.
-	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), agents.report, commandAvailability(commands))
+	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), pythonAvailability(pythonOff), agents.report, commandAvailability(commands))
 	if sidecarRuntime != nil {
 		availability = mergeAvailability(availability, sidecarRuntime.Availability)
 	}
@@ -712,6 +723,7 @@ func run(args []string) error {
 	announceCommands(ctx, cfg, signIn, commands, log)
 
 	executions := repository.NewExecutionStore(db.DB)
+	room := newRoomKeeper(ctx, cfg, signIn.NewDefaults, db.DB, executions, log)
 	// Request idempotency over the same database. The keys are durable rather
 	// than an in-process map, so a retry that lands on another replica still
 	// replays the first outcome.
@@ -723,12 +735,12 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
-	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
+	scheduleTriggers := repository.ScheduleExtractor(readingTexts(nodeRegistry, scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)))
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
 	workflows := repository.NewWorkflowStore(db.DB).
-		WithWebhooks(webhook.Extract(nodeRegistry, nodes.WebhookPath)).
+		WithWebhooks(readingTexts(nodeRegistry, webhook.Extract(nodeRegistry, nodes.WebhookPath))).
 		// Activation refuses a document whose Execute Sub-workflow or Workflow
 		// Tool node calls a workflow that is not active. Read at activation
 		// rather than at run time on purpose: a call resolves its target when
@@ -736,13 +748,13 @@ func run(args []string) error {
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
 		WithSchedules(scheduleTriggers, scheduler.Next).
-		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
+		WithPolls(readingTexts(nodeRegistry, nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone))).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
-		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		WithHostEvents(readingTexts(nodeRegistry, hostevents.Extract(nodeRegistry))).
 		// The tools a workflow publishes to the host's own agent, likewise.
-		WithTools(nodes.ExtractTools).
+		WithTools(readingTexts(nodeRegistry, nodes.ExtractTools)).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -927,6 +939,16 @@ func run(args []string) error {
 	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
+	// The API host serves the server's own workspace, the one a fresh
+	// installation makes and the one every caller works in without sign-in.
+	// Each workspace may also name a host of its own, read with every request
+	// that may be sent to one and kept a moment; a change this process makes
+	// is seen by its next request.
+	var workspaceHosts *endpointaddr.Hosts
+	if cfg.Endpoints.WorkspaceHosts {
+		workspaceHosts = endpointaddr.NewHosts(workflows, hostExempt(cfg), &configurationChanges)
+	}
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).WithHosts(workspaceHosts, cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -959,7 +981,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:         log,
-		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres").In(memory),
 		CompiledMemory: memory / compiledShare,
 		Executions:     executions,
 		Binaries:       binaries,
@@ -1062,7 +1084,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams).WithRoom(room.Full)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1240,13 +1262,10 @@ func run(args []string) error {
 			}
 		}
 		pollService, pollErr := poller.New(poller.Options{
-			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
-			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
-			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
-				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
-				return err
-			},
+			Cursors:         repository.NewPollCursorStore(db.DB),
+			Versions:        versionsReadingTexts{workflows, nodeRegistry},
+			Handlers:        nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
+			Queue:           runtime.QueuePolled,
 			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
@@ -1265,7 +1284,7 @@ func run(args []string) error {
 		// leases back before the database closes; it begins at the signal.
 		consumers, consumerErr := consumer.New(consumer.Options{
 			Store:    repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			// nodes.deny and the like, which can change under an active workflow.
 			Available: nodeRegistry.VisibleTo,
@@ -1292,11 +1311,13 @@ func run(args []string) error {
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	room.start(ctx, runtime.DiscardBinaries)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepListens(ctx, workflows, 10*time.Minute, log, nil)
 	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
@@ -1320,13 +1341,14 @@ func run(args []string) error {
 		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
-	// Telegram triggers that poll do so from this process, and stopped with the
-	// last one. The server starts without them too.
-	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
-	if err != nil {
-		log.Error("the Telegram triggers that poll could not go on; switch their workflows off and on again", "error", err)
-	}
-	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
+	// Telegram triggers that poll do so from one of the API processes: this one
+	// takes those that no other has, now and when another one is gone. Close,
+	// deferred here, gives them back before the database closes; it begins at the
+	// signal.
+	telegramPollers.Follow(func(ctx context.Context, triggers []repository.WebhookBinding) {
+		triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, triggers)
+	})
+	defer telegramPollers.Close()
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through
 	// a repository. Binaries, sessions and triggers are optional in the Deps
@@ -1344,7 +1366,9 @@ func run(args []string) error {
 		Commands: commandFolders(cfg),
 		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
-		Triggers: triggerCoordinator,
+		// The process that ran its community nodes, with their credentials.
+		Processes: sidecarRuntime,
+		Triggers:  triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {
@@ -1392,6 +1416,8 @@ func run(args []string) error {
 		ImportMemory:      memory / importShare,
 		Schedules:         schedules,
 		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		WebhookListens:    workflows,
+		CanListen:         webhookTriggers.Listens,
 		CredentialRepairs: repository.NewPollCursorStore(db.DB),
 		Variables:         variables,
 		EndpointKeys:      endpointKeys,
@@ -1401,9 +1427,12 @@ func run(args []string) error {
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
-			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
-		Credentials:  credentialsRepo,
-		OptionLoader: optionLoader,
+			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
+		EndpointAddress: endpointAddress,
+		HomeTenant:      homeTenant(cfg.Auth),
+		HostExempt:      hostExempt(cfg),
+		Credentials:     credentialsRepo,
+		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
@@ -1942,7 +1971,8 @@ func startUnsavedExecutionSweeper(
 // database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
-// retention tick; the look is one directory that is almost always empty.
+// retention tick; the look is one directory that is almost always empty. The files
+// that a crash left half written are in another one.
 func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *repository.GORMExecutionStore, log *slog.Logger) {
 	if store == nil || executions == nil {
 		return
@@ -1964,6 +1994,13 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 			}
 			if deleted > 0 {
 				log.Info("deleted the files of requests that never became a run", "requests", deleted)
+			}
+			unfinished, err := store.DropPartial(time.Now().Add(-binary.PartialGrace))
+			if err != nil {
+				log.Error("deleting files that were never written to their end", "error", err)
+			}
+			if unfinished > 0 {
+				log.Info("deleted files that were never written to their end", "files", unfinished)
 			}
 			select {
 			case <-ctx.Done():
@@ -2514,7 +2551,7 @@ func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORM
 		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
 	}
 	if other {
-		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or edit each credential and enter its secrets again",
 			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
 	}
 }

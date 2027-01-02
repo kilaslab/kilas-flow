@@ -8,7 +8,7 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
-	import type { Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import type { Connection, Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
@@ -64,6 +64,7 @@
 		chatMemoryMinutes = null,
 		chatResponseNodes = false,
 		dirty = false,
+		unsaved = dirty,
 		running = false,
 		onSendChat,
 		onLoadChatRun,
@@ -75,6 +76,7 @@
 		aiLog,
 		runLog,
 		nodes,
+		connections = [],
 		definitions,
 		nodeName,
 		selectedNodeId = null,
@@ -93,6 +95,8 @@
 		/** The chat trigger answers through Respond to Chat nodes (response mode responseNodes). */
 		chatResponseNodes?: boolean;
 		dirty?: boolean;
+		/** The changes wait for somebody to save them: autosave is off, or does not get through. */
+		unsaved?: boolean;
 		/** A run of this workflow is in flight, whoever started it. */
 		running?: boolean;
 		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void) => Promise<ExecutionResource>;
@@ -111,6 +115,8 @@
 		aiLog: AiLog;
 		runLog: RunLog;
 		nodes: WorkflowNode[];
+		/** The canvas's wiring, for which nodes are an agent's sub-nodes. */
+		connections?: Connection[];
 		definitions: Definition[];
 		nodeName: (id: string) => string;
 		selectedNodeId?: string | null;
@@ -496,7 +502,7 @@
 					onfocusin={() => (pane = 'chat')}
 					onpointerdown={() => (pane = 'chat')}
 				>
-					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} {unsaved} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -528,6 +534,7 @@
 						live={!picked && running}
 						overview={hasChat}
 						{nodes}
+						{connections}
 						{definitions}
 						{nodeName}
 						{selectedNodeId}

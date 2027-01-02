@@ -155,3 +155,6 @@ func (service *Service) StandInsForTest() int {
 	defer service.standIns.mu.Unlock()
 	return service.standIns.are
 }
+
+// ReusableOutputsForTest is reusableOutputs.
+var ReusableOutputsForTest = reusableOutputs

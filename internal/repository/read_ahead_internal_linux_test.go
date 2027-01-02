@@ -215,7 +215,7 @@ func TestAValueThatDoesNotFitIsNotReadAhead(t *testing.T) {
 		runmemory.Container(1 << 20)
 		t.Cleanup(func() { runmemory.Container(0) })
 		store, before := NewExecutionStore(db.DB), readSoFar(t)
-		if taken, err := store.readAhead(context.Background(), []string{"run"}); taken != 1 || err != nil {
+		if taken, err := readAhead(store.db.WithContext(context.Background()), executionData, []string{"run"}); taken != 1 || err != nil {
 			t.Fatalf("readAhead() = (%d, %v)", taken, err)
 		}
 		if read := readSoFar(t) - before; read >= largeValue {
@@ -246,7 +246,7 @@ func TestABatchOfLargeRunsIsCutShort(t *testing.T) {
 			if !sqlite {
 				want.taken = len(ids) - want.from
 			}
-			if taken, err := store.readAhead(ctx, ids[want.from:]); taken != want.taken || err != nil {
+			if taken, err := readAhead(store.db.WithContext(ctx), executionData, ids[want.from:]); taken != want.taken || err != nil {
 				t.Errorf("from run %d on it takes (%d, %v), want %d", want.from, taken, err, want.taken)
 			}
 		}
@@ -332,7 +332,7 @@ func TestReadingAheadLeavesConnectionsForOthers(t *testing.T) {
 		// A run that is to wait does not wait for them.
 		NewExecutionStore(db.DB).readWaitAhead(context.Background(), 1)
 		cancel()
-		if _, err := NewExecutionStore(db.DB).readAhead(ctx, []string{"run"}); !errors.Is(err, context.Canceled) {
+		if _, err := readAhead(db.DB.WithContext(ctx), executionData, []string{"run"}); !errors.Is(err, context.Canceled) {
 			t.Errorf("who gave up while it waited got %v", err)
 		}
 	})
@@ -364,14 +364,92 @@ func TestWhatComesSlowlyIsReadAgain(t *testing.T) {
 		err         error
 	}{{0, 1, nil}, {1, 2, nil}, {99, readAheadPasses, nil}, {99, 1, broken}} {
 		reads := 0
-		err := untilQuick(func() error {
+		err := untilQuick(func() (time.Duration, error) {
 			if reads++; reads <= one.slow {
-				time.Sleep(sweepBatchTime)
+				return sweepBatchTime, one.err
 			}
-			return one.err
+			return sweepBatchTime - 1, one.err
 		})
 		if reads != one.reads || !errors.Is(err, one.err) {
 			t.Errorf("%d slow: read %d times, %v, want %d, %v", one.slow, reads, err, one.reads, one.err)
 		}
+	}
+}
+
+// While a statement reads, the write-ahead log can't start over. So none reads more than a
+// part or one row, and after a slow one nothing is read for a while.
+func TestReadingAheadLeavesGaps(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		if db.Dialector.Name() != "sqlite" {
+			t.Skip("only SQLite reads what it deletes")
+		}
+		seed := historySeed{tenant: TenantScope{ID: "ahead"}, workflow: "wf_ahead", ages: make([]time.Duration, 1)}
+		seed.save(t, db)
+		const nodes = 3
+		var more []any
+		for index := range nodes {
+			more = append(more, &executionNodeRunModel{
+				ID: fmt.Sprint("large", index), TenantID: seed.tenant.ID, ExecutionID: "run", NodeID: "loop", RunIndex: index, Sequence: index + 1, Attempt: 1, Status: "succeeded",
+				Input: []byte(`{}`), Output: large(readAheadPart), Error: []byte(`{}`), Response: large(sqlitePage + 1), StartedAt: time.Now(),
+			})
+		}
+		oldRun(t, db, seed, "run", nil, more...)
+
+		const slow = 2 * sweepBatchTime
+		var ends, gaps []time.Duration
+		began, reads := time.Now(), 0
+		counts := func(tx *gorm.DB) bool {
+			return len(tx.Statement.Selects) == 1 && strings.HasPrefix(tx.Statement.Selects[0], "COUNT(")
+		}
+		callbacks := db.Callback().Row()
+		if err := callbacks.Before("gorm:row").Register("test:begin", func(tx *gorm.DB) {
+			if !counts(tx) {
+				return
+			}
+			if len(ends) > 0 {
+				gaps = append(gaps, time.Since(began)-ends[len(ends)-1])
+			}
+			reads++
+			time.Sleep(slow)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := callbacks.After("gorm:row").Register("test:end", func(tx *gorm.DB) {
+			if counts(tx) {
+				ends = append(ends, time.Since(began))
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readAhead(db.DB.WithContext(context.Background()), executionData, []string{"run"}); err != nil {
+			t.Fatal(err)
+		}
+		if want := 2 * nodes * readAheadPasses; reads != want {
+			t.Errorf("%d statements read the run, want %d: its rows and their last values one by one, each time", reads, want)
+		}
+		if err := errors.Join(callbacks.Remove("test:begin"), callbacks.Remove("test:end")); err != nil {
+			t.Fatal(err)
+		}
+		if removed, err := NewExecutionStore(db.DB).PruneExpired(context.Background(), ExecutionRetention{MaxAge: time.Hour}, nil); removed != 1 || err != nil {
+			t.Errorf("PruneExpired() = (%d, %v)", removed, err)
+		}
+		for index, gap := range gaps {
+			if gap < slow/readAheadGap {
+				t.Errorf("gap %d is %s, want a quarter of the %s before it", index, gap, slow)
+			}
+		}
+	})
+}
+
+func TestSmallRowsAreReadTogether(t *testing.T) {
+	var rows []largeRow
+	for index, size := range []int64{1, readAheadPart - 1, 1, readAheadPart + 1, 5, 5} {
+		rows = append(rows, largeRow{ID: fmt.Sprint(index), Bytes: size})
+	}
+	if got := fmt.Sprint(slices.Collect(parts(rows))); got != "[[0 1] [2] [3] [4 5]]" {
+		t.Errorf("parts = %s", got)
+	}
+	if got := slices.Collect(parts(nil)); len(got) != 0 {
+		t.Errorf("nothing is divided into %v", got)
 	}
 }

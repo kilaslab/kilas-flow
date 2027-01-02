@@ -37,6 +37,11 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: `Math.sign`** of something that is no number, such as `false` or `"x"`, gave it back as it was (`math_sign` in `builtin_math.go`).
 - **Fixed: `**`, `Math.pow` and `Math.log10`** were off in the last digit for many fractions: `8 ** (1 / 3)` gave 1.9999999999999998 (`floatPow` and `log10` in `builtin_math.go`). `fdlibm_pow.go` is written after `e_pow.c` of FreeBSD's msun and keeps its notice: Copyright (C) 2004 by Sun Microsystems, Inc., free to use, copy, modify and distribute with that notice.
 - **Fixed: a proxy among the prototypes of its own target** let a read, a write or a walk along the prototypes go on without an end. After 10,000 proxies it now ends like a recursion that is too deep (`enter` and `prototypes` in `proxy.go`).
+- **Fixed: a built-in function that comes back to itself** with no function of the script in between, such as `o.toString = String.bind(null, o)`, went on until the memory was gone. It ends the same way, and the two are counted together (`enterNative` in `vm.go`, `callFromNative` in `func.go`).
+- **Fixed: `Date.parse` and `new Date(text)`** took phone numbers, amounts and codes for dates, and read "Agustus 7, 1999" as the 1st of July. `date_parser_node.go` reads them as Node.js does. `Runtime.SetLooseDates` keeps the old way.
+- **Fixed: regular expressions.** `\p{…}` with the flag `u` matched nothing: `regexp_properties.go` writes out the characters of each property, with Go's Unicode tables and the emoji of Unicode 17. With `g`, `match` and `replace` left out an empty match right behind another one, `split` gave an empty text between two such matches, and `replace` with `u` but without `g` could replace every match (`regexp.go`, `builtin_regexp.go`).
+- **Taken from upstream since,** with their tests: views of a detached buffer (`35fdc4b`), `'é'.replaceAll('', …)` that never ended (`188d7fe`), `BigInt.asIntN` and `asUintN` that made room for 2^bits (`82fa4bf`), and the error for an element of a sparse array that can't be deleted, which wrote out the whole array (`6b43ee2`). Looked through up to `7afbd42` of January 1, 2027.
+- **`go.mod` and `go.sum`** name the versions that the server ships, so that the tests here run with them.
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests
@@ -49,7 +54,7 @@ Watch the repository above by hand: `govulncheck` cannot match an advisory for a
 
 ## Files
 
-Go files are covered by the tests above. The others are upstream's:
+Go files are covered by the tests above. The others are upstream's, but for `go.mod` and `go.sum`:
 
 | Vendored path | Upstream path | SHA-256 |
 | --- | --- | --- |
@@ -57,6 +62,6 @@ Go files are covered by the tests above. The others are upstream's:
 | `README.md` | `README.md` | `d69c75f2aaa000602de737534077e8df89ffae14057bed3b5395870f2a77c0ff` |
 | `.gitignore` | `.gitignore` | `4272013a4cba8a4baa7d638ed1731cfff6fbfb97a92786e8882e3f036feed62e` |
 | `.tc39_test262_checkout.sh` | `.tc39_test262_checkout.sh` | `1c8eb1aa04c7507830cf65af4ac28550eab2624ff92aa1c4cad70889e83952a6` |
-| `go.mod` | `go.mod` | `1cec9c73bec914ec10a2921e1e90c1cda38224903bb0a7cddd7a183b82e7c255` |
-| `go.sum` | `go.sum` | `586d856d78e8c53f0b7af5454b78340bc848087ba214d2640bdb67a3491b59c6` |
+| `go.mod` | `go.mod` | `9b51326851e2b4cdb36b1d797303d4ca51fd66e67b8ba11a07abbfb4f5177735` |
+| `go.sum` | `go.sum` | `00d094f2276519c046c0b99e57e83433cde20e3ec5bdc0e7f69d45686d1bec1f` |
 | `staticcheck.conf` | `staticcheck.conf` | `a4cb7afa162754e49104845bfde17fc63d1901a0febd6be020abfe682a0fecb1` |

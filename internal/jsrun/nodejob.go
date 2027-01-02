@@ -83,9 +83,10 @@ type NodeSources struct {
 	Libraries map[string]string `json:"libraries"`
 	// Surface is gojaSurface.
 	Surface json.RawMessage `json:"surface"`
-	// MaxFileBytes, MaxStaticDataBytes, MaxTimers and MaxBytesPerCall are this
+	// MaxFileBytes, MaxQueryBytes, MaxStaticDataBytes, MaxTimers and MaxBytesPerCall are this
 	// package's bounds, which the worker's natives hold to as Go's do.
 	MaxFileBytes       int64 `json:"maxFileBytes"`
+	MaxQueryBytes      int   `json:"maxQueryBytes"`
 	MaxStaticDataBytes int64 `json:"maxStaticDataBytes"`
 	MaxTimers          int   `json:"maxTimers"`
 	MaxBytesPerCall    int   `json:"maxBytesPerCall"`
@@ -107,7 +108,7 @@ type NodeSources struct {
 func SourcesForNode() (NodeSources, error) {
 	sources := NodeSources{
 		Runtime: runtimeSource, Modules: map[string]string{}, Order: moduleOrder, Libraries: map[string]string{}, Surface: gojaSurface,
-		MaxFileBytes: MaxFileBytes, MaxStaticDataBytes: MaxStaticDataBytes, MaxTimers: maxTimers, MaxBytesPerCall: MaxBytesPerCall,
+		MaxFileBytes: MaxFileBytes, MaxQueryBytes: MaxQueryBytes, MaxStaticDataBytes: MaxStaticDataBytes, MaxTimers: maxTimers, MaxBytesPerCall: MaxBytesPerCall,
 		MaxPBKDF2Rounds: MaxPBKDF2Rounds, MaxScryptCost: MaxScryptCost,
 		Hashes: digestListed, Ciphers: cipherListed, Digests: digestLookup, CipherModes: map[string][2]any{},
 		Currencies: strings.Fields(verifiedCurrencies), CurrencyLocales: sortedKeys(currencyForms),

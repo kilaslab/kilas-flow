@@ -94,7 +94,10 @@ func newMultipartBody(parameters map[string]any, item workflow.Item, binaries en
 				return nil, fmt.Errorf("build the multipart body: %w", err)
 			}
 		case httpFormBinary:
-			property := strings.TrimSpace(textValue(row["inputDataFieldName"], "data"))
+			property, err := fileField(row, "inputDataFieldName")
+			if err != nil {
+				return nil, fmt.Errorf("form part %q: %w", name, err)
+			}
 			reference, carried := item.Binary[property]
 			if !carried || reference.ID == "" {
 				return nil, fmt.Errorf("form part %q reads binary property %q, which the item does not carry", name, property)

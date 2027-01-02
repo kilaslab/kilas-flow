@@ -26,10 +26,12 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Change this only to reach the provider through a gateway or a proxy. |
 | Messages<br />`messages` | fixedCollection, required<br />The conversation sent to the model, in order. Each row's content supports expressions. |
 | Output content as JSON<br />`jsonOutput` | boolean, default `false`<br />Ask the model for a JSON object. The parsed object is also written to the item's output field. |
-| Also write the answer as<br />`answerAs` | options, default `content`<br />The answer is always in content. Steps made in n8n read it as message.content, or under choices when Simplify Output was off, and with JSON output they read the parsed object there. One of `content`, `message` or `choices`. |
+| JSON Schema<br />`jsonSchema` | json<br />The shape the object has to have. Left empty, the model may answer with any JSON object. |
+| Strict schema<br />`jsonSchemaStrict` | boolean, default `false`<br />OpenAI then guarantees the shape. It takes only schemas that list every property in required and set additionalProperties to false. |
+| Also write the answer as<br />`answerAs` | options, default `content`<br />The answer is always in content. Steps made in n8n read it in one of the other places, which depends on the version of its OpenAI node and on Simplify Output, and with JSON output they read the parsed object there. One of `content`, `message`, `choices`, `output` or `entries`. |
 | Prompt<br />`text` | string, required<br />What to ask about the image, or the picture to draw. Supports expressions. |
 | Image URLs<br />`imageUrls` | string<br />Addresses of pictures that the provider can open by itself, separated by commas. Left empty, the picture is read from the binary field below. Supports expressions. |
-| Input binary field<br />`binaryInput` | string, default `data`<br />The binary field of the incoming item holding the image, or the audio file. |
+| Input binary field<br />`binaryInput` | string, default `data`<br />The binary field of the incoming item holding the image, or the audio file. Several images are named with commas between them. |
 | Language<br />`language` | string<br />The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
 | Text input<br />`input` | string, required<br />The text to speak. Supports expressions. |
 | Voice<br />`voice` | options, default `alloy`<br />The voice the text is spoken in. One of `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer` or `verse`. |
@@ -44,6 +46,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Maximum number of tokens<br />`options.maxTokens` | number, default `-1`<br />How many tokens the completion may run to. -1 leaves it to the model. |
 | Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. At least 0. |
 | Presence penalty<br />`options.presencePenalty` | number, default `0`<br />-2 to 2. |
+| Reasoning effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
 | Sampling temperature<br />`options.temperature` | number, default `0.7`<br />0 to 2. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
 | Top P<br />`options.topP` | number, default `1`<br />0 to 1. |

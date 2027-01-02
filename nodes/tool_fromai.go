@@ -53,7 +53,8 @@ func fillToolFromAI(parameters, supplied map[string]any) (map[string]any, map[st
 // A value that is or holds an expression marker is refused whatever type its
 // call declared. The model is not held to the schema it was offered, and a
 // marker filled whole into a plain string lands in the parameter tree, where
-// the executor would evaluate it. A key with neither a value nor a default is
+// the executor would evaluate it. A value of another type than its call
+// declared is refused by name. A key with neither a value nor a default is
 // refused by name before anything runs, as it was when the values were
 // spliced.
 func toolFromAIArguments(parameters, supplied map[string]any) (map[string]any, error) {
@@ -67,6 +68,10 @@ func toolFromAIArguments(parameters, supplied map[string]any) (map[string]any, e
 			if holdsExpressionMarker(value) {
 				return nil, fmt.Errorf("tool argument %q holds an expression marker, which a tool never accepts", call.Key)
 			}
+			value, err := toolArgumentOfType(call, value)
+			if err != nil {
+				return nil, err
+			}
 			fromAI[call.Key] = value
 			continue
 		}
@@ -77,6 +82,28 @@ func toolFromAIArguments(parameters, supplied map[string]any) (map[string]any, e
 		return nil, fmt.Errorf("tool argument %q was not supplied and $fromAI(%q, …) declares no default", call.Key, call.Key)
 	}
 	return fromAI, nil
+}
+
+// toolArgumentOfType holds one model-supplied argument to the type its call
+// declared, so a text for a number no longer reaches the node, which ran with
+// it; the refusal goes back to the model as the tool's failure.
+//
+// A string call — every untyped call is one — takes a number or a boolean as
+// its text (chainFieldText), which is what models send for an id: refusing
+// it broke workflows that had always worked. Only an object or a list, which
+// has no text to be, is refused there. The Data Table Tool's own, stricter
+// check (checkDatastoreToolArgument) is unchanged.
+func toolArgumentOfType(call ai.FromAIArgument, value any) (any, error) {
+	if call.Type == "string" {
+		switch value.(type) {
+		case float64, bool:
+			return chainFieldText(value), nil
+		}
+	}
+	if err := checkDatastoreToolArgument(call, value); err != nil {
+		return nil, err
+	}
+	return value, nil
 }
 
 // checkToolFilled refuses a filled parameter tree whose shape the model

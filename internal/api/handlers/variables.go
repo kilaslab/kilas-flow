@@ -15,11 +15,12 @@ import (
 // VariableResource is one of the tenant's variables, read by every workflow as
 // `$vars.KEY`.
 type VariableResource struct {
-	ID        string    `json:"id"`
-	Key       string    `json:"key" doc:"The name a workflow reads, as $vars.KEY."`
-	Value     string    `json:"value" doc:"Plain text, stored unencrypted. Never put a secret here: use a credential."`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID           string    `json:"id"`
+	Key          string    `json:"key" doc:"The name a workflow reads, as $vars.KEY."`
+	Value        string    `json:"value" doc:"Plain text, stored unencrypted. Never put a secret here: use a credential."`
+	StagingValue string    `json:"stagingValue,omitempty" doc:"What a run on staging reads in its place. Absent when staging reads value."`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 // Variables serves the tenant's variables: n8n's Settings → Variables.
@@ -37,8 +38,16 @@ func NewVariables(store repository.VariableRepository, tenants TenantResolver) *
 }
 
 type variableBody struct {
-	Key   string `json:"key" minLength:"1" maxLength:"64" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" doc:"Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY."`
-	Value string `json:"value" maxLength:"4096" doc:"Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential."`
+	Key          string  `json:"key" minLength:"1" maxLength:"64" pattern:"^[A-Za-z_][A-Za-z0-9_]*$" doc:"Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY."`
+	Value        string  `json:"value" maxLength:"4096" doc:"Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential."`
+	StagingValue *string `json:"stagingValue,omitempty" maxLength:"4096" doc:"What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it."`
+}
+
+func (body variableBody) staging() string {
+	if body.StagingValue == nil {
+		return ""
+	}
+	return *body.StagingValue
 }
 
 type createVariableInput struct{ Body variableBody }
@@ -82,7 +91,7 @@ func (handler *Variables) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "update-variable", Method: http.MethodPut, Path: "/variables/{id}",
 		Summary: "Update a variable", Tags: []string{"Variables"},
-		Description: "Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. " +
+		Description: "Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. " +
 			"Executions already running keep the value they started with.",
 	}, handler.Update)
 	huma.Register(api, huma.Operation{
@@ -113,7 +122,7 @@ func (handler *Variables) Create(ctx context.Context, input *createVariableInput
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("variables unavailable")
 	}
-	variable, err := handler.store.CreateVariable(ctx, handler.tenants.Resolve(ctx), strings.TrimSpace(input.Body.Key), input.Body.Value)
+	variable, err := handler.store.CreateVariable(ctx, handler.tenants.Resolve(ctx), strings.TrimSpace(input.Body.Key), input.Body.Value, input.Body.staging())
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -128,7 +137,7 @@ func (handler *Variables) Update(ctx context.Context, input *updateVariableInput
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("variables unavailable")
 	}
-	variable, err := handler.store.UpdateVariable(ctx, handler.tenants.Resolve(ctx), input.ID, strings.TrimSpace(input.Body.Key), input.Body.Value)
+	variable, err := handler.store.UpdateVariable(ctx, handler.tenants.Resolve(ctx), input.ID, strings.TrimSpace(input.Body.Key), input.Body.Value, input.Body.StagingValue)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -163,7 +172,7 @@ func (handler *Variables) problem(ctx context.Context, err error) error {
 
 func variableResource(variable repository.Variable) VariableResource {
 	return VariableResource{
-		ID: variable.ID, Key: variable.Key, Value: variable.Value,
+		ID: variable.ID, Key: variable.Key, Value: variable.Value, StagingValue: variable.StagingValue,
 		CreatedAt: variable.CreatedAt, UpdatedAt: variable.UpdatedAt,
 	}
 }

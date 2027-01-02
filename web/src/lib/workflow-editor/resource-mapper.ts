@@ -106,11 +106,14 @@ export function writeMapping(mapping: Mapping, schema: MapperColumn[]): Record<s
 	return stored;
 }
 
-/** The columns a user may set a value for. */
-export function writableColumns(schema: MapperColumn[], mapping: Mapping): MapperColumn[] {
-	// A read-only column is filled in by the database, and a matching column
-	// identifies the row rather than supplying it — neither takes a value.
-	return schema.filter((column) => !column.readOnly && !mapping.matchingColumns.includes(column.id));
+/**
+ * The columns a user may set a value for.
+ *
+ * A read-only column is filled in by the service, so it takes none, except where it is what
+ * the step finds its row by (findsRow): an update by id needs to be told which id.
+ */
+export function writableColumns(schema: MapperColumn[], mapping: Mapping, findsRow = false): MapperColumn[] {
+	return schema.filter((column) => !column.readOnly || (findsRow && mapping.matchingColumns.includes(column.id)));
 }
 
 /** The columns that may be used to match rows. */

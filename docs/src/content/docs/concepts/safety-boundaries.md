@@ -223,6 +223,21 @@ It is weaker than the built-in engine:
 - A worker can pass its memory limit for a moment.
 - Keeping Node.js patched is up to you.
 
+### Workers of Python
+
+[Python](/guides/code-python/) is off until the operator switches it on, and only the server's own
+workspace has it. Its interpreter is compiled to WebAssembly and from there to Go, so the code's
+memory is apart from the worker's. It is given no file but Python's own library, no connection, no
+process and no thread, and it may ask the server for nothing.
+
+Python is no sandbox either, so the process is the boundary here too. A worker needs Landlock, and either the namespaces or a
+worker user with PID, network and IPC namespaces. Without them Python does not run, and the server
+says so. Each run starts from a clean copy of the interpreter, and a worker never runs two tenants'
+code.
+
+It is an experiment, and nobody independent has reviewed its security yet. Switch it on only where
+you trust everyone who can edit workflows.
+
 ## Coding Agent and Execute Command
 
 [Coding Agent](/guides/coding-agent/#what-keeps-an-agent-in-its-place) runs Claude Code or
@@ -299,10 +314,10 @@ database, and delete it through a Chat Memory Manager.
 
 - Give each tenant its own credential with its own database, its own server, or a Redis ACL user
   limited to its keys.
-- If the database holds anything else, choose "Define below" and put a prefix in the key,
-  inside the expression: `{{ $json.sessionId && 'acme:chat:' + $json.sessionId }}`. It fails without a
-  session ID. With `acme:chat:` in front of the expression, everyone without one would share a
-  conversation.
+- If the database holds anything else, choose "Define below" and put a prefix in the key:
+  `acme:chat:{{ $json.sessionId }}`. The step fails without a session ID, so that people without one
+  don't share a conversation. A step saved before 0.2.0 does not fail while its **Settings** tab shows
+  *Results as before 0.2.0* switched on.
 
 Simple Memory does not have this problem. It keeps each tenant's conversations apart, up to
 `ai.max_memory_messages_per_tenant`.

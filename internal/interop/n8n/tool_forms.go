@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -418,7 +419,7 @@ var gmailDefaultOperations = map[string]string{
 // server's node reads.
 var gmailCarriedOptions = map[string]bool{
 	"attachmentsUi": true, "ccList": true, "bccList": true, "senderName": true, "replyTo": true,
-	"replyToSenderOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
+	"replyToSenderOnly": true, "replyToRecipientsOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
 	"downloadAttachments": true, "dataPropertyAttachmentsPrefixName": true, "includeSpamTrash": true,
 	"returnOnlyMessages": true, "labelListVisibility": true, "messageListVisibility": true,
 }
@@ -457,21 +458,10 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	versionOne := node.TypeVersion > 0 && node.TypeVersion < 2
 
-	// An export leaves the selector out at its default, so the service-account
-	// credential it names says the same.
-	// A node that was switched from one to the other can name both.
-	_, serviceAccount := node.Credentials["googleApi"]
-	if _, signedIn := node.Credentials["gmailOAuth2"]; signedIn || stringParameter(node.Parameters, "authentication") == "oAuth2" {
-		serviceAccount = false
+	googleSignInToKilas(parameters, node, credentials.GmailOAuthType, never)
+	if parameters["authentication"] == nodes.GoogleAuthOAuth2 {
+		delete(parameters, "authentication")
 	}
-	if serviceAccount || stringParameter(node.Parameters, "authentication") == "serviceAccount" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "authentication",
-			Reason: "this Gmail node signs in with a Google service account, and this server's Gmail node signs in with OAuth2; " +
-				"connect the mailbox in a Gmail OAuth2 credential (gmailOAuth2) and attach that",
-		})
-	}
-	delete(parameters, "authentication")
 
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
@@ -486,6 +476,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	operation := stringParameter(node.Parameters, "operation")
+	if versionOne && resource == "messageLabel" {
+		// The labels of a message were a resource of their own in version 1.
+		resource = "message"
+		operation = map[string]string{"": "addLabels", "add": "addLabels", "remove": "removeLabels"}[operation]
+	}
 	if operation == "" {
 		operation = gmailDefaultOperations[resource]
 	}
@@ -494,6 +489,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource != "label" && (operation == "get" || operation == "getAll") {
 		// The expressions after the node read a mail by n8n's names.
 		parameters["messageFields"] = gmailMessageFields
+		if resource == "draft" || (versionOne && resource == "message") {
+			// n8n has no Simplify for these, and gives the mail as it reads with
+			// Simplify off: from.value, text and html.
+			parameters["simple"] = false
+		}
 	}
 	switch operations, known := gmailOperations[resource]; {
 	case !known:
@@ -568,6 +568,9 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 				}
 				carried[key] = deepFromN8NValue(value)
 				continue
+			}
+			if key == "format" && versionOne && (value == "resolved" || value == "full") {
+				continue // what the node gives, in both
 			}
 			if key == "appendAttribution" {
 				if value != false {
@@ -703,7 +706,7 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 				issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("jsonOutput[%d]", index))...)
 			}
 		}
-		if node.TypeVersion < 2.3 {
+		if !keysByFieldName(node) {
 			if stripped := gmailStripJSONFieldNames(rows); len(stripped) > 0 {
 				parameters["jsonOutput"] = gmailJSONOutput(value, rows)
 				issues = append(issues, Unsupported{
@@ -754,12 +757,24 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 	return issues
 }
 
-// gmailCarryFieldNames keeps each field's custom name beside its label. From
-// Gmail 2.3 n8n's custom form keys a field's answer by its custom field name
-// when it has one, and this server's node does the same with the name it
-// carries; before 2.3 the label is the key, and the name is not read.
+// The first version of each n8n node whose custom form keys a field's answer by
+// its Custom Field Name. Before it the label is the key and the name is not read.
+const (
+	gmailFieldNameVersion     = 2.3
+	emailSendFieldNameVersion = 2.2
+)
+
+func keysByFieldName(node Node) bool {
+	if node.Type == "n8n-nodes-base.emailSend" {
+		return node.TypeVersion >= emailSendFieldNameVersion
+	}
+	return node.TypeVersion >= gmailFieldNameVersion
+}
+
+// gmailCarryFieldNames keeps each field's custom name beside its label, which
+// this server's node keys the answer by as n8n does.
 func gmailCarryFieldNames(node Node, fields []any) {
-	if node.TypeVersion < 2.3 {
+	if !keysByFieldName(node) {
 		return
 	}
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
@@ -857,6 +872,9 @@ func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := toolFormToKilas(mapping{toKilas: gmailToKilas})(node)
 	// A model reads the mail as it is: the same parts twice only cost tokens.
 	delete(parameters, "messageFields")
+	if parameters["resource"] == "draft" {
+		delete(parameters, "simple")
+	}
 	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
@@ -908,11 +926,27 @@ func gmailWriteFieldNames(raw any, values []any) {
 	}
 }
 
-// gmailMinimumExportVersion writes a custom form whose fields carry custom
-// names at 2.3, the first Gmail version whose form keys an answer by them:
-// at an older version n8n would key it by label and the workflow reading the
+// gmailMinimumExportVersion and emailSendMinimumExportVersion write a custom form
+// whose fields carry custom names at the first version whose form keys an answer
+// by them: at an older one n8n would key it by label and the workflow reading the
 // names would read nothing.
 func gmailMinimumExportVersion(node workflow.Node) float64 {
+	if namesFormFields(node) {
+		return gmailFieldNameVersion
+	}
+	return 0
+}
+
+func emailSendMinimumExportVersion(node workflow.Node) float64 {
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" && namesFormFields(node) {
+		return emailSendFieldNameVersion
+	}
+	return 0
+}
+
+// namesFormFields reports a custom form with a field that has both a label and a
+// custom name.
+func namesFormFields(node workflow.Node) bool {
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
 	rows, _ := wrapper["values"].([]any)
 	if stringParameter(node.Parameters, "defineForm") == "json" {
@@ -922,10 +956,10 @@ func gmailMinimumExportVersion(node workflow.Node) float64 {
 		row, _ := entry.(map[string]any)
 		if gmailFormValueSet(row["fieldName"]) && gmailFormValueSet(row["fieldLabel"]) &&
 			row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
-			return 2.3
+			return true
 		}
 	}
-	return 0
+	return false
 }
 
 // gmailFormValueSet reports a field setting that holds something: text that
@@ -963,6 +997,7 @@ func gmailTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters = map[string]any{}
 	}
 	parameters["messageFields"] = gmailMessageFields
+	googleSignInToKilas(parameters, node, credentials.GmailOAuthType, never)
 	return parameters, issues
 }
 
@@ -998,7 +1033,7 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := parameters["jsonOutput"]; present {
 		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
-	issues := gmailMultipleChoiceLossy(node)
+	issues := multipleChoiceLossy(node, "Gmail", gmailFieldNameVersion)
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
 		resource = "message"
@@ -1008,6 +1043,15 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// This node's default; n8n's is send.
 		operation = "get"
 		parameters["operation"] = operation
+	}
+	if resource == "draft" && (operation == "get" || operation == "getAll") {
+		delete(parameters, "simple")
+		if simple, set := node.Parameters["simple"]; simple != false && (set || node.Type == GmailNodeType) {
+			issues = append(issues, Lossy{
+				Severity: SeverityLossy, Field: "simple",
+				Reason: "n8n gives every draft as this node does with Simplify off: a later node that reads From or To has to read from and to there",
+			})
+		}
 	}
 	if to, present := parameters["to"]; present {
 		delete(parameters, "to")
@@ -1038,17 +1082,17 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return parameters, issues
 }
 
-// gmailMultipleChoiceLossy names the multiple-choice dropdowns of a custom
-// form written at Gmail 2.3 or later. From 2.3 n8n's custom form follows the
+// multipleChoiceLossy names the multiple-choice dropdowns of a custom form
+// written at the version since. From there n8n's custom form follows the
 // Form node's 2.5 fields, which no longer offer a dropdown's Multiple Choice
 // switch, so n8n's editor neither shows nor keeps it. The form goes out at
-// 2.3 when it was imported there or its fields carry custom names; a form
+// since when it was imported there or its fields carry custom names; a form
 // defined using JSON is not shown through the editor's fields and keeps it.
-func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
+func multipleChoiceLossy(node workflow.Node, channel string, since float64) []Lossy {
 	if stringParameter(node.Parameters, "defineForm") == "json" {
 		return nil
 	}
-	if node.TypeVersion.Float() != 2.3 && gmailMinimumExportVersion(node) < 2.3 {
+	if node.TypeVersion.Float() != since && !namesFormFields(node) {
 		return nil
 	}
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
@@ -1061,8 +1105,8 @@ func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
 		}
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: fmt.Sprintf("formFields.values[%d].multiselect", index),
-			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at Gmail 2.3, whose custom form "+
-				"has no Multiple choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"])),
+			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at %s %g, whose custom form "+
+				"has no Multiple choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"]), channel, since),
 		})
 	}
 	return issues

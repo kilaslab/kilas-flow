@@ -37,11 +37,11 @@ for (const width of [1440, 1280]) {
 		await pick(page, 'AI Agent');
 		// Plain clicks: one that lands on the toolbar of the node just added, or
 		// on the panel, fails here.
-		await canvas(page).getByRole('button', { name: /^Add a Chat Model to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Chat Model to/ }).click();
 		await pick(page, 'OpenAI-Compatible Chat Model');
-		await canvas(page).getByRole('button', { name: /^Add a Memory to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Memory to/ }).click();
 		await pick(page, 'Simple Memory');
-		await canvas(page).getByRole('button', { name: /^Add a Tools to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Tools to/ }).click();
 		await pick(page, 'Calculator');
 		await expect(tiles(page)).toHaveCount(5);
 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(4);
@@ -286,4 +286,27 @@ test('edits left behind on purpose are not saved by an Execute that was waiting'
 	await page.waitForTimeout(500);
 	expect(saves.count(), 'only the save that was asked for').toBe(1);
 	expect(await listExecutionIds(server.baseURL, id)).toHaveLength(0);
+});
+
+// Its own test: the one above holds a save in flight, which already keeps
+// autosave waiting, so it cannot show the autosave timer behind the dialog.
+test('the leave dialog keeps autosave waiting, so Leave without saving saves nothing', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Leave unsaved', []));
+	let saves = 0;
+	await page.route(`**/api/v1/workflows/${id}`, (route) => {
+		if (route.request().method() === 'PUT') saves += 1;
+		return route.fallback();
+	});
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+	await page.getByRole('link', { name: 'Executions', exact: true }).first().click();
+	const leave = page.getByRole('button', { name: 'Leave without saving' });
+	await expect(leave).toBeVisible();
+	// Longer than the autosave pause, with the dialog asking.
+	await page.waitForTimeout(2500);
+	expect(saves, 'nothing saved while the dialog asks').toBe(0);
+	await leave.click();
+	await expect(canvas(page)).toHaveCount(0);
+	await page.waitForTimeout(2000);
+	expect(saves, 'nothing saved on the way out').toBe(0);
 });

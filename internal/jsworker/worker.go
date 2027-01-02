@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/pyrun"
 )
 
 // markerVariable is the environment variable that makes the kilasflow binary
@@ -61,6 +62,12 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 	}
 	// Not before: node wants its stdin as the server made it.
 	source.Reader = polled(in)
+	var python *pyrun.Runner
+	if hello.Python {
+		if python, err = bootPython(hello); err != nil {
+			return broken(stderr, "starting Python", err)
+		}
+	}
 	if err := ready(writer, hello, confine); err != nil {
 		return broken(stderr, "saying it was ready", err)
 	}
@@ -81,7 +88,13 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		}
 		job := *request.m.Job
 		job.Input = string(request.blob)
-		executed, runErr := runner.Execute(context.Background(), job, server.host(request.m.Nonce))
+		var executed jsrun.Executed
+		var runErr error
+		if python != nil {
+			executed, runErr = python.Execute(job)
+		} else {
+			executed, runErr = runner.Execute(context.Background(), job, server.host(request.m.Nonce))
+		}
 		server.finish()
 		if err := server.failure(); err != nil {
 			return broken(stderr, "the server stopped answering", err)
@@ -96,6 +109,9 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		done := message{Type: typeDone, Nonce: request.m.Nonce, Executed: &executed, OutputSizes: sizes, Error: jsrun.EncodeError(runErr)}
 		if err := server.write(done, strings.Join(executed.Outputs, "")); err != nil {
 			return broken(stderr, "writing a result", err)
+		}
+		if python != nil && python.Stuck() {
+			return 0
 		}
 	}
 }
@@ -119,6 +135,11 @@ type input struct{ io.Reader }
 // any job, and tells the server what it took from itself.
 func ready(writer *bufio.Writer, hello message, confine func(addressSpace uint64) confinement) error {
 	confined := confine(hello.AddressSpace)
+	if hello.Python {
+		if err := wholly(confined); err != nil {
+			return err
+		}
+	}
 	return writeFrame(writer, message{Type: typeReady, Confinement: &confined}, "")
 }
 
@@ -317,11 +338,18 @@ func (l *link) host(nonce string) jsrun.Host {
 		Waited: func() time.Duration { return waited },
 		Node: func(name string) (string, bool) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodNode, Name: name}, "")
-			waited = time.Duration(reply.m.Waited) * time.Millisecond
 			if err != nil || !reply.m.Found {
 				return "", false
 			}
 			return string(reply.blob), true
+		},
+		Items: func(name string, index int) (string, []string, bool) {
+			reply, err := l.ask(context.Background(), nonce, message{Method: methodItems, Name: name, Index: index}, "")
+			waited = time.Duration(reply.m.Waited) * time.Millisecond
+			if err != nil || !reply.m.Found {
+				return "", nil, false
+			}
+			return string(reply.blob), reply.m.Files, true
 		},
 		Pair: func(name string, index int) (int, string) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodPair, Name: name, Index: index}, "")
@@ -329,6 +357,13 @@ func (l *link) host(nonce string) jsrun.Host {
 				return -1, "item lineage is not available here"
 			}
 			return reply.m.Index, reply.m.Reason
+		},
+		Previous: func(index int) string {
+			reply, err := l.ask(context.Background(), nonce, message{Method: methodPrevious, Index: index}, "")
+			if err != nil {
+				return "{}"
+			}
+			return string(reply.blob)
 		},
 		StaticData: func(kind string) (string, error) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodStatic, Name: kind}, "")

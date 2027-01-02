@@ -15,7 +15,7 @@ export interface SeedWorkflow {
 	name: string;
 }
 
-async function api(baseURL: string, method: string, path: string, body?: unknown, wantStatus = 200): Promise<any> {
+export async function api(baseURL: string, method: string, path: string, body?: unknown, wantStatus = 200): Promise<any> {
 	const response = await fetch(`${baseURL}/api/v1${path}`, {
 		method,
 		headers: { 'content-type': 'application/json' },

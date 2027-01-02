@@ -101,6 +101,8 @@ type importFile struct {
 	body                      []byte
 	columns                   []datastore.ColumnDef
 	maxValueBytes, maxRecords int
+	// zone is that of a date without an offset.
+	zone *time.Location
 }
 
 // eachImportRow is called for each record of a file, with its line. A record that
@@ -115,9 +117,9 @@ func (file importFile) each(each eachImportRow) (skipped int, err error) {
 		return 0, err
 	}
 	if file.format == importFormatCSV {
-		return eachCSVRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, each)
+		return eachCSVRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, file.zone, each)
 	}
-	return eachJSONRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, file.format == importFormatNDJSON, each)
+	return eachJSONRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, file.zone, file.format == importFormatNDJSON, each)
 }
 
 // importCheck is what reading a file for the first time says about it.
@@ -197,7 +199,7 @@ func (file importFile) line(index int) (line int) {
 // the same place an editor does. A JSON array that does not parse is refused
 // whole (nothing after the fault can be read); an NDJSON line that does not
 // parse is that line's issue, and the other lines are still read.
-func eachJSONRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, ndjson bool, each eachImportRow) (skipped int, err error) {
+func eachJSONRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, zone *time.Location, ndjson bool, each eachImportRow) (skipped int, err error) {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	if len(bytes.TrimSpace(body)) == 0 {
 		return 0, errors.New("the import is empty: send at least one row object, or [] for none")
@@ -207,7 +209,7 @@ func eachJSONRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxReco
 		if records++; records > maxRecords {
 			return tooManyImportRecords(maxRecords)
 		}
-		values, issue := jsonDecodeRow(line, raw, cols, maxValueBytes)
+		values, issue := jsonDecodeRow(line, raw, cols, maxValueBytes, zone)
 		return each(line, values, issue)
 	}
 	if ndjson {
@@ -293,7 +295,7 @@ func jsonSyntaxDetail(err error) string {
 // jsonDecodeRow validates one row object against the columns, the way
 // csvDecodeRecord validates a record: the first fault is the row's issue and
 // names its column.
-func jsonDecodeRow(line int, raw []byte, cols []datastore.ColumnDef, maxValueBytes int) (map[string]any, *CSVImportIssue) {
+func jsonDecodeRow(line int, raw []byte, cols []datastore.ColumnDef, maxValueBytes int, zone *time.Location) (map[string]any, *CSVImportIssue) {
 	fail := func(column, reason string) (map[string]any, *CSVImportIssue) {
 		return nil, &CSVImportIssue{Line: line, Column: column, Severity: "blocking", Reason: reason}
 	}
@@ -339,7 +341,7 @@ func jsonDecodeRow(line int, raw []byte, cols []datastore.ColumnDef, maxValueByt
 			}
 			continue
 		}
-		value, reason := jsonImportValue(*column, object[name], maxValueBytes)
+		value, reason := jsonImportValue(*column, object[name], maxValueBytes, zone)
 		if reason != "" {
 			return fail(column.Name, reason)
 		}
@@ -361,7 +363,7 @@ func jsonDecodeRow(line int, raw []byte, cols []datastore.ColumnDef, maxValueByt
 // silently converts is one nobody can check afterwards. Numbers are read
 // exactly: a decimal keeps every digit of its JSON text, and an integer is
 // read as an integer, not through a float.
-func jsonImportValue(column datastore.ColumnDef, value any, maxValueBytes int) (any, string) {
+func jsonImportValue(column datastore.ColumnDef, value any, maxValueBytes int, zone *time.Location) (any, string) {
 	if value == nil {
 		return nil, ""
 	}
@@ -405,8 +407,14 @@ func jsonImportValue(column datastore.ColumnDef, value any, maxValueBytes int) (
 			return nil, mismatch("true or false")
 		}
 	case datastore.ColumnDate, datastore.ColumnDateOnly, datastore.ColumnOptions:
-		if _, ok := value.(string); !ok {
+		text, ok := value.(string)
+		if !ok {
 			return nil, mismatch("text")
+		}
+		if column.Type == datastore.ColumnDate {
+			if at, err := datastore.ReadDate(text, zone); err == nil {
+				value = at
+			}
 		}
 	case datastore.ColumnJSON:
 		// A document's own numbers read as the API reads them.
@@ -565,7 +573,50 @@ func holdImportFile(api huma.API, most int64, ctx huma.Context, next func(huma.C
 			free()
 		}
 	}()
-	next(huma.WithValue(ctx, importRoomKey{}, room))
+	next(arrivingImport{huma.WithValue(ctx, importRoomKey{}, room)})
+}
+
+// importStandsStill is for how long a file that others wait for may send nothing. It is
+// a variable for tests.
+var importStandsStill = 15 * time.Second
+
+// minImportRate is the bytes a second that a file has to make on average once that time
+// has passed, so one that sends a byte now and then doesn't keep its room either.
+const minImportRate = 16 << 10
+
+// arrivingImport is a request whose file holds room that others may be refused for. It
+// ends with a timeout once the file stops coming, and not only after all the time that a
+// large one may take.
+type arrivingImport struct{ anyRequest }
+
+// anyRequest is huma.Context by a name that leaves room for its method Context.
+type anyRequest = huma.Context
+
+func (ctx arrivingImport) BodyReader() io.Reader {
+	return &arrivingBody{ctx: ctx.anyRequest, body: ctx.anyRequest.BodyReader(), began: time.Now()}
+}
+
+func (ctx arrivingImport) Unwrap() huma.Context { return ctx.anyRequest }
+
+type arrivingBody struct {
+	ctx      huma.Context
+	body     io.Reader
+	began    time.Time
+	received int64
+}
+
+func (body *arrivingBody) Read(into []byte) (int, error) {
+	due := time.Now().Add(importStandsStill)
+	for _, most := range []time.Duration{importBodyReadTimeout,
+		importStandsStill + time.Duration(body.received)*time.Second/minImportRate} {
+		if by := body.began.Add(most); by.Before(due) {
+			due = by
+		}
+	}
+	_ = body.ctx.SetReadDeadline(due)
+	n, err := body.body.Read(into)
+	body.received += int64(n)
+	return n, err
 }
 
 // startImport records a queued job and hands the file to a

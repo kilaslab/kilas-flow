@@ -61,8 +61,13 @@ var cryptoSignAlgorithms = map[string]bool{
 	"RSA-SHA1": true, "RSA-SHA256": true, "RSA-SHA384": true, "RSA-SHA512": true,
 }
 
-func refuseUnsupportedCryptoAlgorithm(node Node) string {
-	if stringParameter(node.Parameters, "action") != "sign" {
+func refuseUnsupportedCrypto(node Node) string {
+	action := stringParameter(node.Parameters, "action")
+	if ofFile := node.Parameters["binaryData"]; (action == "" || action == "hash" || action == "hmac") && ofFile != nil && ofFile != false {
+		return "this Crypto node reads a file, and KilasFlow's Crypto node reads a text; it was imported as an unsupported placeholder " +
+			"so the workflow does not run with the hash of nothing"
+	}
+	if action != "sign" {
 		return ""
 	}
 	algorithm := stringParameter(node.Parameters, "algorithm")
@@ -75,7 +80,18 @@ func refuseUnsupportedCryptoAlgorithm(node Node) string {
 }
 
 func cryptoToKilas(node Node) (map[string]any, []Unsupported) {
-	return copyToKilas(node.Parameters, cryptoParameterKeys...), nil
+	parameters := copyToKilas(node.Parameters, cryptoParameterKeys...)
+	// From version 2 n8n keeps both keys in a credential, which the file only
+	// names. An HMAC without one is made with an empty secret.
+	for action, key := range map[string]string{"hmac": "secret", "sign": "privateKey"} {
+		if parameters["action"] == action && (parameters[key] == nil || parameters[key] == "") {
+			return parameters, []Unsupported{{
+				Severity: SeverityBlocking, Field: key,
+				Reason: "the file does not hold the key of this node, which n8n keeps in a credential from version 2: enter it on the node before activating",
+			}}
+		}
+	}
+	return parameters, nil
 }
 
 func cryptoToN8N(node workflow.Node) (map[string]any, []Lossy) {

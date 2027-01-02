@@ -1004,7 +1004,8 @@ func TestALoanBecomesTheResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool.Account().Hold(30 * mb)
+	other := pool.Account()
+	other.Hold(30 * mb)
 	if kept := settle(40 * mb); kept != 40*mb || pool.Taken() != 70*mb {
 		t.Errorf("the result has %d MB of the loan, and %d MB are taken", kept/mb, pool.Taken()/mb)
 	}
@@ -1033,6 +1034,8 @@ func TestALoanBecomesTheResult(t *testing.T) {
 	if account.Data() != 0 || account.Large() {
 		t.Errorf("the run holds %d MB after its loans, and is large: %v", account.Data()/mb, account.Large())
 	}
+	other.Close()
+	pool.idle(t)
 }
 
 // What was measured with a script that reads its input: about 0.8 KB for each
@@ -1109,4 +1112,61 @@ func TestMapOfIsWhatAMapTakes(t *testing.T) {
 		}
 		runtime.KeepAlive(kept)
 	}
+}
+
+// What runs may not have any more is let through for who cannot do without it, as long as
+// the server has what it takes.
+func TestWhatTheServerHasIsForWhoCannotDoWithout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(60*mb, false).In(100 * mb)
+		run, other := pool.Account(), pool.Account()
+		save := func(account *Account, bytes int64) error {
+			return account.Need(t.Context(), Ask{Save: bytes, Spare: BesideSave})
+		}
+		run.Hold(50 * mb)
+		if err := save(run, 24*mb); err != nil {
+			t.Errorf("74 of 74 MB: %v", err)
+		}
+		if err := save(run, 25*mb); !Refused(err) || errors.Is(err, ErrBusy) || !strings.Contains(err.Error(), "the server has 100 MB") || strings.Contains(err.Error(), Setting) {
+			t.Errorf("75 of 74 MB: %v, want one that names the server's memory", err)
+		}
+		if err := run.Need(t.Context(), Ask{Data: 8 * mb}); !Refused(err) {
+			t.Errorf("who does not say so has more than runs may take: %v", err)
+		}
+		// Such a save holds up no other run that has data.
+		if err := other.TryTake(Ask{Data: 2 * mb}); err != nil {
+			t.Errorf("another run beside it: %v", err)
+		}
+		other.Give(2 * mb)
+		run.Close()
+		run = pool.Account()
+		run.Hold(45 * mb)
+		// What the run saves itself is no other run's.
+		saved := run.Save(20 * mb)
+		if err := save(run, 24*mb); err != nil {
+			t.Errorf("beside a save of its own: %v", err)
+		}
+		saved()
+		// Another run's data is waited for.
+		other.Hold(10 * mb)
+		asked := make(chan error, 1)
+		go func() { asked <- run.Need(t.Context(), Ask{Data: 5 * mb, Save: 15 * mb, Spare: BesideSave}) }()
+		synctest.Wait()
+		select {
+		case err := <-asked:
+			t.Errorf("84 of 74 MB, 10 of them another run's: %v, want it to wait", err)
+		default:
+		}
+		other.Close()
+		if err := <-asked; err != nil {
+			t.Errorf("once the other run is over: %v", err)
+		}
+		run.Close()
+		pool.idle(t)
+		free := New(60*mb, false).Account()
+		free.Hold(50 * mb)
+		if err := errors.Join(save(free, 500*mb), save(nil, 500*mb)); err != nil {
+			t.Errorf("where nothing ends the server: %v", err)
+		}
+	})
 }

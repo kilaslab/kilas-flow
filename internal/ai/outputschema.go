@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -157,62 +158,52 @@ const (
 // an invalid schema fails validation naming the offending path. It also
 // returns the bounded retry count, defaulting when unset.
 func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRetries int, err error) {
+	return parseOutputSchema(parameters, true)
+}
+
+// ParseSavedOutputSchema reads the schema of a version that may have been
+// active before references and impossible ranges were refused. The model reads
+// the whole schema and answers it, so such a version goes on.
+func ParseSavedOutputSchema(parameters map[string]any) (schema map[string]any, maxRetries int, err error) {
+	return parseOutputSchema(parameters, false)
+}
+
+func parseOutputSchema(parameters map[string]any, fresh bool) (schema map[string]any, maxRetries int, err error) {
 	source, _ := parameters[OutputParserSchemaTypeKey].(string)
 	if source == "" {
 		source = OutputSchemaJSONSchema
 	}
 	switch source {
 	case OutputSchemaJSONSchema:
-		text, present, err := schemaField(parameters, OutputParserSchemaKey)
+		var present bool
+		schema, present, err = readJSONSchema(parameters, OutputParserSchemaKey, fresh)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !present {
 			return nil, 0, fmt.Errorf("jsonSchema is required when the schema type is JSON Schema")
 		}
-		schema, err = parseJSONSchema([]byte(text))
-		if err != nil {
-			return nil, 0, err
-		}
 	case OutputSchemaExample:
-		text, present, err := schemaField(parameters, OutputParserExampleKey)
+		var present bool
+		schema, present, err = ReadExampleSchema(parameters, OutputParserExampleKey)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !present {
 			return nil, 0, fmt.Errorf("exampleJson is required when the schema type is example JSON")
 		}
-		var example any
-		if err = json.Unmarshal([]byte(text), &example); err != nil {
-			return nil, 0, fmt.Errorf("exampleJson is not valid JSON: %w", err)
-		}
-		schema = inferJSONSchema(example)
 	case OutputSchemaItemList:
 		// Either field may describe the item; both are read so an import
 		// carrying either spelling finds its item shape honoured.
-		var itemSchema map[string]any
-		raw, present, rawErr := schemaField(parameters, OutputParserSchemaKey)
-		if rawErr != nil {
-			return nil, 0, rawErr
+		itemSchema, present, err := readJSONSchema(parameters, OutputParserSchemaKey, fresh)
+		if err == nil && !present {
+			itemSchema, present, err = ReadExampleSchema(parameters, OutputParserExampleKey)
+		}
+		if err != nil {
+			return nil, 0, err
 		}
 		if !present {
-			var exampleErr error
-			raw, present, exampleErr = schemaField(parameters, OutputParserExampleKey)
-			if exampleErr != nil {
-				return nil, 0, exampleErr
-			}
-			if !present {
-				return nil, 0, fmt.Errorf("jsonSchema or exampleJson is required when the schema type is item list")
-			}
-			var example any
-			if err := json.Unmarshal([]byte(raw), &example); err != nil {
-				return nil, 0, fmt.Errorf("exampleJson is not valid JSON: %w", err)
-			}
-			itemSchema = inferJSONSchema(example)
-		} else if parsed, parseErr := parseJSONSchema([]byte(raw)); parseErr != nil {
-			return nil, 0, parseErr
-		} else {
-			itemSchema = parsed
+			return nil, 0, fmt.Errorf("jsonSchema or exampleJson is required when the schema type is item list")
 		}
 		schema = map[string]any{"type": "array", "items": itemSchema}
 	default:
@@ -231,17 +222,82 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	return schema, maxRetries, nil
 }
 
-// parseJSONSchema decodes a schema document and checks the shape this
-// package validates against, naming the offending path.
-func parseJSONSchema(raw []byte) (map[string]any, error) {
-	var schema map[string]any
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		return nil, fmt.Errorf("jsonSchema is not valid JSON: %w", err)
+// ReadJSONSchema reads the schema document a node keeps under key and checks the
+// shape this package validates against, naming the offending path. A field that
+// is absent or blank is reported as not present.
+func ReadJSONSchema(parameters map[string]any, key string) (schema map[string]any, present bool, err error) {
+	return readJSONSchema(parameters, key, true)
+}
+
+// readJSONSchema is ReadJSONSchema, where fresh is as in checkSchemaShape.
+func readJSONSchema(parameters map[string]any, key string, fresh bool) (schema map[string]any, present bool, err error) {
+	text, present, err := schemaField(parameters, key)
+	if err != nil || !present {
+		return nil, false, err
 	}
-	if err := checkSchemaShape(schema, "jsonSchema"); err != nil {
-		return nil, err
+	if err := json.Unmarshal([]byte(text), &schema); err != nil {
+		return nil, false, invalidJSON(key, text, err)
 	}
-	return schema, nil
+	if err := checkSchemaShape(schema, key, fresh); err != nil {
+		return nil, false, err
+	}
+	return schema, true, nil
+}
+
+// ReadExampleSchema reads the example document a node keeps under key as the
+// schema inferred from it.
+func ReadExampleSchema(parameters map[string]any, key string) (schema map[string]any, present bool, err error) {
+	text, present, err := schemaField(parameters, key)
+	if err != nil || !present {
+		return nil, false, err
+	}
+	var example any
+	if err := json.Unmarshal([]byte(text), &example); err != nil {
+		return nil, false, invalidJSON(key, text, err)
+	}
+	return inferJSONSchema(example), true, nil
+}
+
+// invalidJSON says which field does not parse, and on which of its lines.
+func invalidJSON(key, text string, err error) error {
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		return fmt.Errorf("%s must be a JSON Schema object, and it is a JSON %s", key, wrongType.Value)
+	}
+	var syntax *json.SyntaxError
+	if !errors.As(err, &syntax) || !strings.Contains(strings.TrimSpace(text), "\n") {
+		return fmt.Errorf("%s is not valid JSON: %w", key, err)
+	}
+	read := text[:min(int(syntax.Offset), len(text))]
+	return fmt.Errorf("%s is not valid JSON: %w (line %d)", key, err, strings.Count(read, "\n")+1)
+}
+
+// SchemaReference is the first $ref a schema holds, or nothing. This package
+// does not follow one, so what it stands for would go unchecked.
+func SchemaReference(schema any) string {
+	switch typed := schema.(type) {
+	case map[string]any:
+		if reference, isText := typed["$ref"].(string); isText {
+			return reference
+		}
+		for _, key := range sortedKeys(typed) {
+			switch key {
+			case "enum", "const", "default", "example", "examples":
+				// Values, in which $ref is a word like any other.
+				continue
+			}
+			if reference := SchemaReference(typed[key]); reference != "" {
+				return reference
+			}
+		}
+	case []any:
+		for _, member := range typed {
+			if reference := SchemaReference(member); reference != "" {
+				return reference
+			}
+		}
+	}
+	return ""
 }
 
 // schemaText reads a schema or example value as text. An imported node may
@@ -281,19 +337,30 @@ func schemaText(value any) (string, error) {
 // checkSchemaShape enforces the shape of every keyword the validator below
 // reads, naming the offending path. A keyword it would misread is refused at
 // save, because a constraint that silently stops applying is how an
-// out-of-range answer passes as success. Keywords it does not read ($ref,
-// format, descriptions) are ignored rather than refused: a schema authored
-// for a fuller validator still constrains what this one checks.
-func checkSchemaShape(schema map[string]any, path string) error {
+// out-of-range answer passes as success. A reference is refused for the same
+// reason: what it points at would constrain nothing. So are bounds and values
+// that no answer can meet, which would spend every retry and then fail the run.
+// Keywords it does not read (format, descriptions) are ignored rather than
+// refused: a schema authored for a fuller validator still constrains what this
+// one checks.
+//
+// The references and what no answer can meet are refused in a fresh schema
+// only: see ParseSavedOutputSchema.
+func checkSchemaShape(schema map[string]any, path string, fresh bool) error {
+	for _, keyword := range []string{"$ref", "$dynamicRef", "$recursiveRef"} {
+		if _, present := schema[keyword]; present && fresh {
+			return fmt.Errorf("%s.%s: is not supported in an output schema; write the referenced schema in its place", path, keyword)
+		}
+	}
 	if schemaType, present := schema["type"]; present {
 		if _, err := schemaTypes(schemaType); err != nil {
 			return fmt.Errorf("%s.type %s", path, err)
 		}
 	}
-	if err := checkSubschemaMap(schema, "properties", path); err != nil {
+	if err := checkSubschemaMap(schema, "properties", path, fresh); err != nil {
 		return err
 	}
-	if err := checkSubschemaMap(schema, "patternProperties", path); err != nil {
+	if err := checkSubschemaMap(schema, "patternProperties", path, fresh); err != nil {
 		return err
 	}
 	if patterns, ok := schema["patternProperties"].(map[string]any); ok {
@@ -307,7 +374,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 		switch typed := additional.(type) {
 		case bool:
 		case map[string]any:
-			if err := checkSchemaShape(typed, path+".additionalProperties"); err != nil {
+			if err := checkSchemaShape(typed, path+".additionalProperties", fresh); err != nil {
 				return err
 			}
 		default:
@@ -331,7 +398,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			if !ok {
 				return fmt.Errorf("%s.%s must be an object", path, keyword)
 			}
-			if err := checkSchemaShape(memberSchema, path+"."+keyword); err != nil {
+			if err := checkSchemaShape(memberSchema, path+"."+keyword, fresh); err != nil {
 				return err
 			}
 		}
@@ -351,7 +418,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			if !ok {
 				return fmt.Errorf("%s must be an object", memberPath)
 			}
-			if err := checkSchemaShape(memberSchema, memberPath); err != nil {
+			if err := checkSchemaShape(memberSchema, memberPath, fresh); err != nil {
 				return err
 			}
 		}
@@ -407,11 +474,56 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			}
 		}
 	}
+	if !fresh {
+		return nil
+	}
+	return checkSatisfiable(schema, path)
+}
+
+// checkSatisfiable refuses keywords of one schema that no value can meet
+// together. It reads a schema whose keywords already have the right shape.
+func checkSatisfiable(schema map[string]any, path string) error {
+	for _, pair := range [][2]string{{"minLength", "maxLength"}, {"minItems", "maxItems"}, {"minProperties", "maxProperties"}} {
+		low, hasLow := schema[pair[0]].(float64)
+		high, hasHigh := schema[pair[1]].(float64)
+		if hasLow && hasHigh && low > high {
+			return fmt.Errorf("%s.%s %v is above %s %v, so no value can match", path, pair[0], low, pair[1], high)
+		}
+	}
+	for _, low := range []string{"minimum", "exclusiveMinimum"} {
+		floor, hasFloor := schema[low].(float64)
+		for _, high := range []string{"maximum", "exclusiveMaximum"} {
+			roof, hasRoof := schema[high].(float64)
+			if !hasFloor || !hasRoof {
+				continue
+			}
+			// Draft 4 writes an exclusive bound as a boolean beside it.
+			open := low == "exclusiveMinimum" || schema["exclusiveMinimum"] == true ||
+				high == "exclusiveMaximum" || schema["exclusiveMaximum"] == true
+			if floor > roof || open && floor == roof {
+				return fmt.Errorf("%s.%s %v and %s %v leave no number between them", path, low, floor, high, roof)
+			}
+		}
+	}
+	var names []string
+	if declared, present := schema["type"]; present {
+		names, _ = schemaTypes(declared)
+		if schema["nullable"] == true {
+			names = append(names, "null")
+		}
+	}
+	fits := func(value any) bool { return len(names) == 0 || matchesAnyType(names, value) }
+	if options, present := schema["enum"].([]any); present && !slices.ContainsFunc(options, fits) {
+		return fmt.Errorf("%s.enum holds no value the schema's type accepts", path)
+	}
+	if constant, present := schema["const"]; present && !fits(constant) {
+		return fmt.Errorf("%s.const is not a value the schema's type accepts", path)
+	}
 	return nil
 }
 
 // checkSubschemaMap checks a keyword whose value maps names to schemas.
-func checkSubschemaMap(schema map[string]any, keyword, path string) error {
+func checkSubschemaMap(schema map[string]any, keyword, path string, fresh bool) error {
 	value, present := schema[keyword]
 	if !present {
 		return nil
@@ -421,11 +533,20 @@ func checkSubschemaMap(schema map[string]any, keyword, path string) error {
 		return fmt.Errorf("%s.%s must be an object", path, keyword)
 	}
 	for _, name := range sortedKeys(members) {
+		// People write {"name": "string"}, and {"name": "the customer's name"},
+		// where a schema has {"type": "string"}. Neither is a schema, and what
+		// either means is plain.
+		if written, isText := members[name].(string); isText && strings.TrimSpace(written) != "" {
+			members[name] = map[string]any{"description": written}
+			if _, err := schemaTypes(written); err == nil {
+				members[name] = map[string]any{"type": written}
+			}
+		}
 		member, ok := members[name].(map[string]any)
 		if !ok {
 			return fmt.Errorf("%s.%s.%s must be an object", path, keyword, name)
 		}
-		if err := checkSchemaShape(member, path+"."+keyword+"."+name); err != nil {
+		if err := checkSchemaShape(member, path+"."+keyword+"."+name, fresh); err != nil {
 			return err
 		}
 	}
@@ -498,7 +619,8 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 
 // inferJSONSchema derives a schema from an example document: objects
 // constrain their observed properties, arrays their first element, and
-// scalars their own type.
+// scalars their own type. A null says nothing about the type, so it takes any
+// value.
 func inferJSONSchema(example any) map[string]any {
 	switch typed := example.(type) {
 	case map[string]any:
@@ -528,8 +650,6 @@ func inferJSONSchema(example any) map[string]any {
 		// A whole number in an example says that a number belongs there, not that
 		// 10.5 would be wrong.
 		return map[string]any{"type": "number"}
-	case nil:
-		return map[string]any{"type": "null"}
 	default:
 		return map[string]any{}
 	}
@@ -605,7 +725,7 @@ func fencedJSON(raw string) (any, bool) {
 // carries: type (one name or a nullable list), enum, const, the numeric
 // ranges, string length and pattern, array and object bounds, required,
 // properties, additionalProperties, and allOf/anyOf/oneOf/not. It ignores
-// the rest ($ref, format).
+// the rest ($ref, which an authored schema is refused for, and format).
 //
 // Every violation is reported, not just the first, so one repair turn can
 // fix them all instead of spending a retry per mistake. Past maxViolations the

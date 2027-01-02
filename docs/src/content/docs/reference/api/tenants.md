@@ -341,7 +341,7 @@ Can be missing: `expiresAt`, `scopes`, `workflowId`.
 
 The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential.
 
-An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
+An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
 
 ```sh
 curl "$KILASFLOW_HOST/api/v1/tenants/{id}/usage" \
@@ -421,3 +421,46 @@ Can be missing: `monthlyLimit`.
 | `totals.durationMs` | Wall time of those executions, from queueing to their end, in milliseconds. |
 | `totals.executions` | Executions that ended in the range, in any final status. |
 | `totals.nodeRuns` | Node runs those executions recorded. |
+
+## List every workspace's API host
+
+`GET /api/v1/endpoint-hosts` (`list-endpoint-hosts`)
+
+Every host a workspace set for its API, by name, with the workspace that has it.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/endpoint-hosts" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+**Answers** `200`:
+
+```json
+{
+  "items": [
+    {
+      "createdAt": "2026-01-02T15:04:05Z",
+      "host": "string",
+      "provenAt": "2026-01-02T15:04:05Z",
+      "tenantId": "string"
+    }
+  ]
+}
+```
+
+## Take a host from the workspace that has it
+
+`DELETE /api/v1/endpoint-hosts/{host}` (`remove-endpoint-host`)
+
+The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/endpoint-hosts/{host}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `host` | path | string, required | The host, such as api.acme.com. |
+
+**Answers** `204` with no body.

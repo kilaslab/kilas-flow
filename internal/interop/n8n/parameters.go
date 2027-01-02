@@ -17,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/datetime"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -125,6 +126,15 @@ func numberParameter(parameters map[string]any, key string) (float64, bool) {
 	}
 }
 
+// numberToN8N is a stored number, or the expression for one, as an export
+// writes it.
+func numberToN8N(parameters map[string]any, key string) (any, bool) {
+	if expression.IsExpression(parameters[key]) {
+		return toN8NValue(parameters[key]), true
+	}
+	return numberParameter(parameters, key)
+}
+
 // --- Set --------------------------------------------------------------------
 
 // setToKilas reads n8n's Set node in every shape it has had.
@@ -199,8 +209,9 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	// is listed under. That key only chose the control the value was typed
 	// into. The node writes what an expression gives as it arrives, so a list
 	// or an object kept under `string` is still one in the output, and the row
-	// declares no type here.
-	untyped := false
+	// declares no type here. Version 2 makes one thing of it: a number that
+	// arrives as text, under `number`, becomes the number.
+	untyped, numbers := false, false
 	if values, ok := node.Parameters["values"].(map[string]any); ok {
 		for _, kind := range sortedKeys(values) {
 			list, ok := values[kind].([]any)
@@ -223,7 +234,11 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 					value = legacyValueDefault(kind)
 				}
 				if loneExpression(value) {
-					declared, untyped = "", true
+					if kind == "number" && node.TypeVersion >= 2 {
+						numbers = true
+					} else {
+						declared, untyped = "", true
+					}
 				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
 					declared, fromN8NValue(value)))
@@ -248,6 +263,15 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{"assignments": map[string]any{"assignments": entries}}
 	issues = append(issues, setIncludeToKilas(node, converted)...)
 	issues = append(issues, setModeToKilas(node, converted)...)
+	if numbers {
+		// What is no number goes through as it is, and does not fail the item.
+		options, _ := converted["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			converted["options"] = options
+		}
+		options["ignoreConversionErrors"] = true
+	}
 	if len(entries) == 0 && textOf(converted["mode"]) != "raw" {
 		issues = append(issues, Unsupported{
 			Reason: "this Set node has no readable assignments; add at least one field before running the workflow",
@@ -531,7 +555,7 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 		entries = append(entries, map[string]any{
 			"id":    identifier,
-			"name":  fields["name"],
+			"name":  toN8NValue(fields["name"]),
 			"type":  declared,
 			"value": toN8NValue(fields["value"]),
 		})
@@ -626,15 +650,16 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	declared, ok := value.(map[string]any)
 	if !ok {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	entries, _ := declared["conditions"].([]any)
-	if len(entries) == 0 {
+	grouped, emptyLists := len(entries) == 0, false
+	if grouped {
 		// n8n v1 grouped conditions by value type instead of listing them.
 		for _, group := range []string{"string", "number", "boolean", "dateTime"} {
-			list, grouped := declared[group].([]any)
-			if !grouped {
+			list, present := declared[group].([]any)
+			if !present {
 				continue
 			}
 			for _, entry := range list {
@@ -643,11 +668,13 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 					continue
 				}
 				entries = append(entries, legacyCondition(row, group))
+				operation := textOf(row["operation"])
+				emptyLists = emptyLists || (group == "string" || group == "number") && (operation == "isEmpty" || operation == "isNotEmpty")
 			}
 		}
 	}
 	if len(entries) == 0 {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	converted := make([]any, 0, len(entries))
@@ -684,7 +711,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		})
 	}
 	if len(converted) == 0 {
-		return nil, append(issues, Unsupported{Reason: "none of this node's conditions could be read"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "none of this node's conditions could be read"})
 	}
 
 	filter := map[string]any{"conditions": converted}
@@ -702,8 +729,37 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 			options["typeValidation"] = validation
 		}
 	}
+	if emptyLists {
+		options["emptyLists"] = true
+	}
+	stored, _ := declared["options"].(map[string]any)
+	conditionsVersion(options, converted, grouped, stored["version"])
 	filter["options"] = options
 	return filter, issues
+}
+
+// conditionsVersion carries how the version of n8n's conditions compares, where that is
+// not how this server does. They hold the version in their options, apart from that of the
+// node, and n8n takes conditions without one for the first. In the grouped ones of the
+// first If, Filter and Switch "equal" converts nothing.
+func conditionsVersion(options map[string]any, converted []any, grouped bool, declared any) {
+	version := 1.0
+	if number, isNumber := numberParameter(map[string]any{"version": declared}, "version"); isNumber {
+		version = number
+	} else if declared != nil {
+		return
+	}
+	for _, entry := range converted {
+		condition, _ := entry.(map[string]any)
+		operator, _ := condition["operator"].(map[string]any)
+		kind, operation := operator["type"], textOf(operator["operation"])
+		switch {
+		case grouped && (operation == "equals" || operation == "notEquals"):
+			options["asIs"] = true
+		case kind == "number" && version < 3, kind == "boolean" && version < 2 && !grouped:
+			options["version"] = max(version, 1)
+		}
+	}
 }
 
 // legacyCondition rewrites n8n v1's type-grouped condition as a v2 one.
@@ -775,7 +831,13 @@ func legacyDefaultOperation(group string) string {
 	}
 	return "equals"
 }
-func filterToN8N(value any) map[string]any {
+
+// filterToN8N writes a filter as n8n's, with the version of its conditions that compares as
+// this node does. settings are those of the node.
+func filterToN8N(value any, settings map[string]any) map[string]any {
+	if flat, isFlat := value.([]any); isFlat {
+		return flatFilterToN8N(flat, "condition-")
+	}
 	declared, ok := value.(map[string]any)
 	if !ok {
 		return map[string]any{"conditions": []any{}}
@@ -801,8 +863,25 @@ func filterToN8N(value any) map[string]any {
 	// Without a word about it this server converts a value before it compares
 	// it, and n8n refuses one of the wrong type.
 	stored, _ := declared["options"].(map[string]any)
-	written["options"] = mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	options := mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	// Of this server's own: the later versions of n8n's node don't have it.
+	delete(options, "emptyLists")
+	if options["version"] == nil {
+		options["version"] = 2
+		if !workflow.KeepsOldResults(settings) && comparesNumbers(converted) {
+			options["version"] = 3
+		}
+	}
+	written["options"] = options
 	return written
+}
+
+func comparesNumbers(conditions []any) bool {
+	return slices.ContainsFunc(conditions, func(entry any) bool {
+		condition, _ := entry.(map[string]any)
+		operator, _ := condition["operator"].(map[string]any)
+		return operator["type"] == "number"
+	})
 }
 
 // numberOperationsToN8N are the names version 1's conditions gave their number
@@ -828,6 +907,9 @@ func operatorToN8N(value any) any {
 }
 
 func ifToKilas(node Node) (map[string]any, []Unsupported) {
+	if emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": noConditions(node, node.Parameters["conditions"])}, nil
+	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
 		return map[string]any{}, issues
@@ -863,32 +945,38 @@ func ifToN8N(node workflow.Node) (map[string]any, []Lossy) {
 func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lossy) {
 	switch typed := node.Parameters["conditions"].(type) {
 	case map[string]any:
-		written := filterToN8N(typed)
-		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true, "version": 2})
+		written := filterToN8N(typed, node.Settings)
+		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true})
 		return written, nil
 	case []any:
 		if len(typed) == 0 {
 			return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
 		}
-		entries := make([]any, 0, len(typed))
-		for index, entry := range typed {
-			condition, _ := entry.(map[string]any)
-			field, _ := condition["field"].(string)
-			operation, _ := condition["operator"].(string)
-			entries = append(entries, map[string]any{
-				"id":         fmt.Sprintf("%s-%d", node.ID, index),
-				"leftValue":  "={{ $json." + field + " }}",
-				"rightValue": toN8NValue(condition["value"]),
-				"operator":   map[string]any{"type": "string", "operation": operation},
-			})
-		}
-		return map[string]any{
-			"options":    map[string]any{"caseSensitive": true, "version": 2},
-			"conditions": entries,
-			"combinator": "and",
-		}, nil
+		return flatFilterToN8N(typed, node.ID+"-"), nil
 	default:
 		return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
+	}
+}
+
+// flatFilterToN8N writes conditions of the flat shape as n8n's.
+func flatFilterToN8N(conditions []any, id string) map[string]any {
+	entries := make([]any, 0, len(conditions))
+	for index, entry := range conditions {
+		condition, _ := entry.(map[string]any)
+		field, _ := condition["field"].(string)
+		operation, _ := condition["operator"].(string)
+		entries = append(entries, map[string]any{
+			"id":         id + strconv.Itoa(index),
+			"leftValue":  "={{ $json." + field + " }}",
+			"rightValue": toN8NValue(condition["value"]),
+			"operator":   map[string]any{"type": "string", "operation": operation},
+		})
+	}
+	// Loose, as the field may hold a number.
+	return map[string]any{
+		"options":    map[string]any{"caseSensitive": true, "typeValidation": "loose", "version": 2},
+		"conditions": entries,
+		"combinator": "and",
 	}
 }
 
@@ -946,6 +1034,15 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			mode = "combine"
 		}
 	}
+	if mode == "combine" {
+		// This server's node has the way to combine as its mode, and its form
+		// shows the settings of one by that.
+		switch how := defaultString(stringParameter(converted, "combineBy"), nodes.MergeByFields); how {
+		case nodes.MergeByFields, nodes.MergeByPosition, nodes.MergeCombineAll:
+			mode = how
+			delete(converted, "combineBy")
+		}
+	}
 	converted["mode"] = mode
 
 	if count, ok := numberParameter(node.Parameters, "numberInputs"); ok {
@@ -972,83 +1069,88 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["outputDataFrom"] = from
 	}
 
-	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs.
-	// KilasFlow matches on one name across every input, which is the same thing
-	// whenever the fields are named alike — and a pair naming two *different*
-	// fields is reported rather than silently matched on the first.
+	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs, or
+	// one list of the names that both inputs have. Here it is a list of names, and
+	// a second one where input 2 calls them otherwise.
+	first, second := make([]string, 0, 2), make([]string, 0, 2)
 	if fields, ok := node.Parameters["fieldsToMatchString"].(string); ok && strings.TrimSpace(fields) != "" {
 		converted["fieldsToMatch"] = fields
+		first = strings.Split(fields, ",")
 	} else if collection, ok := node.Parameters["mergeByFields"].(map[string]any); ok {
-		names := make([]string, 0, 2)
 		values, _ := collection["values"].([]any)
 		for _, entry := range values {
 			pair, _ := entry.(map[string]any)
-			first, _ := pair["field1"].(string)
-			second, _ := pair["field2"].(string)
-			if first == "" {
+			one, _ := pair["field1"].(string)
+			other, _ := pair["field2"].(string)
+			if one == "" {
 				continue
 			}
-			names = append(names, first)
-			if second != "" && second != first {
-				issues = append(issues, mergeFieldNames(first, second))
-			}
+			first, second = append(first, one), append(second, defaultString(other, one))
 		}
-		if len(names) > 0 {
-			converted["fieldsToMatch"] = strings.Join(names, ",")
-		}
+		mergeFieldsToKilas(converted, first, second)
 	}
 
-	// n8n keeps the Merge's output choice under `options`, under a name that
-	// moved between versions: v3 spells it `mergeMode`, v2 `joinMode`, and v2
-	// also carries the booleans `includeUnpaired`, `keepNonMatches` and
-	// `enrichInput2`. All of them mean one thing — which items survive the join
-	// — and the executor implements exactly that set as `joinMode`, so they are
-	// mapped onto it.
+	// n8n keeps some of the Merge's output choice under `options`, under a name
+	// that moved between versions: v3 spells it `mergeMode`, v2 `joinMode`, and v2
+	// also carries the booleans `keepNonMatches` and `enrichInput2`. All of them
+	// mean one thing — which items survive the join — and the executor implements
+	// exactly that set as `joinMode`, so they are mapped onto it.
 	//
 	// They used to be parked in an `options` bag nothing read. That was worse
 	// than dropping them: the keys were marked consumed, so the import report
 	// stayed clean, and the unpaired items simply disappeared from the output.
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		joinMode, unmapped := mergeJoinMode(options)
+	options, _ := node.Parameters["options"].(map[string]any)
+	joinMode, unmapped := mergeJoinMode(options)
+	switch mode {
+	case nodes.MergeByPosition:
+		// By position there is no match to keep or drop, only a longer
+		// input whose last items have no counterpart.
+		delete(converted, "joinMode")
+		if optionFlag(options, "includeUnpaired") {
+			converted["includeUnpaired"] = true
+			if clash, _ := optionAt(options, "clashHandling", "values", "resolveClash"); clash == "addSuffix" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "options.clashHandling",
+					Reason: "besides name_1 and name_2, n8n's node gives the fields of input 2 once more without a number here; read them by their number",
+				})
+			}
+		}
+	case nodes.MergeByFields:
 		if joinMode != "" {
 			converted["joinMode"] = joinMode
 		}
-		if converted["combineBy"] == "combineByPosition" || mode == "combineByPosition" {
-			// By position there is no match to keep or drop, only a longer
-			// input whose last items have no counterpart.
-			delete(converted, "joinMode")
-			if optionFlag(options, "includeUnpaired") {
-				converted["includeUnpaired"] = true
-			}
+		if value := constantOrMarker(options["fuzzyCompare"]); value == true || expression.IsExpression(value) {
+			converted["fuzzyCompare"] = value
 		}
-		if unmapped != "" {
+		if options["multipleMatches"] == nodes.MergeFirstMatch {
+			converted["multipleMatches"] = nodes.MergeFirstMatch
+		}
+		if options["disableDotNotation"] == true {
+			issues = append(issues, dotNotationIssue(append(first, second...))...)
+		}
+	}
+	if unmapped != "" {
+		issues = append(issues, Unsupported{
+			Field: unmapped,
+			Reason: fmt.Sprintf("the Merge output type %q is not one this server implements "+
+				"(keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches); "+
+				"the node keeps matches only, so items that do not match are not carried",
+				textOf(options[strings.TrimPrefix(unmapped, "options.")])),
+		})
+	}
+	inputs := 2
+	if count, ok := numberParameter(node.Parameters, "numberInputs"); ok {
+		inputs = int(count)
+	}
+	issues = append(issues, mergeClashToKilas(options["clashHandling"], inputs, converted)...)
+	for key := range options {
+		switch key {
+		case "includeUnpaired", "keepNonMatches", "enrichInput2", "clashHandling", "mergeMode", "multipleMatches", "joinMode", "fuzzyCompare", "disableDotNotation":
+		default:
 			issues = append(issues, Unsupported{
-				Field: unmapped,
-				Reason: fmt.Sprintf("the Merge output type %q is not one this server implements "+
-					"(keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches); "+
-					"the node keeps matches only, so items that do not match are not carried",
-					textOf(options[strings.TrimPrefix(unmapped, "options.")])),
+				Field:  "options." + key,
+				Reason: fmt.Sprintf("the Merge option %q has no KilasFlow equivalent and was not carried", key),
 			})
-		}
-		if options["multipleMatches"] != nil && options["multipleMatches"] != "all" {
-			issues = append(issues, Unsupported{
-				Field: "options.multipleMatches",
-				Reason: "this Merge kept the first of several matches, and here every matching pair gives an item; " +
-					"put a Remove Duplicates node before or after it to keep one",
-			})
-		}
-		if issue, differs := mergeClashIssue(options["clashHandling"]); differs {
-			issues = append(issues, issue)
-		}
-		for key := range options {
-			switch key {
-			case "includeUnpaired", "keepNonMatches", "enrichInput2", "clashHandling", "mergeMode", "multipleMatches", "joinMode":
-			default:
-				issues = append(issues, Unsupported{
-					Field:  "options." + key,
-					Reason: fmt.Sprintf("the Merge option %q has no KilasFlow equivalent and was not carried", key),
-				})
-			}
 		}
 	}
 	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" {
@@ -1068,13 +1170,14 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	lossy := func(field, reason string) []Unsupported {
 		return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: reason}}
 	}
-	byField := func(joinMode string) (map[string]any, []Unsupported) {
+	// The first version compares loosely.
+	byField := func(joinMode string) map[string]any {
 		first, second := stringParameter(node.Parameters, "propertyName1"), stringParameter(node.Parameters, "propertyName2")
-		converted := map[string]any{"mode": "combine", "combineBy": "combineByFields", "joinMode": joinMode, "fieldsToMatch": first}
-		if second != "" && second != first {
-			return converted, []Unsupported{mergeFieldNames(first, second)}
+		converted := map[string]any{"mode": nodes.MergeByFields, "joinMode": joinMode, "fuzzyCompare": true}
+		if first != "" {
+			mergeFieldsToKilas(converted, []string{first}, []string{defaultString(second, first)})
 		}
-		return converted, nil
+		return converted
 	}
 	switch stringParameter(node.Parameters, "mode") {
 	case "passThrough":
@@ -1083,7 +1186,7 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	case "wait":
 		return map[string]any{"mode": "chooseBranch", "chooseBranch": 1.0}, []Unsupported{mergeOnlyWaits("mode")}, true
 	case "mergeByIndex":
-		converted := map[string]any{"mode": "combine", "combineBy": "combineByPosition"}
+		converted := map[string]any{"mode": nodes.MergeByPosition, "mergeNested": false}
 		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
 		case "inner":
 			return converted, nil, true
@@ -1094,18 +1197,26 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		converted["includeUnpaired"] = true
 		return converted, lossy("join", "this Merge kept every item of input 1 and as many of input 2; here the last items of input 2 pass too when it is the longer one"), true
 	case "multiplex":
-		return map[string]any{"mode": "combine", "combineBy": "combineAll"}, nil, true
+		return map[string]any{"mode": nodes.MergeCombineAll}, nil, true
 	case "mergeByKey":
-		converted, issues := byField("enrichInput1")
-		reason := "when several items of input 2 match one of input 1, this Merge took the last of them; here each match gives an item of its own"
-		if overwrite := stringParameter(node.Parameters, "overwrite"); overwrite != "" && overwrite != "always" {
-			reason += ". It also kept the fields that input 1 already had, and here those of input 2 win"
+		// Each item of input 1 takes the last of its matches and stays in its place. An
+		// object that both inputs have comes whole from one.
+		converted := byField("enrichInput1")
+		converted["multipleMatches"], converted["matchesFirst"], converted["mergeNested"] = nodes.MergeLastMatch, false, false
+		switch stringParameter(node.Parameters, "overwrite") {
+		case "undefined":
+			converted["clash"] = nodes.MergeClashFirst
+		case "blank":
+			converted["clash"], converted["skipEmpty"] = nodes.MergeClashFirst, true
 		}
-		return converted, append(issues, lossy("mode", reason)...), true
-	case "removeKeyMatches":
-		converted, issues := byField("keepNonMatches")
+		return converted, nil, true
+	case "keepKeyMatches", "removeKeyMatches":
+		converted := byField("keepMatches")
+		if stringParameter(node.Parameters, "mode") == "removeKeyMatches" {
+			converted["joinMode"] = "keepNonMatches"
+		}
 		converted["outputDataFrom"] = "input1"
-		return converted, issues, true
+		return converted, nil, true
 	}
 	return nil, nil, false
 }
@@ -1119,34 +1230,59 @@ func mergeOnlyWaits(field string) Unsupported {
 	}
 }
 
-// mergeClashIssue is about two inputs with a field of the same name. The last
-// input's value stays here, which is n8n's default too.
-func mergeClashIssue(option any) (Unsupported, bool) {
+// mergeClashToKilas reads what happens to two inputs with a field of the same
+// name. Left alone, n8n keeps the last input's value as this server does.
+func mergeClashToKilas(option any, inputs int, converted map[string]any) []Unsupported {
 	wrapper, _ := option.(map[string]any)
 	values, _ := wrapper["values"].(map[string]any)
-	reason := ""
-	switch choice := stringParameter(values, "resolveClash"); choice {
-	case "", "preferLast":
+	if len(values) == 0 {
+		return nil
+	}
+	choice := stringParameter(values, "resolveClash")
+	switch choice {
+	case "":
+	case "preferLast", fmt.Sprintf("preferInput%d", inputs):
+		converted["clash"] = nodes.MergeClashLast
+	case "preferInput1":
+		converted["clash"] = nodes.MergeClashFirst
 	case "addSuffix":
-		reason = "where two inputs have a field of the same name, this Merge kept both, as name_1 and name_2"
+		converted["clash"] = nodes.MergeClashSuffix
+		if inputs > 2 && converted["mode"] == nodes.MergeByFields {
+			return []Unsupported{{
+				Severity: SeverityBlocking, Field: "options.clashHandling",
+				Reason: "a Merge of more than two inputs by fields can't keep both values under the number of their input here; " +
+					"merge two inputs at a time, or let the value of the last input stay",
+			}}
+		}
 	default:
-		reason = fmt.Sprintf("where two inputs have a field of the same name, this Merge settled it by %q", choice)
+		return []Unsupported{{
+			Field: "options.clashHandling",
+			Reason: fmt.Sprintf("where several inputs have a field of the same name, this Merge settled it by %q; here the value of the last input stays. "+
+				"Rename the field with an Edit Fields node before the Merge to keep both", choice),
+		}}
 	}
-	if values["overrideEmpty"] == true && reason == "" {
-		reason = "where two inputs have a field of the same name and the last one's was empty, this Merge kept the other"
+	if choice == "addSuffix" {
+		// Nothing clashes any more.
+		return nil
 	}
-	return Unsupported{
-		Field:  "options.clashHandling",
-		Reason: reason + "; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
-	}, reason != ""
+	if values["mergeMode"] == "shallowMerge" {
+		converted["mergeNested"] = false
+	}
+	if values["overrideEmpty"] == true {
+		converted["skipEmpty"] = true
+	}
+	return nil
 }
 
-// mergeFieldNames says that two fields with different names are matched by the
-// first one's.
-func mergeFieldNames(first, second string) Unsupported {
-	return Unsupported{
-		Field:  "mergeByFields",
-		Reason: fmt.Sprintf("this Merge matched %q against %q; KilasFlow matches one field name across every input, so %q was used", first, second, first),
+// mergeFieldsToKilas writes the fields that two inputs are matched by, and input
+// 2's names for them where they are others.
+func mergeFieldsToKilas(converted map[string]any, first, second []string) {
+	if len(first) == 0 {
+		return
+	}
+	converted["fieldsToMatch"] = strings.Join(first, ",")
+	if !slices.Equal(first, second) {
+		converted["fieldsInInput2"] = strings.Join(second, ",")
 	}
 }
 
@@ -1154,9 +1290,9 @@ func mergeFieldNames(first, second string) Unsupported {
 // names the key it could not map.
 //
 // Three spellings mean the same thing and moved between versions: v3's
-// `mergeMode`, v2's `joinMode`, and v2's booleans — `includeUnpaired` keeps
-// everything, `keepNonMatches` keeps only what did not match, `enrichInput2`
-// keeps input 2 whole. The executor implements exactly that set, so they are
+// `mergeMode`, v2's `joinMode`, and v2's booleans — `keepNonMatches` keeps only
+// what did not match, `enrichInput2` keeps input 2 whole. `includeUnpaired` is
+// none of them: n8n reads it when it combines by position, and nowhere else. The executor implements exactly that set, so they are
 // mapped onto its `joinMode` rather than parked in a bag nothing reads.
 //
 // A value this server does not implement is named rather than mapped onto the
@@ -1174,8 +1310,6 @@ func mergeJoinMode(options map[string]any) (mode string, unmapped string) {
 		return "", "options." + key
 	}
 	switch {
-	case optionFlag(options, "includeUnpaired"):
-		return "keepEverything", ""
 	case optionFlag(options, "keepNonMatches"):
 		return "keepNonMatches", ""
 	case optionFlag(options, "enrichInput2"):
@@ -1232,28 +1366,119 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		maps.Copy(options, stored)
 	}
-	if node.Parameters["includeUnpaired"] == true {
-		options["includeUnpaired"] = true
+	for _, key := range []string{"includeUnpaired", "fuzzyCompare"} {
+		if value := node.Parameters[key]; value == true || expression.IsExpression(value) {
+			options[key] = toN8NValue(value)
+		}
+	}
+	if clash := mergeClashToN8N(node); len(clash) > 0 {
+		options["clashHandling"] = map[string]any{"values": clash}
+	}
+	var lossy []Lossy
+	switch matches := node.Parameters["multipleMatches"]; {
+	case matches == nodes.MergeLastMatch:
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "multipleMatches",
+			Reason: "this Merge takes the last of several matches; n8n's gives an item for each, or the first. Sort input 2 the other way round there, and let it take the first",
+		})
+	case matches == nodes.MergeFirstMatch || expression.IsExpression(matches):
+		options["multipleMatches"] = toN8NValue(matches)
+	}
+	if written["combineBy"] == nodes.MergeByFields {
+		lossy = append(lossy, mergeOrderToN8N(node)...)
 	}
 	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
-		values := make([]any, 0, 2)
-		for _, name := range strings.Split(fields, ",") {
-			if trimmed := strings.TrimSpace(name); trimmed != "" {
-				values = append(values, map[string]any{"field1": trimmed, "field2": trimmed})
-			}
+		names := namesBetweenCommas(fields)
+		others := namesBetweenCommas(stringParameter(node.Parameters, "fieldsInInput2"))
+		if len(others) != len(names) {
+			others = names
+		}
+		values := make([]any, 0, len(names))
+		for index, name := range names {
+			values = append(values, map[string]any{"field1": name, "field2": others[index]})
 		}
 		// n8n reads the pairs only from a node set to advanced, and one list of
 		// names from any other.
 		written["advanced"] = true
 		written["mergeByFields"] = map[string]any{"values": values}
 	}
-	return written, nil
+	return written, lossy
+}
+
+// mergeOrderToN8N names what this Merge can leave out and n8n's always does.
+func mergeOrderToN8N(node workflow.Node) (lossy []Lossy) {
+	parameters := node.Parameters
+	said := func(field, reason string) {
+		if value := parameters[field]; value != true && (value != nil || workflow.KeepsOldResults(node.Settings)) {
+			lossy = append(lossy, Lossy{Severity: SeverityLossy, Field: field, Reason: reason})
+		}
+	}
+	switch parameters["joinMode"] {
+	case "keepEverything", "enrichInput1", "enrichInput2":
+		said("matchesFirst", "this Merge can leave an item without a match in its place; n8n's gives those after the combined ones")
+	case "keepNonMatches":
+		if from := stringParameter(parameters, "outputDataFrom"); from == "" || from == "both" {
+			said("markSource", "this Merge can leave out the field _source; n8n's adds it to each item")
+		}
+	}
+	return lossy
+}
+
+// mergeClashToN8N is what a Merge says of fields that both inputs have.
+func mergeClashToN8N(node workflow.Node) map[string]any {
+	parameters := node.Parameters
+	values := map[string]any{}
+	switch clash := parameters["clash"]; clash {
+	case nodes.MergeClashFirst:
+		values["resolveClash"] = "preferInput1"
+	case nodes.MergeClashLast:
+		values["resolveClash"] = "preferLast"
+	case nodes.MergeClashSuffix:
+		values["resolveClash"] = "addSuffix"
+	}
+	if parameters["skipEmpty"] == true {
+		values["overrideEmpty"] = true
+	}
+	nested, chosen := parameters["mergeNested"].(bool)
+	if chosen && !nested || !chosen && workflow.KeepsOldResults(node.Settings) {
+		if values["resolveClash"] != "addSuffix" {
+			values["mergeMode"] = "shallowMerge"
+		}
+	}
+	return values
 }
 
 // --- Flow control -----------------------------------------------------------
 
+// noConditions is the filter of an If, a Filter or a rule without a condition, which
+// every item passes, in n8n as here. It is an empty list because the nodes
+// require the parameter. Any of no conditions is another question, and no item passes it.
+func noConditions(node Node, value any) map[string]any {
+	filter := map[string]any{}
+	legacyCombinator(node, filter)
+	if declared, _ := value.(map[string]any); declared["combinator"] == "or" || declared["combinator"] == nil && filter["combinator"] == "or" {
+		return neverMatches()
+	}
+	return map[string]any{"combinator": "and", "conditions": []any{}}
+}
+
+// neverMatches is a filter that no item passes.
+func neverMatches() map[string]any {
+	return map[string]any{
+		"conditions": []any{map[string]any{
+			"leftValue":  false,
+			"rightValue": "",
+			"operator":   map[string]any{"type": "boolean", "operation": "true", "singleValue": true},
+		}},
+		"options": map[string]any{"caseSensitive": true},
+	}
+}
+
 func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
+	if emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": noConditions(node, node.Parameters["conditions"])}, nil
+	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
 		return map[string]any{}, issues
@@ -1299,16 +1524,31 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		// back and the workflow failed with "switch rules must be a list".
 		return legacySwitchToKilas(node)
 	}
+	if node.Parameters["rules"] == nil && node.TypeVersion >= 3 {
+		// The file of a Switch that was added and never set up has no rules: n8n
+		// then goes by one rule that compares nothing with nothing.
+		values = []any{map[string]any{}}
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "rules",
+			Reason: "this Switch has no rules of its own, so every item leaves by its first output, as in n8n; add the rules it is meant to have"})
+	}
 	converted, unread := make([]any, 0, len(values)), 0
 	for index, entry := range values {
 		rule, ok := entry.(map[string]any)
 		if !ok {
 			continue
 		}
+		if emptyFilter(rule["conditions"]) {
+			built := map[string]any{"conditions": noConditions(node, rule["conditions"])}
+			if name := defaultString(textOf(rule["outputKey"]), textOf(rule["renameOutput"])); name != "" {
+				built["outputKey"] = name
+			}
+			converted = append(converted, built)
+			continue
+		}
 		filter, ruleIssues := filterToKilas(rule["conditions"])
 		for _, issue := range ruleIssues {
 			if issue.Field == "" {
-				issue.Reason = "this rule has no readable conditions, so nothing leaves by its output until you set one"
+				issue.Severity, issue.Reason = SeverityLossy, "this rule has no readable conditions, so nothing leaves by its output until you set one"
 			}
 			issue.Field = strings.TrimSuffix(fmt.Sprintf("rules[%d].%s", index, issue.Field), ".")
 			issues = append(issues, issue)
@@ -1330,7 +1570,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if len(converted) == unread {
 		return map[string]any{}, append(issues, Unsupported{
-			Reason: "this Switch has no readable rules; add one before running the workflow",
+			Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 		})
 	}
 
@@ -1484,7 +1724,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	if len(groups) == 0 {
 		if len(rows) == 0 {
 			return map[string]any{}, append(issues, Unsupported{
-				Reason: "this Switch has no readable rules; add one before running the workflow",
+				Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 			})
 		}
 		return map[string]any{}, append(issues, Unsupported{
@@ -1531,7 +1771,9 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 			converted = append(converted, legacySwitchUnusedOutput())
 			continue
 		}
-		filter := map[string]any{"conditions": conditions, "options": map[string]any{"caseSensitive": true}}
+		options := map[string]any{"caseSensitive": true}
+		conditionsVersion(options, conditions, true, nil)
+		filter := map[string]any{"conditions": conditions, "options": options}
 		if len(conditions) > 1 {
 			filter["combinator"] = "or"
 		}
@@ -1563,17 +1805,7 @@ func legacyValueDefault(dataType string) any {
 // never matches, as nothing reached that output in n8n either; it exists so
 // the outputs after it keep their positions.
 func legacySwitchUnusedOutput() map[string]any {
-	return map[string]any{
-		"outputKey": "Unused",
-		"conditions": map[string]any{
-			"conditions": []any{map[string]any{
-				"leftValue":  false,
-				"rightValue": "",
-				"operator":   map[string]any{"type": "boolean", "operation": "true", "singleValue": true},
-			}},
-			"options": map[string]any{"caseSensitive": true},
-		},
-	}
+	return map[string]any{"outputKey": "Unused", "conditions": neverMatches()}
 }
 
 // groupedRows are the rows of a list kept as it is, as an import writes it,
@@ -1594,7 +1826,7 @@ func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		if !ok {
 			continue
 		}
-		written := map[string]any{"conditions": filterToN8N(rule["conditions"])}
+		written := map[string]any{"conditions": filterToN8N(rule["conditions"], node.Settings)}
 		if name, _ := rule["outputKey"].(string); name != "" {
 			written["outputKey"] = name
 			written["renameOutput"] = true
@@ -2055,20 +2287,11 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			break
 		}
 	}
-	if parameters["fullResponse"] != true {
-		switch parameters["responseFormat"] {
-		case "text":
-			if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "options.response.outputPropertyName",
-					Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
-				})
-			}
-		case "file":
+	if parameters["fullResponse"] != true && parameters["responseFormat"] == "text" {
+		if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
 			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.response.responseFormat",
-				Reason: "in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: " +
-					"where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
+				Severity: SeverityLossy, Field: "options.response.outputPropertyName",
+				Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
 			})
 		}
 	}
@@ -2134,22 +2357,9 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			})
 		}
 	}
-	if _, present := optionAt(options, "pagination"); present {
-		consumed["pagination"] = true
-		issues = append(issues, Unsupported{
-			Field: "options.pagination",
-			Reason: "n8n's request pagination is not implemented here; the node sends one request and " +
-				"returns its response, so add a loop node for the remaining pages",
-		})
-	}
-	if _, present := optionAt(options, "batching"); present {
-		consumed["batching"] = true
-		issues = append(issues, Unsupported{
-			Field: "options.batching",
-			Reason: "n8n pauses between batches of requests; this server sends one request per item, one after another " +
-				"with no pause between them, so add a loop and a wait if the service limits how fast it is called",
-		})
-	}
+	consumed["pagination"], consumed["batching"] = true, true
+	issues = append(issues, httpPagesToKilas(options, parameters)...)
+	httpBatchesToKilas(options, parameters)
 
 	return reportUnconsumedOptions(options, consumed, issues)
 }
@@ -2300,6 +2510,7 @@ func httpOptionsToN8N(source map[string]any) map[string]any {
 	case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
 		options["queryParameterArrays"] = format
 	}
+	httpPagesToN8N(source, options)
 	return options
 }
 
@@ -2710,6 +2921,7 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["authentication"] = "none"
 	}
 
+	issues = append(issues, answersByLabel(node, "formFields")...)
 	if fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields"); len(fields) > 0 || len(fieldIssues) > 0 {
 		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
@@ -2925,6 +3137,36 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 	return fields, issues
 }
 
+// answersByLabel says that a form's answers arrive under the fields' labels here.
+// From version 2.4 of its Form Trigger and its Form node, n8n puts an answer under
+// the Custom Field Name where the field has one.
+func answersByLabel(node Node, at string) []Unsupported {
+	if node.TypeVersion < 2.4 {
+		return nil
+	}
+	wrapper, _ := node.Parameters[at].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	if at == "jsonOutput" {
+		rows = gmailLiteralJSONRows(node.Parameters[at])
+	}
+	var renamed []string
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		name, label := textOf(row["fieldName"]), textOf(row["fieldLabel"])
+		if name != "" && label != "" && name != label && row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
+			renamed = append(renamed, fmt.Sprintf("%q is under %q", name, label))
+		}
+	}
+	if len(renamed) == 0 {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: at,
+		Reason: "a form here puts each answer under its field's label, where n8n uses the Custom Field Name: " +
+			strings.Join(renamed, ", ") + ". Change the expressions that read those",
+	}}
+}
+
 // carriedFormFieldKeys are the n8n field-row settings formFieldsToKilas
 // reads; anything else on a row is named as dropped rather than lost quietly.
 var carriedFormFieldKeys = map[string]bool{
@@ -3101,6 +3343,9 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 				issues = append(issues, fileIssues...)
 				parameters["jsonOutput"] = fromN8NValue(value)
 			}
+			issues = append(issues, answersByLabel(node, "jsonOutput")...)
+		} else {
+			issues = append(issues, answersByLabel(node, "formFields")...)
 		}
 		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
 		issues = append(issues, fieldIssues...)
@@ -3904,13 +4149,44 @@ func executeWorkflowTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		} else {
 			parameters["inputSource"] = "passthrough"
 		}
+	case "jsonExample":
+		// The example's keys are the fields, which the caller's form lists and a
+		// model is offered as the tool's arguments.
+		parameters["inputSource"] = "passthrough"
+		if fields := fieldsOfExample(stringParameter(node.Parameters, "jsonExample")); len(fields) > 0 {
+			parameters["inputSource"] = "fields"
+			parameters["workflowInputs"] = map[string]any{"values": fields}
+		}
 	default:
-		// n8n's passthrough, and its jsonExample mode, both mean "take what the
-		// caller sends". The example itself is documentation for n8n's editor
-		// and has no run-time meaning to carry.
 		parameters["inputSource"] = "passthrough"
 	}
 	return parameters, nil
+}
+
+// fieldsOfExample declares one field for each key of a JSON example.
+func fieldsOfExample(example string) []any {
+	var object map[string]any
+	if json.Unmarshal([]byte(example), &object) != nil {
+		return nil
+	}
+	fields := make([]any, 0, len(object))
+	for _, name := range sortedKeys(object) {
+		kind := "any"
+		switch object[name].(type) {
+		case string:
+			kind = "string"
+		case float64:
+			kind = "number"
+		case bool:
+			kind = "boolean"
+		case []any:
+			kind = "array"
+		case map[string]any:
+			kind = "object"
+		}
+		fields = append(fields, map[string]any{"name": name, "type": kind})
+	}
+	return fields
 }
 
 // declaredFieldCount counts the entries of an n8n `{values: [{name, type}]}`
@@ -4140,6 +4416,11 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
 	if interval.Field != scheduler.FieldCronExpression {
 		note = "n8n offset this time by a randomly chosen second so instances do not fire together; the imported schedule fires exactly on the calendar instead"
 	}
+	if interval.Field == scheduler.FieldHours && interval.Every() > 1 {
+		// This node begins again at midnight. The Schedule trigger would count on.
+		spec, err := interval.Cron()
+		return scheduler.Interval{Field: scheduler.FieldCronExpression, Expression: spec}, note, err
+	}
 	return interval, note, nil
 }
 
@@ -4323,25 +4604,11 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	case "addToDate", "subtractFromDate":
 		issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
 	case "getTimeBetweenDates":
-		if unit, issue := dateTimeUnits(node.Parameters["units"]); issue != nil {
+		if unit := dateTimeUnits(node.Parameters["units"]); unit != nil {
 			parameters["unit"] = unit
-			issues = append(issues, *issue)
-		} else if unit != nil {
-			parameters["unit"] = unit
-		}
-		if whole := textOf(parameters["unit"]); whole != "milliseconds" && options["isoString"] != true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "units",
-				Reason: fmt.Sprintf("n8n gives the time between the dates with its fraction (43.44 days), and this node gives whole %s (43): "+
-					"where the fraction matters, choose a smaller unit and divide", defaultString(whole, "days")),
-			})
 		}
 		if options["isoString"] == true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.isoString",
-				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object with whole units such as {days: 3}, so change the " +
-					"steps that read it",
-			})
+			parameters["isoString"] = true
 		}
 	case "extractDate":
 		// n8n's own default, which is not this node's.
@@ -4401,11 +4668,13 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		// Settled, because the node checks a fixed zone's name before a run.
 		parameters["timezone"] = zone
 	}
-	// n8n's default keeps only the new field; this node keeps the whole item
-	// unless told otherwise at run time. Carried rather than defaulted, so
-	// the editor shows what the import meant.
-	if include, present := options["includeInputFields"]; present && include == true {
-		parameters["includeInputFields"] = true
+	// n8n's default keeps only the new field, and this node's the whole item. The tool
+	// answers with its result alone.
+	if !strings.HasSuffix(node.Type, "Tool") {
+		parameters["includeInputFields"] = false
+		if include := constantOrMarker(options["includeInputFields"]); include == true || expression.IsExpression(include) {
+			parameters["includeInputFields"] = include
+		}
 	}
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
 }
@@ -4533,19 +4802,14 @@ func dateUnitValue(unit string) any {
 }
 
 // dateTimeUnits reads Get Time Between Dates' `units`, which n8n keeps as a
-// list of singular units and hands to Luxon's diff whole. One unit is this
-// node's unit. Several make Luxon split the difference across them (1 day
-// and 3 hours), where this node gives each unit the whole difference (1 day
-// or 27 hours), so the numbers would differ: the units are carried, as this
-// node's comma-separated list, with a blocking issue asking for one. nil is
-// no units, n8n's default of a day.
-func dateTimeUnits(raw any) (any, *Unsupported) {
+// list of singular units. Here they are one text with commas. nil is no units,
+// n8n's default of a day.
+func dateTimeUnits(raw any) any {
 	switch typed := raw.(type) {
 	case string:
-		if strings.TrimSpace(typed) == "" {
-			return nil, nil
+		if strings.TrimSpace(typed) != "" {
+			return dateUnitValue(typed)
 		}
-		return dateUnitValue(typed), nil
 	case []any:
 		units := make([]string, 0, len(typed))
 		for _, entry := range typed {
@@ -4553,18 +4817,11 @@ func dateTimeUnits(raw any) (any, *Unsupported) {
 				units = append(units, dateUnit(text))
 			}
 		}
-		switch len(units) {
-		case 0:
-			return nil, nil
-		case 1:
-			return units[0], nil
+		if len(units) > 0 {
+			return strings.Join(units, ",")
 		}
-		return strings.Join(units, ","), &Unsupported{Severity: SeverityBlocking, Field: "units", Reason: fmt.Sprintf(
-			"the difference is asked for in %d units (%s), which n8n splits across them, as in 1 day and 3 hours; this node gives each "+
-				"unit the whole difference, as in 1 day or 27 hours, so the numbers would differ. Choose the one unit the workflow reads",
-			len(units), strings.Join(units, ", "))}
 	}
-	return nil, nil
+	return nil
 }
 
 // dateUnit normalises n8n's singular units onto the executor's plural ones.
@@ -4683,7 +4940,7 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		set("unit", func(value any) {
 			if text, isText := value.(string); isText {
 				units := []any{}
-				for _, unit := range splitDateUnits(text) {
+				for _, unit := range namesBetweenCommas(text) {
 					units = append(units, dateUnitSingular(unit))
 				}
 				parameters["units"] = units
@@ -4720,11 +4977,37 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 					"and shows %q as an unknown choice", text, text)})
 		}
 	}
-	return parameters, append(issues, dateZoneToN8N(node, operation, parameters)...)
+	switch operation {
+	case "getCurrentDate", "addToDate", "subtractFromDate", "roundDate":
+		if milliseconds, set := node.Parameters["milliseconds"]; set && milliseconds != nil && milliseconds != true {
+			issues = append(issues, Lossy{Severity: SeverityLossy, NodeName: node.Name, Field: "milliseconds",
+				Reason: "this node can leave the milliseconds out of the date; n8n's always writes them, as in 2026-02-01T09:30:00.000+07:00"})
+		}
+	}
+	issues = append(issues, dateZoneToN8N(node, operation, parameters)...)
+	options, _ := parameters["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	if include, set := node.Parameters["includeInputFields"]; node.Type != nodes.DateTimeToolNodeType && include != false {
+		// n8n's node drops the item's fields unless it is told to keep them.
+		options["includeInputFields"] = true
+		if set {
+			options["includeInputFields"] = toN8NValue(include)
+		}
+	}
+	if iso := node.Parameters["isoString"]; iso == true || expression.IsExpression(iso) {
+		options["isoString"] = toN8NValue(iso)
+	}
+	if len(options) > 0 {
+		parameters["options"] = options
+	}
+	return parameters, issues
 }
 
-// splitDateUnits reads this node's unit, one unit or a comma-separated list.
-func splitDateUnits(text string) []string {
+// namesBetweenCommas reads a comma-separated list of names, such as this
+// node's unit, which is one or several.
+func namesBetweenCommas(text string) []string {
 	units := []string{}
 	for _, unit := range strings.Split(text, ",") {
 		if unit = strings.TrimSpace(unit); unit != "" {
@@ -4822,7 +5105,16 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["dateTime"] = fromN8NValue(node.Parameters["dateTime"])
 	case "webhook":
 		// Carried as itself: the execution parks in storage and wakes on the
-		// resume URL, which is what n8n's mode means.
+		// resume URL, which is what n8n's mode means. The method is written out
+		// always: n8n waits for a GET when there is none, this node for a POST.
+		parameters["httpMethod"] = defaultValue(fromN8NValue(node.Parameters["httpMethod"]), "GET")
+		if parameters["httpMethod"] == "HEAD" {
+			parameters["httpMethod"] = "GET"
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "httpMethod",
+				Reason: "this Wait went on with a HEAD request, which programs send to look at a link; here no such request ends a wait, and it takes a GET",
+			})
+		}
 	case "form":
 		// The form is carried with its fields: the run parks on a hosted page
 		// that shows them, and the submission is the node's output, as in
@@ -4901,13 +5193,6 @@ func waitAnswerIssues(source map[string]any, resume string) []Unsupported {
 	}
 	if resume != "webhook" {
 		return issues
-	}
-	if method := defaultString(stringParameter(source, "httpMethod"), "GET"); method != "POST" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "httpMethod",
-			Reason: fmt.Sprintf("this Wait went on when its address was called with %s, such as from a link in a mail; here only a POST resumes it. "+
-				"For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response", method),
-		})
 	}
 	if mode := defaultString(stringParameter(source, "responseMode"), "onReceived"); mode != "onReceived" {
 		issues = append(issues, Unsupported{
@@ -5004,9 +5289,17 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 		parameters["formFields"] = map[string]any{"values": values}
 	}
+	var lossy []Lossy
 	if parameters["resume"] == "webhook" {
-		// The address resumes on a POST, where n8n's default is a GET.
-		parameters["httpMethod"] = "POST"
+		// Written out always: without one this node takes a POST, and n8n a GET.
+		parameters["httpMethod"] = defaultValue(toN8NValue(node.Parameters["httpMethod"]), "POST")
+		if parameters["httpMethod"] == engine.ResumeAnyMethod {
+			parameters["httpMethod"] = "POST"
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "httpMethod",
+				Reason: "this Wait goes on with any method, and n8n's takes one: it was exported to take a POST",
+			})
+		}
 	}
 	// A form wait's page options live in n8n's options with the limit.
 	formOptions := map[string]any{}
@@ -5031,7 +5324,7 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if len(formOptions) > 0 {
 		parameters["options"] = formOptions
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // --- Code -------------------------------------------------------------------
@@ -5143,8 +5436,13 @@ func analysedScript(field, source string, mode jsrun.Mode) []Unsupported {
 }
 
 func codeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	language := "javaScript"
+	if node.Type == PyCodeNodeType {
+		// n8n's own word for Python since its version 2.
+		language = "pythonNative"
+	}
 	parameters := map[string]any{
-		"language": defaultString(stringParameter(node.Parameters, "language"), "javaScript"),
+		"language": defaultString(stringParameter(node.Parameters, "language"), language),
 		"mode":     defaultString(stringParameter(node.Parameters, "mode"), "runOnceForAllItems"),
 	}
 	// The source goes back exactly as it arrived, which is the point of having
@@ -5283,7 +5581,7 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 	// query needs a query" at activation, for a node that was written to insert
 	// rows. The MySQL translator already patches the same default.
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "insert")
-	parameters := map[string]any{"operation": operation, "jsonColumns": nodes.SQLJSONColumnsValues}
+	parameters := map[string]any{"operation": operation}
 
 	switch operation {
 	case "executeQuery":
@@ -5882,9 +6180,19 @@ func embeddingsOpenAiToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if kept, ok := converted["options"].(map[string]any); ok && kept["dimensions"] != nil && kept["dimensions"] != "" {
+	kept, _ := converted["options"].(map[string]any)
+	if kept["dimensions"] != nil && kept["dimensions"] != "" {
 		converted[nodes.EmbeddingsDimensionsKey] = kept["dimensions"]
 		delete(kept, "dimensions")
+	}
+	if size := kept["batchSize"]; size != nil && size != 512.0 {
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: "options.batchSize",
+			Reason: fmt.Sprintf("this node sent %v texts in a request, and the size of a request is the server's own choice here; "+
+				"a provider that takes fewer at a time refuses it", size)})
+	}
+	if limit := kept["timeout"]; limit != nil && limit != -1.0 {
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: "options.timeout",
+			Reason: "this node limited the time of a request, which is not carried; set Timeout (ms) on it if 60 seconds are not right"})
 	}
 	return converted, issues
 }
@@ -5995,15 +6303,12 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	if converted["operation"] == "binarytoproperty" {
-		field := defaultString(textOf(converted["destinationKey"]), "data")
-		if expression.IsExpression(converted["destinationKey"]) {
-			field = "<field>"
-		}
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "operation",
-			Reason: fmt.Sprintf("this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: "+
-				"where a later node reads $json.%s, write $json.%s.dataBase64", field, field),
-		})
+		// n8n writes the base64 text itself.
+		converted["base64As"] = nodes.ExtractBase64Text
+	}
+	if field := textOf(converted["destinationKey"]); strings.Contains(field, ".") {
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "destinationKey",
+			Reason: fmt.Sprintf("n8n writes the file's content to a field inside another one, and here the field is named %q: write a name without a dot, and read that name in the later steps", field)})
 	}
 	// n8n's text, JSON, XML and base64 reads write to the field named data unless
 	// told otherwise, and leave that default out of the file; the native
@@ -6028,12 +6333,22 @@ func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	switch operation := strings.TrimSpace(textOf(written["operation"])); strings.ToLower(operation) {
 	case "":
 		written["operation"] = nodes.ExtractOperationPDF
+	case nodes.ExtractOperationDOCX:
+		issues = append(issues, Lossy{Severity: SeverityBlocking, Field: "operation",
+			Reason: "n8n's Extract From File reads no Word document: convert the file to PDF or text before this step in n8n"})
 	case nodes.ExtractOperationJSON:
 		written["operation"] = "fromJson"
 	case strings.ToLower(nodes.ExtractOperationToBinary), "binarytopropery":
 		// Spelled as n8n spells it.
 		written["operation"] = "binaryToPropery"
+		if textOf(written["base64As"]) != nodes.ExtractBase64Text {
+			issues = append(issues, Lossy{Severity: SeverityLossy, Field: "base64As",
+				Reason: "this step writes an object with the base64 text in dataBase64 and the file's type in mimeType, and n8n writes the base64 text alone: a later node that reads the object has to read the field itself"})
+		}
 	}
+	delete(written, "base64As")
+	// n8n has no such setting: it writes a date the way the sheet shows it.
+	delete(written, "dates")
 	lifted := map[string]any{}
 	if rawData, present := written["rawData"]; present {
 		delete(written, "rawData")
@@ -6195,6 +6510,13 @@ var telegramAdditionalFieldKeys = map[string]string{
 	"show_alert":               "showAlert",
 	"url":                      "url",
 	"cache_time":               "cacheTime",
+	"protect_content":          "protectContent",
+	"fileName":                 "fileName",
+	"duration":                 "duration",
+	"width":                    "width",
+	"height":                   "height",
+	"performer":                "performer",
+	"title":                    "trackTitle",
 }
 
 // telegramDefaultOperations are what n8n runs for a resource whose node names
@@ -6564,12 +6886,9 @@ func telegramTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // The versions do not agree about what the node's outputs are. v3 split one
 // batch output into `done` (0) and `loop` (1); v1/v2 have a single output that
 // emits each batch, and the loop ends when an If node reads
-// `$node["…"].context["noItemsLeft"]`. The port itself is remapped where the
-// ports are resolved (see legacyOutputPort), and the node is flagged here
-// because the *exit* is a graph the user has to rewire, not a parameter that
-// can be translated.
+// `$node["…"].context["noItemsLeft"]`. The port is remapped where the ports are
+// resolved (see legacyOutputPort), and that If works as it is.
 func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
-	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
 	if size, ok := numberOrExpression(node.Parameters["batchSize"]); ok {
 		converted["batchSize"] = size
@@ -6587,34 +6906,23 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	converted["maxIterations"] = float64(workflow.MaxLoopIterations)
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		if reset := options["reset"]; reset != nil && reset != false {
-			// Carried, so a round trip returns the node as it was authored,
-			// and still reported: n8n's `reset` restarts a running loop
-			// mid-flight from an expression, and KilasFlow's loop runs its
-			// batches once and stops. Keeping the value is honest; pretending
-			// it does something would not be.
-			converted["reset"] = fromN8NValue(reset)
-			issues = append(issues, Unsupported{
-				Field: "options.reset",
-				Reason: "n8n's loop reset restarts a running loop from an expression; the value is carried so a " +
-					"round trip returns the node as it was authored, but KilasFlow's loop runs its batches once " +
-					"and does not restart on it",
-			})
+			converted["reset"] = constantOrMarker(reset)
 		}
 	}
-	// A v1 or v2 node's single output is wired to `loop` (legacyOutputPort),
-	// and the import blocks one whose context another node reads
-	// (splitInBatchesContextIssues): both are decided from the whole
-	// workflow, which this function does not see.
-	return converted, issues
+	return converted, nil
 }
 
 func splitInBatchesToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	var lossy []Lossy
 	written := map[string]any{"options": map[string]any{}}
 	if size, present := node.Parameters["batchSize"]; present {
 		written["batchSize"] = toN8NValue(size)
 	}
 	if reset, present := node.Parameters["reset"]; present {
 		written["options"] = map[string]any{"reset": toN8NValue(reset)}
+		if reset != false && workflow.KeepsOldResults(node.Settings) {
+			lossy = append(lossy, oldResultsLossy("reset", "does not read Start again, and n8n starts the loop again on it"))
+		}
 	}
 	// maxIterations is KilasFlow's own bound and has no n8n equivalent; n8n
 	// loops until the items run out. The ceiling this importer writes itself
@@ -6622,13 +6930,13 @@ func splitInBatchesToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// lowered is named, because n8n will run past it.
 	if max, present := node.Parameters["maxIterations"]; present {
 		if numberSetting(max) != float64(workflow.MaxLoopIterations) {
-			return written, []Lossy{{
+			lossy = append(lossy, Lossy{
 				Field:  "maxIterations",
 				Reason: "KilasFlow's iteration bound has no n8n equivalent; the exported loop runs until its items are exhausted",
-			}}
+			})
 		}
 	}
-	return written, nil
+	return written, lossy
 }
 
 // --- Data shaping -------------------------------------------------------------
@@ -6665,7 +6973,7 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 			entries, _ = wrapper["values"].([]any)
 		}
 		fields := make([]string, 0, len(entries))
-		outputs := make([]string, 0, len(entries))
+		outputs, renames := make([]string, 0, len(entries)), false
 		for _, entry := range entries {
 			row, _ := entry.(map[string]any)
 			if row == nil {
@@ -6676,24 +6984,22 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 				continue
 			}
 			fields = append(fields, strings.TrimSpace(name))
-			// A renamed field is stored as `source>output` beside the plain
-			// list, so the executor can name its output without a second
-			// parameter shape.
-			renamed := strings.TrimSpace(stringParameter(row, "outputFieldName"))
-			if renamed == "" {
-				renamed = strings.TrimSpace(stringParameter(row, "renameField"))
-			}
-			if renamed != "" {
-				outputs = append(outputs, strings.TrimSpace(name)+">"+renamed)
-				// The list is called after the last part of the field's path.
-				if path := strings.Split(strings.TrimSpace(name), "."); renamed != path[len(path)-1] {
+			// n8n reads the name only where its switch is on, and keeps one
+			// that somebody filled in before switching it off.
+			renamed := ""
+			if row["renameField"] == true {
+				given, fixed := constantOrMarker(row["outputFieldName"]).(string)
+				if renamed = strings.TrimSpace(given); strings.Contains(renamed, ",") || !fixed && row["outputFieldName"] != nil {
 					issues = append(issues, Unsupported{
 						Severity: SeverityLossy, Field: "fieldsToAggregate",
-						Reason: fmt.Sprintf("the list of %q was called %q in n8n, and this server's Aggregate names a list after its field; "+
-							"rename it in an Edit Fields node, or change what reads it", strings.TrimSpace(name), renamed),
+						Reason: fmt.Sprintf("the list of %q was called %s in n8n, and this server's Aggregate takes a fixed name without a comma; "+
+							"set Output field names, and change what reads it", strings.TrimSpace(name), shownText(textOf(row["outputFieldName"]))),
 					})
+					renamed = ""
 				}
+				renames = renames || renamed != ""
 			}
+			outputs = append(outputs, renamed)
 		}
 		if len(fields) == 0 && len(wrapper) > 0 {
 			issues = append(issues, Unsupported{
@@ -6704,73 +7010,90 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 		if len(fields) > 0 {
 			converted["fieldsToAggregate"] = joinedNames(fields)
 		}
-		if len(outputs) > 0 {
-			converted["outputFieldNames"] = strings.Join(outputs, ",")
-		}
-	}
-	if include := stringParameter(node.Parameters, "include"); include == "specifiedFields" {
-		converted["include"] = "specifiedFields"
-		if fields := namedList(node.Parameters["fieldsToInclude"], "field"); len(fields) > 0 {
-			converted["fieldsToInclude"] = strings.Join(fields, ",")
-		} else if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
-			converted["fieldsToInclude"] = fields
+		if renames {
+			converted["outputNames"] = strings.Join(outputs, ",")
 		}
 	}
 	if converted["aggregate"] == "aggregateAllItemData" {
-		if include := stringParameter(node.Parameters, "include"); include != "" && include != "allFields" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "include",
-				Reason: "this node gathered only some of each item's fields, and this server's Aggregate gathers whole items; " +
-					"put an Edit Fields node before it to keep the fields you want",
-			})
+		choice, key := "", ""
+		switch stringParameter(node.Parameters, "include") {
+		case "specifiedFields":
+			choice, key = "selectedFields", "fieldsToInclude"
+		case "allFieldsExcept":
+			choice, key = "allFieldsExcept", "fieldsToExclude"
 		}
-	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		for key, meaning := range map[string]string{
-			"mergeLists":  "merged the lists it gathered into one flat list; here each stays a list of its own",
-			"keepMissing": "kept an empty entry for an item without the field; here such an item adds nothing",
-			"includeBinaries": "put the files of all items on the one it gives; here it gives none of them, " +
-				"so read the files from the node before it",
-		} {
-			if options[key] == true {
+		if key != "" {
+			converted["itemFields"] = choice
+			if fields := namedList(node.Parameters[key], "field"); len(fields) > 0 {
+				converted["itemFieldNames"] = joinedNames(fields)
+			} else if fields := stringParameter(node.Parameters, key); fields != "" {
+				converted["itemFieldNames"] = constantOrMarker(fields)
+			} else {
 				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "options." + key, Reason: "this node " + meaning,
+					Severity: SeverityBlocking, Field: key,
+					Reason: "this node keeps some of each item's fields, and none is named; name them under Field names, or choose every field",
 				})
 			}
 		}
-		for _, key := range []string{"mergeLists", "keepMissing", "disableDotNotation"} {
-			if value, present := options[key]; present && value != nil {
-				if carried, ok := converted["options"].(map[string]any); ok {
-					carried[key] = value
-				} else {
-					converted["options"] = map[string]any{key: value}
-				}
-			}
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	for key, own := range aggregateSwitches {
+		if value := constantOrMarker(options[key]); value == true || expression.IsExpression(value) {
+			converted[own] = value
 		}
+	}
+	if options["disableDotNotation"] == true {
+		converted["dotNotation"] = false
+	}
+	if options["includeBinaries"] == true && options["keepOnlyUnique"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.keepOnlyUnique",
+			Reason: "this node left out a file that was the same as an earlier one; here every file is kept",
+		})
 	}
 	if name := stringParameter(node.Parameters, "destinationFieldName"); name != "" {
 		converted["destinationFieldName"] = constantOrMarker(name)
+	} else if node.Parameters["destinationFieldName"] == "" && converted["aggregate"] == "aggregateAllItemData" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "destinationFieldName",
+			Reason: "n8n put the list in a field without a name; here the field is called data",
+		})
 	}
 	return converted, issues
 }
 
+// aggregateSwitches are the options of n8n's Aggregate that are a switch of
+// this server's node, by its name for them.
+var aggregateSwitches = map[string]string{"mergeLists": "mergeLists", "keepMissing": "keepMissing", "includeBinaries": "includeFiles"}
+
 func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	options := map[string]any{}
 	written := map[string]any{
 		"aggregate": defaultString(stringParameter(node.Parameters, "aggregate"), "aggregateIndividualFields"),
-		"options":   map[string]any{},
+		"options":   options,
 	}
 	values := make([]any, 0, 2)
+	// An import from before this node had names for its lists kept them as
+	// `source>output` pairs, which only an export reads.
 	renames := map[string]string{}
 	for _, pair := range strings.Split(stringParameter(node.Parameters, "outputFieldNames"), ",") {
 		if source, output, found := strings.Cut(pair, ">"); found {
 			renames[strings.TrimSpace(source)] = strings.TrimSpace(output)
 		}
 	}
-	for _, field := range namesOf(node.Parameters["fieldsToAggregate"]) {
+	names := strings.Split(textOf(toN8NValue(node.Parameters["outputNames"])), ",")
+	if expression.IsExpression(node.Parameters["outputNames"]) {
+		names = []string{}
+	}
+	for position, field := range namesOf(node.Parameters["fieldsToAggregate"]) {
 		if trimmed := strings.TrimSpace(field); trimmed != "" {
 			row := map[string]any{"fieldToAggregate": trimmed}
-			if renamed, ok := renames[trimmed]; ok && renamed != "" {
-				row["outputFieldName"] = renamed
+			renamed := renames[trimmed]
+			if position < len(names) && strings.TrimSpace(names[position]) != "" {
+				renamed = strings.TrimSpace(names[position])
+			}
+			if renamed != "" {
+				row["renameField"], row["outputFieldName"] = true, renamed
 			}
 			values = append(values, row)
 		}
@@ -6787,10 +7110,25 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			written["fieldsToInclude"] = fields
 		}
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
-		written["options"] = options
+	fields := textOf(toN8NValue(node.Parameters["itemFieldNames"]))
+	switch stringParameter(node.Parameters, "itemFields") {
+	case "selectedFields":
+		written["include"], written["fieldsToInclude"] = "specifiedFields", fields
+	case "allFieldsExcept":
+		written["include"], written["fieldsToExclude"] = "allFieldsExcept", fields
 	}
-	return written, nil
+	if stored, ok := node.Parameters["options"].(map[string]any); ok {
+		maps.Copy(options, stored)
+	}
+	for key, own := range aggregateSwitches {
+		if value := node.Parameters[own]; value == true || expression.IsExpression(value) {
+			options[key] = toN8NValue(value)
+		}
+	}
+	if node.Parameters["dotNotation"] == false {
+		options["disableDotNotation"] = true
+	}
+	return written, namesCutLossy("fieldsToAggregate", node.Parameters["fieldsToAggregate"])
 }
 
 func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
@@ -6801,42 +7139,23 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
 		converted["fieldsToInclude"] = constantOrMarker(fields)
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if name, _ := options["destinationFieldName"].(string); name != "" {
-			converted["destinationFieldName"] = constantOrMarker(name)
-		}
-	}
 	issues := make([]Unsupported, 0)
-	if options, _ := node.Parameters["options"].(map[string]any); options["includeBinary"] == true {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "options.includeBinary",
-			Reason: "this node kept the item's files on every item it gave; here it gives none of them, " +
-				"so read the files from the node before it",
-		})
+	options, _ := node.Parameters["options"].(map[string]any)
+	if name, _ := options["destinationFieldName"].(string); name != "" {
+		converted["destinationFieldName"] = constantOrMarker(name)
+	}
+	if value := constantOrMarker(options["includeBinary"]); value == true || expression.IsExpression(value) {
+		converted["includeFiles"] = value
 	}
 	fields, _ := converted["fieldToSplitOut"].(string)
-	if _, named := converted["destinationFieldName"]; named {
-		return converted, issues
-	}
-	if converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
+	if _, named := converted["destinationFieldName"]; !named && converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
 		// Beside other fields n8n keeps an element under the name of its list,
 		// where this node makes an object's fields the item's unless the
 		// element has a name of its own.
 		converted["destinationFieldName"] = strings.TrimSpace(fields)
-		return converted, issues
 	}
-	for _, field := range strings.Split(fields, ",") {
-		path := strings.TrimSpace(field)
-		dot := strings.LastIndex(path, ".")
-		if dot < 0 {
-			continue
-		}
-		name := path[dot+1:]
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "fieldToSplitOut",
-			Reason: fmt.Sprintf("a text or a number in the list %q lands in a field that n8n calls %q and this node %q. "+
-				"If the list holds such values and not objects, change what reads the field to {{ $json.%s }}", path, path, name, name),
-		})
+	if options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(strings.Split(fields, ","))...)
 	}
 	return converted, issues
 }
@@ -6859,21 +7178,29 @@ func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := map[string]any{
 		"fieldToSplitOut": textOf(toN8NValue(node.Parameters["fieldToSplitOut"])),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
-		"options":         map[string]any{},
+	}
+	options := map[string]any{}
+	written["options"] = options
+	if files := node.Parameters["includeFiles"]; files == true || expression.IsExpression(files) {
+		options["includeBinary"] = toN8NValue(files)
 	}
 	if fields := textOf(toN8NValue(node.Parameters["fieldsToInclude"])); fields != "" {
 		written["fieldsToInclude"] = fields
 	}
+	var lossy []Lossy
+	if workflow.KeepsOldResults(node.Settings) {
+		lossy = append(lossy, oldResultsLossy("fieldToSplitOut", "gives one item for a field that holds an object, and n8n splits it into its values"))
+	}
 	if name := textOf(toN8NValue(node.Parameters["destinationFieldName"])); name != "" {
-		written["options"] = map[string]any{"destinationFieldName": name}
+		options["destinationFieldName"] = name
 	} else if field := textOf(written["fieldToSplitOut"]); written["include"] != "noOtherFields" && !strings.Contains(field, ",") {
-		return written, []Lossy{{
+		return written, append(lossy, Lossy{
 			Severity: SeverityLossy, Field: "include",
 			Reason: fmt.Sprintf("beside other fields n8n keeps an object of the list under %q, where this node puts its fields on the item: "+
 				"in n8n, read {{ $json.%s.name }} where this workflow reads {{ $json.name }}", field, field),
-		}}
+		})
 	}
-	return written, nil
+	return written, lossy
 }
 
 // sortToKilas carries a field sort, a random one, or a JavaScript comparator.
@@ -6926,7 +7253,25 @@ func sortToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason: "this Sort lists fields in a shape the importer could not read; add the field names before running the workflow",
 		})
 	}
+	if options, _ := node.Parameters["options"].(map[string]any); options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(keys)...)
+	}
 	return converted, issues
+}
+
+// dotNotationIssue is about a node that reads `a.b` as the name of a field and
+// not as the field b of a, whose equal here reads it both ways: the field with
+// that name first.
+func dotNotationIssue(names []string) []Unsupported {
+	for _, name := range names {
+		if name = strings.TrimSuffix(name, ":desc"); strings.Contains(name, ".") {
+			return []Unsupported{{
+				Severity: SeverityLossy, Field: "options.disableDotNotation",
+				Reason: fmt.Sprintf("n8n reads %q as the name of a field only; here an item without such a field gives the field inside of the object, if it has that", name),
+			}}
+		}
+	}
+	return nil
 }
 
 func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -6946,11 +7291,13 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	entries := make([]any, 0, 2)
 	for _, key := range namesOf(node.Parameters["sortFieldsUI"]) {
 		name, order := key, "ascending"
-		// The last colon: one inside an expression's {{ }} is part of it.
-		if colon := strings.LastIndex(key, ":"); colon >= 0 && !strings.Contains(key[colon:], "}}") {
-			name = strings.TrimSpace(key[:colon])
-			if strings.EqualFold(strings.TrimSpace(key[colon+1:]), "desc") {
-				order = "descending"
+		// Only a direction is one: a field can be called "Start: time".
+		if colon := strings.LastIndex(key, ":"); colon >= 0 {
+			switch strings.ToLower(strings.TrimSpace(key[colon+1:])) {
+			case "desc":
+				name, order = strings.TrimSpace(key[:colon]), "descending"
+			case "asc":
+				name = strings.TrimSpace(key[:colon])
 			}
 		}
 		entries = append(entries, map[string]any{"fieldName": name, "order": order})
@@ -6958,16 +7305,21 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// n8n's key is `sortFieldsUi` with a lower-case i: writing `sortFieldsUI`
 	// produces a node n8n opens with "No sorting specified".
 	written["sortFieldsUi"] = map[string]any{"sortField": entries}
-	return written, nil
+	lossy := namesCutLossy("sortFieldsUI", node.Parameters["sortFieldsUI"])
+	if mode == "simple" && workflow.KeepsOldResults(node.Settings) && len(entries) > 0 {
+		lossy = append(lossy, oldResultsLossy("sortFieldsUI", "sorts texts with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe)"))
+	}
+	return written, lossy
 }
 
 func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
+	var names []string
 	if wrapper, ok := node.Parameters["fieldsToSummarize"].(map[string]any); ok {
 		entries, _ := wrapper["values"].([]any)
 		columns := make([]any, 0, len(entries))
-		for index, entry := range entries {
+		for _, entry := range entries {
 			row, _ := entry.(map[string]any)
 			if row == nil {
 				continue
@@ -6976,16 +7328,14 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 			if field == "" {
 				continue
 			}
-			if row["includeEmpty"] == true {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: fmt.Sprintf("fieldsToSummarize.values[%d].includeEmpty", index),
-					Reason: fmt.Sprintf("this column kept the empty values of %q; here they are left out", field),
-				})
-			}
-			columns = append(columns, map[string]any{
+			column := map[string]any{
 				"aggregation": defaultString(stringText(row["aggregation"]), "count"),
 				"field":       constantOrMarker(field),
-			})
+			}
+			if value := constantOrMarker(row["includeEmpty"]); value == true || expression.IsExpression(value) {
+				column["includeEmpty"] = value
+			}
+			columns, names = append(columns, column), append(names, field)
 		}
 		converted["fieldsToSummarize"] = columns
 		separator, separatorIssues := summarizeSeparator(entries)
@@ -6996,8 +7346,10 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if fields := namedList(node.Parameters["fieldsToSplitBy"], "fieldName"); len(fields) > 0 {
 		converted["fieldsToSplitBy"] = joinedNames(fields)
+		names = append(names, fields...)
 	} else if fields := stringParameter(node.Parameters, "fieldsToSplitBy"); fields != "" {
 		converted["fieldsToSplitBy"] = constantOrMarker(fields)
+		names = append(names, strings.Split(fields, ",")...)
 	}
 	// The concatenate separator: n8n's default is a bare comma, and the
 	// author may set a custom one. Dropped, every concatenation joins with
@@ -7007,39 +7359,52 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	} else if separator := stringParameter(node.Parameters, "customSeparator"); separator != "" {
 		converted["separator"] = separator
 	}
-	if outputFormat := stringParameter(node.Parameters, "outputFormat"); outputFormat != "" {
-		converted["outputFormat"] = outputFormat
+	// The first version wrote every group's value as a text, and the next one
+	// tells null from a field that is not there.
+	converted["emptyGroups"] = nodes.SummarizeEmptyApart
+	if node.TypeVersion < 1.1 || strings.HasSuffix(node.Type, ".itemLists") {
+		converted["emptyGroups"] = nodes.SummarizeEmptyText
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if stringParameter(options, "outputFormat") == "singleItem" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.outputFormat",
-				Reason: "this node put all groups into one item, each under its value; here each group is an item of its own, so change the steps that read it",
-			})
-		}
-		if options["skipEmptySplitFields"] == true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.skipEmptySplitFields",
-				Reason: "this node left out the items without a value to group by; here they are a group too. Put a Filter node before it to leave them out",
-			})
-		}
-		for key, value := range options {
-			if _, carried := converted[key]; !carried && value != nil {
-				if carriedOptions, ok := converted["options"].(map[string]any); ok {
-					carriedOptions[key] = value
-				} else {
-					converted["options"] = map[string]any{key: value}
-				}
-			}
-		}
-		if separateBy, _ := options["separateBy"].(string); separateBy != "" {
-			converted["separator"] = separateBy
-		}
-		if custom, _ := options["customSeparator"].(string); custom != "" {
-			converted["separator"] = custom
-		}
+	options, _ := node.Parameters["options"].(map[string]any)
+	switch goesOn := constantOrMarker(options["continueIfFieldNotFound"]); {
+	case expression.IsExpression(goesOn):
+		converted["stopOnMissing"] = false
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.continueIfFieldNotFound",
+			Reason: "an expression decided whether a missing field stops this node; here it goes on, and Stop when a field is missing is the setting",
+		})
+	default:
+		converted["stopOnMissing"] = goesOn != true
+	}
+	format := constantOrMarker(options["outputFormat"])
+	if format == nil {
+		format = constantOrMarker(node.Parameters["outputFormat"])
+	}
+	if format == nodes.SummarizeSingleItem || expression.IsExpression(format) {
+		converted["output"] = format
+	}
+	if value := constantOrMarker(options["skipEmptySplitFields"]); value == true || expression.IsExpression(value) {
+		converted["skipEmptyGroups"] = value
+	}
+	if options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(names)...)
+	}
+	if separateBy, _ := options["separateBy"].(string); separateBy != "" {
+		converted["separator"] = separateBy
+	}
+	if custom, _ := options["customSeparator"].(string); custom != "" {
+		converted["separator"] = custom
 	}
 	return converted, issues
+}
+
+// summarizeVersionFor is the version of n8n's node that groups as this one does:
+// the first one groups by text.
+func summarizeVersionFor(node workflow.Node, _ float64) float64 {
+	if stringParameter(node.Parameters, "emptyGroups") == nodes.SummarizeEmptyText {
+		return 1
+	}
+	return 1.1
 }
 
 // summarizeSeparator is what a Concatenate joins with. n8n keeps it on each
@@ -7086,24 +7451,45 @@ func summarizeSeparator(entries []any) (any, []Unsupported) {
 func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	columns := groupedRows(node.Parameters["fieldsToSummarize"])
 	values := make([]any, 0, len(columns))
+	nested := strings.Contains(textOf(toN8NValue(node.Parameters["fieldsToSplitBy"])), ".")
 	for _, entry := range columns {
 		row, _ := entry.(map[string]any)
 		if row == nil {
 			continue
 		}
-		values = append(values, map[string]any{"aggregation": row["aggregation"], "field": toN8NValue(row["field"])})
+		column := map[string]any{"aggregation": row["aggregation"], "field": toN8NValue(row["field"])}
+		if value := row["includeEmpty"]; value == true || expression.IsExpression(value) {
+			column["includeEmpty"] = toN8NValue(value)
+		}
+		if separator := textOf(toN8NValue(node.Parameters["separator"])); separator != "" && row["aggregation"] == "concatenate" {
+			column["separateBy"], column["customSeparator"] = "other", separator
+		}
+		nested = nested || strings.Contains(textOf(column["field"]), ".")
+		values = append(values, column)
 	}
+	options := map[string]any{}
 	written := map[string]any{
 		"fieldsToSummarize": map[string]any{"values": values},
-		"options":           map[string]any{},
+		"options":           options,
 	}
 	if fields := textOf(toN8NValue(node.Parameters["fieldsToSplitBy"])); fields != "" {
 		written["fieldsToSplitBy"] = fields
 	}
-	if separator := stringParameter(node.Parameters, "separator"); separator != "" {
-		written["options"] = map[string]any{"separateBy": separator}
+	if output := node.Parameters["output"]; output == nodes.SummarizeSingleItem || expression.IsExpression(output) {
+		options["outputFormat"] = toN8NValue(output)
 	}
-	return written, nil
+	if skip := node.Parameters["skipEmptyGroups"]; skip == true || expression.IsExpression(skip) {
+		options["skipEmptySplitFields"] = toN8NValue(skip)
+	}
+	if node.Parameters["stopOnMissing"] != true {
+		// n8n's node stops unless it is told to go on.
+		options["continueIfFieldNotFound"] = true
+	}
+	var lossy []Lossy
+	if nested && workflow.KeepsOldResults(node.Settings) {
+		lossy = append(lossy, oldResultsLossy("fieldsToSummarize", "calls the sum of order.total sum_total, and n8n calls it sum_order_total: change what reads it"))
+	}
+	return written, lossy
 }
 
 // removeDuplicatesToKilas carries all three operations: within one input,
@@ -7482,6 +7868,10 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The batching options were dropped and items run in order.",
 		})
 	}
+	issues = reportUnconsumedOptions(options, map[string]bool{
+		"systemMessage": true, "maxIterations": true, "returnIntermediateSteps": true, "passthroughBinaryImages": true,
+		"enableStreaming": true, "humanMessage": true, "forceToolCallOnFirstIteration": true, "batching": true,
+	}, issues)
 
 	// Reported rather than ignored: an agent that silently stops parsing its
 	// output still answers — it just answers differently from the workflow
@@ -7627,9 +8017,8 @@ func chainToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // chainMessagesToKilas carries a chain's messageValues rows, converting the
-// text of each row the way any other expression-valued parameter converts.
-// Image rows have no text equivalent here: they are dropped and named
-// rather than carried as empty rows the chain would refuse to compile.
+// text of each row, or the picture of an image row, the way any other
+// expression-valued parameter converts.
 func chainMessagesToKilas(value any) (any, []Unsupported) {
 	collection, ok := value.(map[string]any)
 	if !ok || collection == nil {
@@ -7650,14 +8039,6 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 		if !ok {
 			continue
 		}
-		if messageType := stringParameter(fields, "messageType"); messageType != "" && messageType != "text" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d]", index),
-				Reason: "this prompt row carried an image, which this server's chain does not implement. " +
-					"The row was dropped and the chain runs on its text rows.",
-			})
-			continue
-		}
 		role, _ := fields["type"].(string)
 		if strings.TrimSpace(role) == "" {
 			// n8n omits the type when it holds its default, which is the
@@ -7673,12 +8054,45 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 			})
 			mapped = "system"
 		}
-		carried = append(carried, map[string]any{
-			"type":    mapped,
-			"message": fromN8NValue(fields["message"]),
-		})
+		message := chainRow(mapped, fromN8NValue(fields["message"]))
+		if mapped == "human" {
+			// n8n offers an image on a human row alone, and keeps what was
+			// chosen there when the row becomes another.
+			copyChainImage(message, fields, fromN8NValue)
+			if detail := stringParameter(fields, "imageDetail"); message["messageType"] != nil && detail != "" && detail != "auto" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d].imageDetail", index),
+					Reason: fmt.Sprintf("this prompt row asked the model to look at its image in %s detail; here the model decides", detail),
+				})
+			}
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}, issues
+}
+
+// chainRow is a prompt row with its text. An image row has none.
+func chainRow(role string, text any) map[string]any {
+	row := map[string]any{"type": role}
+	if text != nil {
+		row["message"] = text
+	}
+	return row
+}
+
+// copyChainImage copies what makes a chain's prompt row an image, which both
+// servers keep under the same names. A text row has none of it.
+func copyChainImage(target, source map[string]any, convert func(any) any) {
+	kind := stringParameter(source, "messageType")
+	if kind == "" || kind == "text" {
+		return
+	}
+	target["messageType"] = kind
+	for _, key := range []string{"binaryImageDataKey", "imageUrl"} {
+		if value, present := source[key]; present && value != nil && value != "" {
+			target[key] = convert(value)
+		}
+	}
 }
 
 // kilasChainRoles translates n8n's prompt-template class names to the role
@@ -7726,10 +8140,11 @@ func chainMessagesToN8N(value any) any {
 		if mapped, known := n8nChainRoles[role]; known {
 			role = mapped
 		}
-		carried = append(carried, map[string]any{
-			"type":    role,
-			"message": toN8NValue(fields["message"]),
-		})
+		message := chainRow(role, toN8NValue(fields["message"]))
+		if role == n8nChainRoles["human"] {
+			copyChainImage(message, fields, toN8NValue)
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}
 }
@@ -7945,12 +8360,12 @@ func providerModelToN8N(provider openAICompatibleProvider) func(workflow.Node) (
 		options := map[string]any{}
 		stored, _ := node.Parameters["options"].(map[string]any)
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
 		for _, key := range chatModelTopLevelOptions {
-			if value, ok := numberParameter(node.Parameters, key); ok {
+			if value, ok := numberToN8N(node.Parameters, key); ok {
 				options[key] = value
 			}
 		}
@@ -8151,7 +8566,7 @@ func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	for _, key := range codeToolSchemaKeys {
 		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
+			parameters[key] = withConstantsSettled(fromN8NValue(value))
 		}
 	}
 	language := stringParameter(node.Parameters, "language")
@@ -8200,7 +8615,7 @@ func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	for _, key := range append([]string{"jsCode", "pythonCode"}, codeToolSchemaKeys...) {
 		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
+			parameters[key] = toN8NValue(value)
 		}
 	}
 	return parameters, nil
@@ -8424,7 +8839,13 @@ func splitListAny(value string) []any {
 }
 
 func openAIModelToKilas(node Node) (map[string]any, []Unsupported) {
-	return chatModelToKilas(node, "gpt-5-mini")
+	const ours = "gpt-5-mini"
+	parameters, issues := chatModelToKilas(node, ours)
+	if node.Parameters["model"] == nil {
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "model",
+			Reason: "this step names no model. n8n then takes a default that changes with its version, and here it is " + ours + "; choose the model that the workflow is meant for"})
+	}
+	return parameters, issues
 }
 
 func openRouterModelToKilas(node Node) (map[string]any, []Unsupported) {
@@ -8453,7 +8874,16 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	if base := stringParameter(options, "baseURL"); base != "" {
 		parameters["baseUrl"] = constantOrMarker(base)
 	}
-	switch format := stringParameter(options, nodes.ModelOptionResponseFormat); format {
+	format, readText := stringParameter(options, nodes.ModelOptionResponseFormat), false
+	// From version 1.3 the format is in a group, beside how long an answer is.
+	if group, _ := options["textFormat"].(map[string]any); group != nil {
+		asked := onlyRow(group["textOptions"])
+		kind, verbosity := stringParameter(asked, "type"), stringParameter(asked, "verbosity")
+		if kind != "json_schema" {
+			format, readText = kind, verbosity == "" || verbosity == "medium"
+		}
+	}
+	switch format {
 	case "", "text":
 	case nodes.ModelFormatJSON:
 		carried[nodes.ModelOptionResponseFormat] = format
@@ -8478,7 +8908,7 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	leftovers := make([]string, 0)
 	for key := range options {
 		if !slices.Contains(n8nChatModelOptionKeys, key) && key != "baseURL" && key != "responseFormat" &&
-			key != n8nReasoningEffortOption {
+			key != n8nReasoningEffortOption && (key != "textFormat" || !readText) {
 			leftovers = append(leftovers, key)
 		}
 	}
@@ -8567,7 +8997,7 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 	options := map[string]any{}
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
@@ -8704,6 +9134,7 @@ func memoryToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // HTTP Request translation the two nodes share.
 func httpToolToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := httpToKilas(node)
+	issues = append(issues, httpToolBatches(parameters)...)
 
 	// The tool's name derives from the node's canvas name, as n8n's does, and
 	// a missing description is filled visibly rather than failing compilation
@@ -9243,13 +9674,13 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement", operation),
 		})
 	case tool && !dataTableToolOperations[mapped]:
-		// This server's tool gets, inserts, updates, upserts and deletes rows.
+		// This server's tool gets, inserts, updates, upserts, increments and deletes rows.
 		// The row-exists branches fork, which a tool's one output cannot, and a
 		// tool never manages tables — so any of those arrives as a read.
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: fmt.Sprintf("this tool ran the %s operation %q, which this server's data table tool does not perform: "+
-				"it gets, inserts, updates, upserts or deletes rows. It was imported as a get: set the operation before activating.",
+				"it gets, inserts, updates, upserts, increments or deletes rows. It was imported as a get: set the operation before activating.",
 				resource, operation),
 		})
 		resource, mapped = "row", "get"
@@ -10106,19 +10537,14 @@ func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		return parameters, issues
 	}
 	if _, present := parameters["formFields"]; present {
-		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+		values := formFieldsToN8N(node.Parameters["formFields"])
+		gmailWriteFieldNames(node.Parameters["formFields"], values)
+		parameters["formFields"] = map[string]any{"values": values}
 	}
 	if value, present := parameters["jsonOutput"]; present {
 		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
-	if gmailMinimumExportVersion(node) > 0 {
-		issues = append(issues, Lossy{
-			Severity: SeverityLossy, Field: "formFields",
-			Reason: "n8n's Send Email node keys a custom form's answer by each field's label and ignores its custom name; " +
-				"read the answer by the labels in n8n",
-		})
-	}
-	return parameters, issues
+	return parameters, append(issues, multipleChoiceLossy(node, "Send Email", emailSendFieldNameVersion)...)
 }
 
 // emailReadImapToKilas carries the IMAP trigger across. mailbox, action,
@@ -10261,7 +10687,66 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // geminiAppToKilas maps n8n's Google Gemini node, which stores its rows under
 // `values` too and spells the assistant role `model`.
 func geminiAppToKilas(node Node) (map[string]any, []Unsupported) {
-	return appModelToKilas(node, true)
+	converted, issues := appModelToKilas(node, true)
+	if node.Parameters["modelId"] == nil && node.TypeVersion >= 1.2 {
+		converted["modelId"] = modelLocator(nil, geminiAppModelFrom12)
+	}
+	// The steps after it read the answer where n8n's node puts it.
+	converted[nodes.AppAnswerKey] = nodes.AppAnswerParts
+	if node.Parameters["simplify"] == false {
+		converted[nodes.AppAnswerKey] = nodes.AppAnswerCandidates
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	messages, _ := converted["messages"].(map[string]any)
+	if rows, _ := messages["messageValues"].([]any); len(rows) > 0 && !blankSetting(options["systemMessage"]) {
+		messages["messageValues"] = append([]any{map[string]any{"role": "system", "content": fromN8NValue(options["systemMessage"])}}, rows...)
+	}
+	if issue := geminiThinkingToKilas(options["thinkingBudget"], converted); issue != nil {
+		issues = append(issues, *issue)
+	}
+	return converted, issues
+}
+
+// geminiAppModelFrom12 is the model n8n's Gemini node has chosen from version
+// 1.2 on, and leaves out of the file.
+const geminiAppModelFrom12 = "models/gemini-3-flash-preview"
+
+// geminiThinkingBudgets are the tokens that Google says a Gemini 2.5 model may
+// think for at each reasoning effort.
+var geminiThinkingBudgets = map[string]float64{"none": 0, "low": 1024, "medium": 8192, "high": 24576}
+
+// geminiThinkingToKilas writes a thinking budget as the reasoning effort that
+// Google's OpenAI-compatible endpoint has in its place.
+func geminiThinkingToKilas(budget any, converted map[string]any) *Unsupported {
+	tokens, isNumber := budget.(float64)
+	if budget == nil || tokens < 0 {
+		// The model decides, as it does by itself.
+		return nil
+	}
+	if !isNumber {
+		return &Unsupported{Severity: SeverityDropped, Field: "options.thinkingBudget",
+			Reason: "this step read its thinking budget from an expression, which is not carried; set Reasoning effort if the model should think more or less"}
+	}
+	effort := "high"
+	switch {
+	case tokens == 0:
+		effort = "none"
+	case tokens <= geminiThinkingBudgets["low"]:
+		effort = "low"
+	case tokens <= geminiThinkingBudgets["medium"]:
+		effort = "medium"
+	}
+	options, _ := converted["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+		converted["options"] = options
+	}
+	options[nodes.ModelOptionReasoningEffort] = effort
+	if tokens == geminiThinkingBudgets[effort] {
+		return nil
+	}
+	return &Unsupported{Severity: SeverityLossy, Field: "options.thinkingBudget",
+		Reason: fmt.Sprintf("this step gave the model %v tokens to think; here that is the reasoning effort %q, the nearest that Google's OpenAI-compatible endpoint has", tokens, effort)}
 }
 
 // appOptionMaxToolsIterations is the OpenAI node's bound on its tool loop,
@@ -10271,12 +10756,24 @@ const appOptionMaxToolsIterations = "maxToolsIterations"
 // appModelOptions maps n8n's OpenAI-family option keys onto this server's
 // own spellings. Everything carried is renamed; everything dropped is named.
 var appModelOptions = map[string]string{
-	"frequency_penalty": "frequencyPenalty",
-	"presence_penalty":  "presencePenalty",
-	"temperature":       "temperature",
-	"maxTokens":         "maxTokens",
-	"topP":              "topP",
-	"timeout":           "timeout",
+	"frequency_penalty":         "frequencyPenalty",
+	"presence_penalty":          "presencePenalty",
+	"temperature":               "temperature",
+	"maxTokens":                 "maxTokens",
+	"topP":                      "topP",
+	"timeout":                   "timeout",
+	"reasoning_effort":          "reasoningEffort",
+	appOptionMaxToolsIterations: appOptionMaxToolsIterations,
+}
+
+// geminiModelOptions is the same for n8n's Gemini node, which has names of its
+// own. It takes no tools here, so the bound on them is not one of these.
+var geminiModelOptions = map[string]string{
+	"frequencyPenalty": "frequencyPenalty",
+	"presencePenalty":  "presencePenalty",
+	"temperature":      "temperature",
+	"maxOutputTokens":  "maxTokens",
+	"topP":             "topP",
 }
 
 func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
@@ -10311,38 +10808,49 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 		}
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
-	if options != nil {
-		carried := map[string]any{}
-		for n8nKey, kilasKey := range appModelOptions {
-			if value, present := options[n8nKey]; present && value != nil {
-				carried[kilasKey] = fromN8NValue(value)
-			}
-		}
-		// The tool loop's bound is the OpenAI node's alone: its Gemini sibling
-		// takes no tools.
-		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
-			carried[appOptionMaxToolsIterations] = fromN8NValue(value)
-		}
-		if len(carried) > 0 {
-			converted["options"] = carried
-		}
-		for _, dropped := range []string{"n", "reasoning_effort", "reasoningEffort"} {
-			if value, present := options[dropped]; present && value != nil {
-				issues = append(issues, Unsupported{
-					Severity: SeverityDropped, Field: "options." + dropped,
-					Reason: fmt.Sprintf("this node set %s, which this server's model call does not implement; "+
-						"the provider's own default applies", dropped),
-				})
-			}
+	known := appModelOptions
+	if gemini {
+		known = geminiModelOptions
+	}
+	carried, left := map[string]any{}, map[string]bool{}
+	for key, value := range options {
+		switch kilasKey, maps := known[key]; {
+		case value == nil || appOptionSaysNothing(node, key, value, gemini):
+		case maps:
+			carried[kilasKey] = fromN8NValue(value)
+		default:
+			left[key] = true
 		}
 	}
-	if resource := stringParameter(node.Parameters, "resource"); node.Parameters["simplify"] == false && (gemini || resource != "" && resource != "text") {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "simplify",
-			Reason: "this node asked for the provider's raw response shape; the simplified completion is always emitted here",
-		})
+	if len(carried) > 0 {
+		converted["options"] = carried
 	}
-	return converted, issues
+	return converted, append(issues, droppedOptions(left, "the model call")...)
+}
+
+// appOptionSaysNothing reports an option that is read elsewhere, or that asks
+// for what happens anyway.
+func appOptionSaysNothing(node Node, key string, value any, gemini bool) bool {
+	if gemini {
+		switch key {
+		case "systemMessage", "thinkingBudget", "includeMergedResponse", appOptionMaxToolsIterations:
+			return true
+		case "candidateCount":
+			return value == 1.0
+		case "codeExecution":
+			return value == false
+		}
+		return false
+	}
+	switch key {
+	case "language":
+		return stringParameter(node.Parameters, "resource") == "audio"
+	case "detail":
+		return value == "auto"
+	case "n":
+		return value == 1.0
+	}
+	return false
 }
 
 // appMessageRowsToKilas renames the assistant role on Gemini rows and carries
@@ -10353,7 +10861,14 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 		return fromN8NValue(rows)
 	}
 	out := make([]any, 0, len(list))
+	// The editor leaves an empty row behind easily, and it says nothing. It
+	// refused the whole step here. A step with empty rows alone keeps them, so
+	// that it is refused by its own name.
+	said := slices.ContainsFunc(list, func(entry any) bool { return !saysNothing(entry) })
 	for _, entry := range list {
+		if said && saysNothing(entry) {
+			continue
+		}
 		row, isMap := entry.(map[string]any)
 		if !isMap {
 			out = append(out, fromN8NValue(entry))
@@ -10369,6 +10884,12 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 		out = append(out, copied)
 	}
 	return out
+}
+
+// saysNothing reports a message row without content.
+func saysNothing(entry any) bool {
+	row, isMap := entry.(map[string]any)
+	return isMap && strings.TrimSpace(textOf(row["content"])) == ""
 }
 
 // appModelToN8N writes the app node back in n8n's spelling: the rows return
@@ -10412,14 +10933,15 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
 	if options != nil {
+		known := appModelOptions
+		if gemini {
+			known = geminiModelOptions
+		}
 		carried := map[string]any{}
-		for n8nKey, kilasKey := range appModelOptions {
+		for n8nKey, kilasKey := range known {
 			if value, present := options[kilasKey]; present && value != nil {
 				carried[n8nKey] = toN8NValue(value)
 			}
-		}
-		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
-			carried[appOptionMaxToolsIterations] = toN8NValue(value)
 		}
 		if len(carried) > 0 {
 			parameters["options"] = carried
@@ -10464,14 +10986,70 @@ func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		if value != nil && value != "" {
 			parameters["inputType"], parameters["imageUrls"] = "url", toN8NValue(value)
 		}
-	} else if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
+	}
+	if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
 		parameters["simplify"] = false
+	}
+	switch answer := node.Parameters[nodes.AppAnswerKey]; answer {
+	case nodes.AppAnswerOutput, nodes.AppAnswerEntries:
+		lossy = append(lossy, Lossy{Severity: SeverityLossy, Field: nodes.AppAnswerKey,
+			Reason: fmt.Sprintf("the steps after this one read its answer where version 2 of n8n's node has it (answerAs is %v), and the step is written for version %v: "+
+				"let them read $json.message.content, or $json.content after Analyze image", answer, openAiExportVersion)})
 	}
 	return parameters, lossy
 }
 
 func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return appModelToN8N(node, true)
+	parameters, lossy := appModelToN8N(node, true)
+	options, _ := parameters["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	own, _ := node.Parameters["options"].(map[string]any)
+	if budget, known := geminiThinkingBudgets[textOf(own[nodes.ModelOptionReasoningEffort])]; known {
+		options["thinkingBudget"] = budget
+	}
+	// n8n's messages have no system role: what the system says is an option.
+	if messages, _ := parameters["messages"].(map[string]any); messages != nil {
+		rows, _ := messages["values"].([]any)
+		said, kept := make([]string, 0, 1), make([]any, 0, len(rows))
+		for _, entry := range rows {
+			if row, _ := entry.(map[string]any); row["role"] == "system" {
+				said = append(said, textOf(row["content"]))
+				continue
+			}
+			kept = append(kept, entry)
+		}
+		if len(said) > 0 {
+			messages["values"], options["systemMessage"] = kept, joinedTexts(said)
+		}
+	}
+	switch answer := node.Parameters[nodes.AppAnswerKey]; answer {
+	case nodes.AppAnswerParts, nodes.AppAnswerCandidates:
+		options["includeMergedResponse"] = true
+		if answer == nodes.AppAnswerCandidates {
+			parameters["simplify"] = false
+		}
+	}
+	if len(options) > 0 {
+		parameters["options"] = options
+	}
+	return parameters, lossy
+}
+
+// joinedTexts joins n8n texts with an empty line between them. One that is an
+// expression makes the whole one.
+func joinedTexts(texts []string) string {
+	expressed := slices.ContainsFunc(texts, func(text string) bool { return strings.HasPrefix(text, "=") })
+	parts := make([]string, len(texts))
+	for index, text := range texts {
+		parts[index] = strings.TrimPrefix(text, "=")
+	}
+	joined := strings.Join(parts, "\n\n")
+	if expressed {
+		return "=" + joined
+	}
+	return joined
 }
 
 // refuseUnsupportedOpenAiOperation names the resource/operation pairs this
@@ -10482,6 +11060,8 @@ func refuseUnsupportedOpenAiOperation(node Node) string {
 	switch resource + "/" + operation {
 	case "text/message", "image/analyze", "image/generate", "audio/transcribe", "audio/translate", "audio/generate":
 		return ""
+	case "text/response":
+		return refuseOpenAiResponse(node)
 	}
 	if resource == "assistant" || resource == "thread" {
 		// Not a gap here but a service that no longer exists: OpenAI shut the
@@ -10518,7 +11098,10 @@ func refuseUnsupportedGeminiOperation(node Node) string {
 			"the n8n Google Gemini node's %s resource has no equivalent on this server's Gemini node, which runs "+
 				"the chat message only; rebuild the step around the message operation or an HTTP Request before activating", resource)
 	}
-	if tools, _ := node.Parameters["builtInTools"].(map[string]any); geminiToolsEnabled(tools) {
+	tools, _ := node.Parameters["builtInTools"].(map[string]any)
+	options, _ := node.Parameters["options"].(map[string]any)
+	// Version 1 had code execution among its options.
+	if geminiToolsEnabled(tools) || node.TypeVersion < 1.1 && options["codeExecution"] == true {
 		return "this Gemini node switched on built-in tools (Google Search, Maps, URL context, file search or code " +
 			"execution), which this server's Gemini node does not implement: its completion runs without them and would " +
 			"answer differently. Rebuild the step around an HTTP Request or a model with its own tools before activating"
@@ -10526,24 +11109,12 @@ func refuseUnsupportedGeminiOperation(node Node) string {
 	return ""
 }
 
-// geminiToolsEnabled reads the builtInTools collection for any member set
-// away from its off default.
+// geminiToolsEnabled reports whether the builtInTools collection holds a tool.
+// One without settings is on: n8n gives the model each that is there, and a
+// switch only when it is not off.
 func geminiToolsEnabled(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	for _, key := range []string{"googleSearch", "urlContext", "codeExecution"} {
-		if value, _ := tools[key].(bool); value {
-			return true
-		}
-	}
-	if maps, _ := tools["googleMaps"].(map[string]any); maps != nil {
-		if strings.TrimSpace(stringParameter(maps, "latitude")) != "" || strings.TrimSpace(stringParameter(maps, "longitude")) != "" {
-			return true
-		}
-	}
-	if search, _ := tools["fileSearch"].(map[string]any); search != nil {
-		if names := strings.TrimSpace(stringParameter(search, "fileSearchStoreNames")); names != "" && names != "[]" {
+	for _, value := range tools {
+		if value != nil && value != false {
 			return true
 		}
 	}
@@ -10581,9 +11152,7 @@ func fixedCollectionUnder(value any, from, to string, row func(map[string]any) m
 }
 
 // informationExtractorToKilas renames the attribute rows' list and keeps the
-// shape the target node reads. Two things genuinely differ and are named:
-// n8n's per-attribute `required` flag (every attribute is required here) and
-// the `date` type (the model answers a string).
+// shape the target node reads; an example or a schema crosses as it is.
 func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
@@ -10595,11 +11164,9 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	switch mode := stringParameter(node.Parameters, "schemaType"); mode {
 	case "", "fromAttributes":
 	case "fromJson", "manual":
-		rows, reported := extractorAttributeRows(node, mode)
+		shape, reported := extractorShapeToKilas(node, mode)
 		issues = append(issues, reported...)
-		if len(rows) > 0 {
-			converted["attributes"] = map[string]any{"values": rows}
-		}
+		maps.Copy(converted, shape)
 	default:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "schemaType",
@@ -10609,27 +11176,10 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	// n8n does not read the list while another source is chosen.
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
-		// An issue is about one attribute's own setting: one about the whole
-		// list would stand for an expression lost anywhere in it.
-		index := -1
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
-			index++
-			field := fmt.Sprintf("attributes.attributes[%d]", index)
-			name := textOf(row["name"])
-			if fixed, isFixed := constantOrMarker(row["name"]).(string); isFixed {
-				name = fixed
-			}
 			copied := map[string]any{}
 			for key, value := range row {
 				copied[key] = fromN8NValue(value)
-			}
-			if copied["type"] == "date" {
-				copied["type"] = "string"
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: field + ".type",
-					Reason: fmt.Sprintf("the attribute %q was typed date, which this server's extractor does not declare: "+
-						"it is read as a string, so edit the attribute if the shape must be stricter", name),
-				})
 			}
 			// n8n leaves a switch that is off out of the file, so an attribute
 			// that says nothing is an optional one.
@@ -10652,11 +11202,16 @@ func extractorReadsAttributes(node Node) bool {
 
 // informationExtractorToN8N writes the extractor back in n8n's spelling.
 func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	parameters := map[string]any{}
+	parameters, lossy := map[string]any{}, []Lossy(nil)
+	source := stringParameter(node.Parameters, "schemaType")
+	fromList := source != nodes.ExtractorFromExample && source != nodes.ExtractorFromSchema
+	if !fromList {
+		parameters, lossy = extractorShapeToN8N(node, source)
+	}
 	if value, present := node.Parameters["text"]; present {
 		parameters["text"] = toN8NValue(value)
 	}
-	if attributes, present := node.Parameters["attributes"]; present {
+	if attributes, present := node.Parameters["attributes"]; present && fromList {
 		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
 		held, _ := renamed.(map[string]any)
 		rows, _ := held["attributes"].([]any)
@@ -10672,7 +11227,7 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // fixedCollectionToN8N is the export half of fixedCollectionUnder.
@@ -10735,6 +11290,10 @@ func textClassifierToKilas(node Node) (map[string]any, []Unsupported) {
 						"repairable answer is repaired rather than failing the run",
 				})
 			}
+			// multiClass is refuseMultiClassClassification's.
+			issues = reportUnconsumedOptions(collection, map[string]bool{
+				"systemPromptTemplate": true, "fallback": true, "enableAutoFixing": true, "multiClass": true,
+			}, issues)
 		}
 		if len(carried) > 0 {
 			converted["options"] = carried
@@ -10752,10 +11311,26 @@ func textClassifierToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if categories, present := node.Parameters["categories"]; present {
 		parameters["categories"] = fixedCollectionToN8N(categories, "values", "categories")
 	}
+	var lossy []Lossy
 	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+		exported, left := ownOptionLeftOut(toN8NValue(options), "fallbackCategory",
+			"an item that the model cannot classify goes to a category of this classifier; n8n's has no such choice")
+		lossy = left
+		// n8n's classifier has no "pick the closest category": its default,
+		// Discard Item, is the nearest, and the report says so.
+		if collection, isCollection := exported.(map[string]any); isCollection && collection["fallback"] == nodes.ClassifierFallbackClosest {
+			collection = maps.Clone(collection)
+			delete(collection, "fallback")
+			exported = collection
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "options.fallback",
+				Reason: "this classifier picks the closest category for a text that fits none; n8n has no such choice, " +
+					"so it discards that item instead",
+			})
+		}
+		parameters["options"] = exported
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // refuseMultiClassClassification refuses the one classifier shape with no
@@ -10800,6 +11375,7 @@ func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 			if len(carried) > 0 {
 				converted["options"] = carried
 			}
+			issues = reportUnconsumedOptions(collection, map[string]bool{"systemPromptTemplate": true}, issues)
 		}
 	}
 	return converted, issues
@@ -10852,10 +11428,24 @@ func chainRetrievalQaToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := node.Parameters["prompt"]; present {
 		parameters["query"] = toN8NValue(value)
 	}
-	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+	options, lossy := ownOptionLeftOut(toN8NValue(node.Parameters["options"]), "contextField",
+		"this chain reads its reference text from a field of the item; n8n's answers from a retriever alone, so connect one there")
+	if options != nil {
+		parameters["options"] = options
 	}
-	return parameters, nil
+	return parameters, lossy
+}
+
+// ownOptionLeftOut takes an option that n8n's node does not have out of what an
+// export writes, with its line for the report.
+func ownOptionLeftOut(written any, option, reason string) (any, []Lossy) {
+	options, isCollection := written.(map[string]any)
+	if !isCollection || options[option] == nil || options[option] == "" {
+		return written, nil
+	}
+	options = maps.Clone(options)
+	delete(options, option)
+	return options, []Lossy{{Severity: SeverityLossy, Field: "options." + option, Reason: reason}}
 }
 
 // sentimentTargetVersion is where every n8n Sentiment Analysis lands: this

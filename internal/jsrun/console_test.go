@@ -52,6 +52,13 @@ func TestConsoleShowsAnErrorInTheCodesOwnLines(t *testing.T) {
 		"[custom]", "[RangeError: y]")
 }
 
+// JSON has no NaN and no Infinity, and a Data table stored the null as if it was meant.
+func TestConsoleNamesTheNumbersThatJSONDoesNotHave(t *testing.T) {
+	expectPrinted(t, "return [{ json: { total: 1 / 0, price: Number('x'), rows: [NaN], fine: 1 } }, { json: { total: NaN } }]",
+		"The code returned NaN or Infinity, which JSON does not have, so null is passed on in: total, price, a list")
+	expectPrinted(t, "JSON.stringify({ a: NaN })\nreturn [{ json: { a: null, b: 'NaN', c: 1e308 } }]")
+}
+
 // The numeric placeholders convert as Node's do, a BigInt keeps its n, and a
 // Symbol prints NaN rather than throwing. The expected lines are Node 24's.
 func TestConsoleFormatsNumbersAsNodeDoes(t *testing.T) {

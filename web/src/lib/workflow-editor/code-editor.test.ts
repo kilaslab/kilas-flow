@@ -1,9 +1,9 @@
-import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { CompletionContext, type Completion, type CompletionResult, type CompletionSource } from '@codemirror/autocomplete';
 import { insertNewlineAndIndent } from '@codemirror/commands';
 import { EditorSelection, EditorState, type Transaction } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 
-import { codeEditorExtensions, codeNodeCompletionSource, CODE_NODE_GLOBALS, nodeReferenceCompletions, type CodeLanguage } from './code-editor';
+import { codeEditorExtensions, codeNodeCompletionSource, CODE_NODE_GLOBALS, nodeReferenceCompletions, PYTHON_NODE_GLOBALS, type CodeLanguage } from './code-editor';
 
 function state(doc: string, language: CodeLanguage, cursor = doc.length): EditorState {
 	return EditorState.create({
@@ -62,7 +62,7 @@ describe('Code node completions', () => {
 
 	it('never offer a root the runtime refuses', () => {
 		const labels = CODE_NODE_GLOBALS.map((option) => option.label);
-		for (const refused of ['$prevNode', '$secrets', '$jmespath', '$evaluateExpression']) {
+		for (const refused of ['$secrets', '$evaluateExpression']) {
 			expect(labels).not.toContain(refused);
 		}
 	});
@@ -86,5 +86,28 @@ describe('node name completion inside $(', () => {
 		const result = await complete("const rows = $('Fe", ['Fetch rows']);
 		expect(result?.from).toBe('const rows = '.length);
 		expect(result?.options.map((option) => option.label)).toEqual(["$('Fetch rows')"]);
+	});
+});
+
+describe('Python', () => {
+	async function offered(doc: string): Promise<string[]> {
+		const current = state(doc, 'python');
+		const sources = current.languageDataAt<CompletionSource | readonly Completion[]>('autocomplete', doc.length);
+		const results = await Promise.all(sources.map((source) => (typeof source === 'function' ? source(new CompletionContext(current, doc.length, false)) : null)));
+		return results.flatMap((result) => result?.options.map((option) => option.label) ?? []);
+	}
+
+	it('completes the names the code is given, and Python\u2019s own', async () => {
+		const labels = await offered('for item in _it');
+		for (const { label } of PYTHON_NODE_GLOBALS) expect(labels).toContain(label);
+		expect(await offered('x = le')).toContain('len');
+	});
+
+	it('completes none of them inside a text', async () => {
+		expect(await offered("x = '_it")).not.toContain('_items');
+	});
+
+	it('Enter after a colon indents by four spaces', () => {
+		expect(enter(state('for item in _items:', 'python'))).toBe('for item in _items:\n    ');
 	});
 });
