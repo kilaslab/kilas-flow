@@ -550,7 +550,11 @@ func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, lo
 			body["transparency"] = "opaque"
 		}
 	}
-	if attendees := calendarAttendees(fields["attendees"]); len(attendees) > 0 {
+	attendees, err := calendarAttendees(fields["attendees"])
+	if err != nil {
+		return nil, run.errorf("%v", err)
+	}
+	if len(attendees) > 0 {
 		body["attendees"] = attendees
 	}
 	recurrence, err := calendarRecurrence(fields, location, allDay)
@@ -597,21 +601,54 @@ func jsonCollection(raw any) any {
 }
 
 // calendarAttendees reads n8n's attendee list: entries that may each hold
-// several addresses separated by commas.
-func calendarAttendees(raw any) []any {
+// several addresses separated by commas. An expression can also give a list, or
+// the attendees of another event, which are objects with an email.
+func calendarAttendees(raw any) ([]any, error) {
 	attendees := make([]any, 0)
 	seen := map[string]bool{}
-	for _, entry := range stringList(raw) {
-		for _, address := range strings.Split(entry, ",") {
-			address = strings.TrimSpace(address)
-			if address == "" || seen[strings.ToLower(address)] {
-				continue
+	var read func(entry any) error
+	read = func(entry any) error {
+		switch typed := entry.(type) {
+		case nil:
+		case string:
+			for _, address := range strings.Split(typed, ",") {
+				address = strings.TrimSpace(address)
+				if address == "" || seen[strings.ToLower(address)] {
+					continue
+				}
+				if !strings.Contains(address, "@") {
+					return fmt.Errorf("attendees: %q is not an email address", truncateUTF8(address, 80))
+				}
+				seen[strings.ToLower(address)] = true
+				attendees = append(attendees, map[string]any{"email": address})
 			}
-			seen[strings.ToLower(address)] = true
-			attendees = append(attendees, map[string]any{"email": address})
+		case []string:
+			for _, nested := range typed {
+				if err := read(nested); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, nested := range typed {
+				if err := read(nested); err != nil {
+					return err
+				}
+			}
+		case map[string]any:
+			email, isText := typed["email"].(string)
+			if !isText {
+				return fmt.Errorf("attendees: an entry is an object without an email; give its address, such as {{ $json.email }}")
+			}
+			return read(email)
+		default:
+			return fmt.Errorf("attendees: %s is not an email address", truncateUTF8(textValue(entry, ""), 80))
 		}
+		return nil
 	}
-	return attendees
+	if err := read(raw); err != nil {
+		return nil, err
+	}
+	return attendees, nil
 }
 
 // calendarRecurrence is the event's RRULE: the rule as written, or one built
@@ -1027,7 +1064,10 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 		return nil, err
 	}
 	if values := mapValue(mapValue(jsonCollection(fields["attendeesUi"]))["values"]); values != nil {
-		attendees := calendarAttendees(values["attendees"])
+		attendees, err := calendarAttendees(values["attendees"])
+		if err != nil {
+			return nil, run.errorf("%v", err)
+		}
 		if strings.TrimSpace(textValue(values["mode"], "add")) == "add" {
 			event, err := fetch()
 			if err != nil {
