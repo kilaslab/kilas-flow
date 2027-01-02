@@ -705,7 +705,7 @@ jobs:
       # installs them, and headless Chromium does not run without them.
       - name: Install Playwright browsers
         working-directory: e2e
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       # Python runs only in a worker that the kernel confines wholly, and Ubuntu keeps
       # user namespaces from programs it does not know.
@@ -720,6 +720,7 @@ jobs:
           # Both names are read by the datastore fixture; the e2e one keeps a
           # throwaway database from disturbing a developer's Go test runs.
           KILASFLOW_E2E_POSTGRES_DSN: postgres://kilas:hunter2@127.0.0.1:5432/kilasflow?sslmode=disable
+          KILASFLOW_E2E_WEBKIT: '1'
 
       # A skipped test is not a passing test, and the summary counts them as
       # neither. This step reads the JSON report the run wrote and refuses a

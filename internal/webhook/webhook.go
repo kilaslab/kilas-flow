@@ -443,6 +443,11 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// endpoint a second, unlisted URL.
 		err = errNoBinding
 	}
+	if errors.Is(err, repository.ErrNotFound) {
+		// Nothing active answers here. Somebody who builds the workflow may
+		// wait for a request all the same.
+		binding, params, err = handler.resolveListen(r.Context(), strings.ToUpper(r.Method), path)
+	}
 	if err != nil {
 		handler.unroutable(w, r, path, err)
 		return
@@ -723,6 +728,13 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
 		handler.count(binding.TenantID, metrics.WebhookFiltered)
 		writeJSON(w, http.StatusOK, map[string]any{"filtered": true, "reason": "the request looks like a bot"})
+		return
+	}
+
+	// The workflow is not active, and somebody waits for one request to build it
+	// with. This is the one: it is kept, and no run starts.
+	if binding.ListenID != 0 {
+		handler.keepListened(w, r, binding, text, len(delivery.Upload.Files()))
 		return
 	}
 
@@ -1482,6 +1494,9 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
+	if errors.Is(err, repository.ErrNotFound) {
+		bindings, err = handler.listening(r.Context(), route)
+	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		routingUnavailable(w, r)
 		return

@@ -135,8 +135,8 @@ func TestStagingAPI(t *testing.T) {
 	// Chosen once, it is remembered for the next revision.
 	server.callJSON(t, http.MethodPut, path+"/staging", owner, map[string]any{}, http.StatusOK)
 
-	// Who may not publish may not use staging either, whatever the scopes, and a
-	// key of the whole workspace may look, as it may read its workflows.
+	// A key that did not make the workflow may not change its staging, whatever the
+	// scopes, and one that reads the whole workspace may look.
 	scopes := []string{"workflow:read", "workflow:write", "workflow:run", "workflow:activate"}
 	agent := mintScopedKey(t, server, owner, "agent", map[string]any{"scopes": scopes})
 	bound := mintScopedKey(t, server, owner, "bound", map[string]any{"scopes": scopes, "workflowId": id})
@@ -216,5 +216,109 @@ func TestStagingAPI(t *testing.T) {
 	}
 	if status := server.callJSON(t, http.MethodGet, "/api/v1/workflows/"+plain+"/staging", owner, nil, http.StatusOK); status["stageable"] != false {
 		t.Errorf("a workflow without an endpoint: %v", status)
+	}
+}
+
+// An agent's key stages, promotes, goes back and stops the workflows it made.
+// It gives staging nothing that is production's, and makes nothing live that an
+// agent may not run.
+func TestAnAgentStagesTheWorkflowsItMade(t *testing.T) {
+	server, keys := commandsAPI(t, node.AvailabilityRules{})
+	owner := keys["owner"]
+	credential := func(name string, domains ...string) string {
+		id, _ := server.callJSON(t, http.MethodPost, "/api/v1/credentials", owner, map[string]any{
+			"name": name, "type": "httpHeaderAuth", "fields": map[string]string{"name": "X-Key", "value": "the-secret"}, "allowedDomains": domains,
+		}, http.StatusCreated)["id"].(string)
+		return id
+	}
+	live, test, anywhere := credential("Live", "example.com"), credential("Test", "example.com"), credential("Sent anywhere")
+	scopes := []string{"workflow:read", "workflow:write", "workflow:run", "workflow:activate"}
+	agent := mintScopedKey(t, server, owner, "agent", map[string]any{"scopes": scopes})
+	writer := mintScopedKey(t, server, owner, "writer", map[string]any{"scopes": scopes[:3]})
+	draft := func(path string) any {
+		document := stagedWorkflow(live)
+		document.Nodes, document.Connections = document.Nodes[:2], document.Connections[:1]
+		document.Nodes[0].Parameters["path"] = path
+		return workflowDraft(document)
+	}
+	made, _ := server.callJSON(t, http.MethodPost, "/api/v1/workflows", agent, draft("/agent"), http.StatusCreated)["id"].(string)
+	owners, _ := server.callJSON(t, http.MethodPost, "/api/v1/workflows", owner, draft("/owner"), http.StatusCreated)["id"].(string)
+	path := "/api/v1/workflows/" + made
+	choose := func(from, to string) map[string]any {
+		return map[string]any{"credentials": map[string]string{from: to}}
+	}
+	stage := func(key string, body any, status int, says string) {
+		t.Helper()
+		if got := server.call(t, http.MethodPut, path+"/staging", key, body); got.Code != status || !strings.Contains(got.Body.String(), says) {
+			t.Errorf("PUT %v = %d %s, want %d that says %q", body, got.Code, got.Body, status, says)
+		}
+	}
+
+	stage(agent, map[string]any{}, http.StatusUnprocessableEntity, "staging.missing")
+	stage(agent, choose(live, live), http.StatusForbidden, "Only a person")
+	stage(agent, map[string]any{"credentials": map[string]string{live: test, test: live}}, http.StatusForbidden, "Only a person")
+	stage(agent, map[string]any{"credentials": map[string]string{live: test}, "allow": []string{"files"}}, http.StatusForbidden, "allow files")
+	stage(agent, choose(live, anywhere), http.StatusForbidden, "A person has to")
+	stage(writer, choose(live, test), http.StatusForbidden, "cannot use staging")
+	if status := server.callJSON(t, http.MethodGet, path+"/staging", agent, nil, http.StatusOK); status["active"] != false {
+		t.Fatalf("after the refusals: %v", status)
+	}
+
+	revision := func(key string, path, name string) string {
+		t.Helper()
+		version, _ := server.callJSON(t, http.MethodGet, path, key, nil, http.StatusOK)[name].(map[string]any)
+		id, _ := version["id"].(string)
+		return id
+	}
+	save := func(key string, document any) {
+		t.Helper()
+		server.callJSON(t, http.MethodPut, path, key, document, http.StatusOK)
+	}
+	first := revision(agent, path, "latestVersion")
+	stage(agent, choose(live, test), http.StatusOK, `"active":true`)
+	server.callJSON(t, http.MethodPost, path+"/staging/promote", agent, nil, http.StatusOK)
+	if got := revision(agent, path, "activeVersion"); got != first {
+		t.Errorf("promoted %q, want %q", got, first)
+	}
+	save(agent, draft("/agent/v2"))
+	stage(agent, map[string]any{}, http.StatusOK, `"active":true`)
+	second := revision(agent, path, "latestVersion")
+	server.callJSON(t, http.MethodPost, path+"/staging/promote", agent, map[string]any{"versionId": second}, http.StatusOK)
+	server.callJSON(t, http.MethodPost, path+"/rollback", agent, nil, http.StatusOK)
+	if got := revision(agent, path, "activeVersion"); got != first {
+		t.Errorf("went back to %q, want %q", got, first)
+	}
+
+	// What a person shared stays shared, and what a person put there that an agent
+	// may not run is a person's to stage and to put live.
+	stage(owner, choose(live, live), http.StatusOK, `"active":true`)
+	stage(agent, map[string]any{}, http.StatusOK, `"active":true`)
+	save(owner, workflowDraft(stagedWorkflow(live)))
+	stage(agent, map[string]any{}, http.StatusUnprocessableEntity, "commands")
+	stage(owner, map[string]any{"allow": []string{"commands"}}, http.StatusOK, `"active":true`)
+	stage(agent, map[string]any{}, http.StatusForbidden, "A person has to")
+	if got := server.call(t, http.MethodPost, path+"/staging/promote", agent, nil); got.Code != http.StatusForbidden || !strings.Contains(got.Body.String(), "A person has to") {
+		t.Errorf("promoting a person's command: %d %s", got.Code, got.Body)
+	}
+	if got := revision(agent, path, "activeVersion"); got != first {
+		t.Errorf("production runs %q after the refusal, want %q", got, first)
+	}
+	server.callJSON(t, http.MethodPost, path+"/staging/promote", owner, nil, http.StatusOK)
+	save(agent, draft("/agent/v3"))
+	stage(agent, map[string]any{}, http.StatusOK, `"active":true`)
+	server.callJSON(t, http.MethodPost, path+"/staging/promote", agent, nil, http.StatusOK)
+	if got := server.call(t, http.MethodPost, path+"/rollback", agent, nil); got.Code != http.StatusForbidden {
+		t.Errorf("going back to a person's command: %d %s", got.Code, got.Body)
+	}
+	server.callJSON(t, http.MethodDelete, path+"/staging", agent, nil, http.StatusOK)
+
+	for _, try := range [][2]string{{http.MethodPut, "/staging"}, {http.MethodDelete, "/staging"}, {http.MethodPost, "/staging/promote"}, {http.MethodPost, "/rollback"}} {
+		var body any
+		if try[0] == http.MethodPut {
+			body = choose(live, test)
+		}
+		if got := server.call(t, try[0], "/api/v1/workflows/"+owners+try[1], agent, body); got.Code != http.StatusForbidden || !strings.Contains(got.Body.String(), "made itself") {
+			t.Errorf("the owner's workflow: %s %s = %d %s", try[0], try[1], got.Code, got.Body)
+		}
 	}
 }

@@ -28,6 +28,7 @@
 		getImportDiagnostics,
 		worstSeverity
 	} from '#lib/workflow-editor/import-diagnostics.js';
+	import { importReason } from '#lib/workflow-editor/import-reasons.svelte.js';
 	import {
 		TILE,
 		attachmentPorts,
@@ -513,7 +514,7 @@
 				type="button"
 				data-import-diagnostic={importSeverity}
 				class="nodrag absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full border-2 px-1 text-(length:--kf-text-2xs) font-semibold {importBadgeClass}"
-				title={importIssues.map((issue) => `${DIAGNOSTIC_SEVERITY_LABELS[issue.severity]}: ${issue.reason}`).join(' · ')}
+				title={importIssues.map((issue) => `${DIAGNOSTIC_SEVERITY_LABELS[issue.severity]()}: ${importReason(issue.reason)}`).join(' · ')}
 				aria-label={m.canvas_node_import_badge_aria({ summary: diagnosticSummaryLabel(importIssues), name: node.name })}
 				onclick={() => importReport?.().openReport()}
 			>

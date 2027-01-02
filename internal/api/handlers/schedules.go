@@ -16,10 +16,12 @@ import (
 
 // ScheduleResource is one cron schedule.
 type ScheduleResource struct {
-	ID           string     `json:"id"`
-	WorkflowID   string     `json:"workflowId"`
-	NodeID       string     `json:"nodeId,omitempty"`
-	Cron         string     `json:"cron"`
+	ID         string `json:"id"`
+	WorkflowID string `json:"workflowId"`
+	NodeID     string `json:"nodeId,omitempty"`
+	Cron       string `json:"cron"`
+	// Description is what the list shows a person, who rarely reads cron.
+	Description  string     `json:"description,omitempty" doc:"When it runs, in plain words, with what it counts (every 2 days). It names no zone."`
 	EveryWeeks   int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
 	EveryDays    int        `json:"everyDays,omitempty" doc:"The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month."`
 	EveryMonths  int        `json:"everyMonths,omitempty" doc:"The same in months, for a number of months that doesn't go evenly into a year, such as 5."`
@@ -100,6 +102,7 @@ type createdScheduleOutput struct {
 type listSchedulesInput struct {
 	Limit  int    `query:"limit" minimum:"1" maximum:"500" doc:"Maximum schedules to return (default 100)"`
 	Cursor string `query:"cursor" doc:"Opaque cursor from the previous page's X-Next-Cursor header"`
+	Locale string `query:"locale" enum:"en,id" default:"en" doc:"Language of each description"`
 }
 
 type scheduleListOutput struct {
@@ -207,7 +210,7 @@ func (handler *Schedules) List(ctx context.Context, input *listSchedulesInput) (
 	}
 	resources := make([]ScheduleResource, 0, len(page.Schedules))
 	for _, schedule := range page.Schedules {
-		resources = append(resources, scheduleResource(schedule))
+		resources = append(resources, scheduleResource(schedule, input.Locale))
 	}
 	return &scheduleListOutput{Body: resources, NextCursor: page.NextCursor}, nil
 }
@@ -233,7 +236,7 @@ func (handler *Schedules) Create(ctx context.Context, input *createScheduleInput
 	}
 	return &createdScheduleOutput{
 		Status: http.StatusCreated, Location: "/api/v1/schedules/" + schedule.ID,
-		Body: scheduleResource(schedule),
+		Body: scheduleResource(schedule, ""),
 	}, nil
 }
 
@@ -252,7 +255,7 @@ func (handler *Schedules) Update(ctx context.Context, input *updateScheduleInput
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &scheduleOutput{Body: scheduleResource(schedule)}, nil
+	return &scheduleOutput{Body: scheduleResource(schedule, "")}, nil
 }
 
 // Delete removes a schedule.
@@ -336,10 +339,12 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 // keeps its zone beside the expression, so the expression goes out with the zone
 // in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
 // read as 09:00 UTC, and became that when the caller sent the schedule back.
-func scheduleResource(schedule repository.Schedule) ScheduleResource {
+func scheduleResource(schedule repository.Schedule, locale string) ScheduleResource {
+	// An expression the parser no longer takes is listed without words.
+	description, _ := scheduler.DescribeEvery(schedule.Cron, schedule.Every, string(repository.CountedIn(schedule.Cron)), locale)
 	resource := ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Description: description, Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}

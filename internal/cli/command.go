@@ -151,6 +151,7 @@ func registry() []Verb {
 	verbs = append(verbs, workflowVerbs()...)
 	verbs = append(verbs, workflowEditVerbs()...)
 	verbs = append(verbs, stagingVerbs()...)
+	verbs = append(verbs, workflowCanvasVerbs()...)
 	verbs = append(verbs, workflowDocumentVerbs()...)
 	verbs = append(verbs, runVerbs()...)
 	verbs = append(verbs, execVerbs()...)

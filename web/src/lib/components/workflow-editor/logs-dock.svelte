@@ -64,6 +64,7 @@
 		chatMemoryMinutes = null,
 		chatResponseNodes = false,
 		dirty = false,
+		unsaved = dirty,
 		running = false,
 		onSendChat,
 		onLoadChatRun,
@@ -94,6 +95,8 @@
 		/** The chat trigger answers through Respond to Chat nodes (response mode responseNodes). */
 		chatResponseNodes?: boolean;
 		dirty?: boolean;
+		/** The changes wait for somebody to save them: autosave is off, or does not get through. */
+		unsaved?: boolean;
 		/** A run of this workflow is in flight, whoever started it. */
 		running?: boolean;
 		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void) => Promise<ExecutionResource>;
@@ -499,7 +502,7 @@
 					onfocusin={() => (pane = 'chat')}
 					onpointerdown={() => (pane = 'chat')}
 				>
-					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} {unsaved} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

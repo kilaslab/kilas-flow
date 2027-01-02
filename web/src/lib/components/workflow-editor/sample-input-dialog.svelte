@@ -4,12 +4,14 @@
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { answersFrom, submissionItem, type FormAnswers, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
 	import { parseSampleInput } from '#lib/workflow-editor/sample-input.js';
 
 	import CodeEditor from './code-editor.svelte';
 	import FormSampleFields from './form-sample-fields.svelte';
+	import ListenForRequest from './listen-for-request.svelte';
 
 	/**
 	 * The sample request a manual run of a webhook trigger starts from
@@ -23,6 +25,7 @@
 		name,
 		initial,
 		form = null,
+		listen = null,
 		onRun
 	}: {
 		open: boolean;
@@ -32,6 +35,8 @@
 		initial: string | undefined;
 		/** The form's questions, when the trigger is one, and its public page: `url` once saved, answering while `live`. */
 		form?: { fields: FormSampleField[]; url: string | null; live: boolean } | null;
+		/** Set while the trigger can wait for one real request: its workflow is saved and not active. */
+		listen?: { workflowId: string; nodeId: string; onPrepare: () => Promise<boolean> } | null;
 		onRun: (text: string, input: Record<string, unknown>) => void;
 	} = $props();
 
@@ -41,12 +46,22 @@
 	let answers = $state.raw<FormAnswers>({});
 	let missing = $state<string[]>([]);
 	let element = $state<HTMLFormElement>();
+	/** Said over the sample once it is a request that really came. */
+	let arrived = $state<string | null>(null);
+
+	function take(request: unknown, files: number) {
+		text = pretty(request);
+		problem = null;
+		const time = new Intl.DateTimeFormat(dateLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date());
+		arrived = files > 0 ? `${m.editor_listen_got({ time })} ${m.editor_listen_files()}` : m.editor_listen_got({ time });
+	}
 
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
 			text = initial ?? '';
 			problem = null;
+			arrived = null;
 			asJson = false;
 			missing = [];
 			if (form) answers = answersFrom(form.fields, initial);
@@ -96,7 +111,9 @@
 			{#if form && !asJson}
 				<FormSampleFields fields={form.fields} bind:answers {missing} />
 			{:else}
+				{#if listen && !form}<ListenForRequest {...listen} onRequest={take} />{/if}
 				<div class="grid min-w-0 gap-2">
+					{#if arrived}<p role="status" class="text-xs text-success" data-testid="sample-input-arrived">{arrived}</p>{/if}
 					<label for="sample-input-json" class="text-sm font-medium">{form ? m.editor_form_test_json_label() : m.editor_sample_input_label()}</label>
 					{#key name}
 						<CodeEditor

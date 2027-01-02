@@ -174,6 +174,12 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"lists endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", reader, 0, ""},
 		{"lists notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", reader, 0, ""},
 		{"runs a workflow", http.MethodPost, "/api/v1/workflows/wf_1/run", runner, 0, ""},
+		{"waits for a test request", http.MethodPost, "/api/v1/workflows/wf_1/webhooks/node_1/listen", runner, 0, ""},
+		// Both verbs answer with the request, so neither may take a scope the other refuses.
+		{"run reads the test request too", http.MethodGet, "/api/v1/workflows/wf_1/webhooks/node_1/listen", runner, 0, ""},
+		{"read cannot wait for a test request", http.MethodPost, "/api/v1/workflows/wf_1/webhooks/node_1/listen", reader, http.StatusForbidden, "cannot run workflows"},
+		{"read cannot stop such a wait", http.MethodDelete, "/api/v1/workflows/wf_1/webhooks/node_1/listen", reader, http.StatusForbidden, "cannot run workflows"},
+		{"reads the test request", http.MethodGet, "/api/v1/workflows/wf_1/webhooks/node_1/listen", reader, 0, ""},
 		{"runs an unsaved draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", editor, 0, ""},
 		{"lists datastores", http.MethodGet, "/api/v1/datastores", datastoreReader, 0, ""},
 		{"reads a datastore", http.MethodGet, "/api/v1/datastores/ds_1", datastoreReader, 0, ""},

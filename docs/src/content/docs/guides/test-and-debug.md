@@ -21,14 +21,14 @@ not have to be active.
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
 previous nodes**, in the right-click menu, stops just before it. Both start with the data
-of your last run and use its outputs where nothing changed, so press **Execute** once
-first. **Stop run** ends a run.
+of your last run and use its outputs where nothing changed. The steps after it can still be
+empty, so you can build on real data one step at a time. **Stop run** ends a run.
 
 ![The right-click menu of a node: 1, Pin data. 2, Execute step. 3, Execute previous nodes](../../../assets/guides/node-menu-light.webp)
 
-These are real runs: a node that sends a message sends it. The **Test run** button with
-the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
-API or an IF node acts on the mark.
+These are real runs: a node that sends a message sends it. The **Test mode** switch,
+where the toolbar shows it, only marks your runs as tests. [Test runs](/guides/test-runs/)
+says how your API or an IF node acts on the mark.
 
 ## Read what a node did
 

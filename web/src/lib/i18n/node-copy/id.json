@@ -239,7 +239,7 @@
 		"The language of the names of months and weekdays, as in MMMM and cccc.": "Bahasa untuk nama bulan dan hari, seperti di MMMM dan cccc.",
 		"Luxon's format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time, ZZ for an offset such as +07:00, X for Unix seconds. Text inside single quotes is kept as written.": "Kode format Luxon: yyyy-MM-dd untuk tanggal, cccc untuk nama hari, HH:mm untuk jam, ZZ untuk selisih zona waktu seperti +07:00, X untuk detik Unix. Teks di dalam tanda kutip satu ditulis apa adanya.",
 		"Timezone": "Zona waktu",
-		"IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. With UTC, days and hours count in the offset the date came with.": "Nama zona IANA, misalnya UTC atau Asia/Jakarta. Hanya dipakai untuk tanggal yang tidak membawa zona waktunya sendiri. Kalau UTC, hari dan jam dihitung di zona waktu bawaan tanggalnya.",
+		"IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. With UTC, days and hours count in the offset the date came with. A new step starts with the workflow's own zone.": "Nama zona IANA, misalnya UTC atau Asia/Jakarta. Hanya dipakai untuk tanggal yang tidak membawa zona waktunya sendiri. Kalau UTC, hari dan jam dihitung di zona waktu bawaan tanggalnya. Langkah baru mulai dengan zona waktu otomasi ini.",
 		"Output field": "Field hasil",
 		"Which field on the outgoing item the result is written to.": "Field di item hasil tempat nilainya disimpan.",
 		"Write milliseconds": "Tulis milidetik",

@@ -3638,7 +3638,7 @@ export interface RunWorkflowInputBody {
   readonly $schema?: string;
   /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
   destinationMode?: RunWorkflowInputBodyDestinationMode;
-  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph. */
   destinationNodeId?: string;
   /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
@@ -3685,6 +3685,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** When it runs, in plain words, with what it counts (every 2 days). It names no zone. */
+  description?: string;
   /** The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. */
   everyDays?: number;
   /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */
@@ -3906,6 +3908,19 @@ export interface StagingResource {
   staged?: StagingVersionResource;
   stagedAt?: string;
   workflowId: string;
+}
+
+export interface StartWebhookListenInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Start over: forget a request that came already, and wait for the next one */
+  restart?: boolean;
+  /**
+     * How long to wait for the request. 300 when it is left out.
+     * @minimum 10
+     * @maximum 900
+     */
+  seconds?: number;
 }
 
 export interface StreamTicketResource {
@@ -4256,6 +4271,39 @@ export interface VariableResource {
   updatedAt: string;
   /** Plain text, stored unencrypted. Never put a secret here: use a credential. */
   value: string;
+}
+
+/**
+ * none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request.
+ */
+export type WebhookListenResourceState = typeof WebhookListenResourceState[keyof typeof WebhookListenResourceState];
+
+
+export const WebhookListenResourceState = {
+  none: 'none',
+  waiting: 'waiting',
+  received: 'received',
+} as const;
+
+export interface WebhookListenResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** When the window closes or, once a request came, until when it is kept */
+  expiresAt?: string;
+  /** How many files the request had. They are not kept. */
+  files?: number;
+  /** The HTTP methods the trigger takes */
+  methods: string[];
+  /** The trigger node */
+  nodeId: string;
+  /** When the request came */
+  receivedAt?: string;
+  /** The request as the trigger hands it to the workflow. Secrets in it, such as an Authorization header, read [redacted]. Send it as input to POST /workflows/{id}/run to try the workflow with it. */
+  request?: unknown;
+  /** none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request. */
+  state: WebhookListenResourceState;
+  /** The trigger's address, the same one that answers once the workflow is active */
+  url: string;
 }
 
 /**
@@ -5198,7 +5246,17 @@ export type ListSchedulesParams = {
   limit?: number;
   /** Opaque cursor from the previous page's X-Next-Cursor header */
   cursor?: string;
+  /** Language of each description */
+  locale?: ListSchedulesLocale;
 };
+
+export type ListSchedulesLocale = typeof ListSchedulesLocale[keyof typeof ListSchedulesLocale];
+
+
+export const ListSchedulesLocale = {
+  en: 'en',
+  id: 'id',
+} as const;
 
 export type PreviewScheduleParams = {
   /** Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix */
@@ -13153,4 +13211,162 @@ export const listWorkflowWebhooks = async (id: string, options?: RequestInit): P
 
   const data: listWorkflowWebhooksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listWorkflowWebhooksResponse
+}
+
+
+
+export type stopWebhookListenResponse204 = {
+  data: void
+  status: 204
+}
+
+export type stopWebhookListenResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type stopWebhookListenResponseSuccess = (stopWebhookListenResponse204) & {
+  headers: Headers;
+};
+export type stopWebhookListenResponseError = (stopWebhookListenResponseDefault) & {
+  headers: Headers;
+};
+
+export type stopWebhookListenResponse = (stopWebhookListenResponseSuccess | stopWebhookListenResponseError)
+
+export const getStopWebhookListenUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Closes the window and deletes the request it got. Does nothing when there is none.
+ * @summary Stop waiting for a test request
+ */
+export const stopWebhookListen = async (id: string,
+    nodeId: string, options?: RequestInit): Promise<stopWebhookListenResponse> => {
+
+  const res = await fetch(getStopWebhookListenUrl(id,nodeId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stopWebhookListenResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as stopWebhookListenResponse
+}
+
+
+
+export type getWebhookListenResponse200 = {
+  data: WebhookListenResource
+  status: 200
+}
+
+export type getWebhookListenResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getWebhookListenResponseSuccess = (getWebhookListenResponse200) & {
+  headers: Headers;
+};
+export type getWebhookListenResponseError = (getWebhookListenResponseDefault) & {
+  headers: Headers;
+};
+
+export type getWebhookListenResponse = (getWebhookListenResponseSuccess | getWebhookListenResponseError)
+
+export const getGetWebhookListenUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.
+ * @summary Read the test request a webhook got
+ */
+export const getWebhookListen = async (id: string,
+    nodeId: string, options?: RequestInit): Promise<getWebhookListenResponse> => {
+
+  const res = await fetch(getGetWebhookListenUrl(id,nodeId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getWebhookListenResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getWebhookListenResponse
+}
+
+
+
+export type listenForWebhookRequestResponse200 = {
+  data: WebhookListenResource
+  status: 200
+}
+
+export type listenForWebhookRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listenForWebhookRequestResponseSuccess = (listenForWebhookRequestResponse200) & {
+  headers: Headers;
+};
+export type listenForWebhookRequestResponseError = (listenForWebhookRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type listenForWebhookRequestResponse = (listenForWebhookRequestResponseSuccess | listenForWebhookRequestResponseError)
+
+export const getListenForWebhookRequestUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say. The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.
+ * @summary Wait for one test request
+ */
+export const listenForWebhookRequest = async (id: string,
+    nodeId: string,
+    startWebhookListenInputBody?: NonReadonly<StartWebhookListenInputBody>, options?: RequestInit): Promise<listenForWebhookRequestResponse> => {
+
+  const res = await fetch(getListenForWebhookRequestUrl(id,nodeId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', startWebhookListenInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listenForWebhookRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listenForWebhookRequestResponse
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { boxAround, boxReaching, fitPadding, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, toolbarShift, viewportClearOfMinimap, viewportRevealing } from './canvas-chrome';
+import { boxAround, boxReaching, fitPadding, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, sameView, showsBox, showsMinimap, toolbarShift, viewportClearOfMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -131,6 +131,21 @@ describe('viewportRevealing', () => {
 
 	it('does nothing before the canvas has a size', () => {
 		expect(viewportRevealing(tile, { x: -5000, y: 0, zoom: 1 }, { width: 0, height: 0 })).toBeNull();
+	});
+});
+
+describe('showsBox', () => {
+	const area = { width: 800, height: 600 };
+	const box = { x: 100, y: 100, width: 400, height: 300 };
+	it('is for a box that is all in view, at the view\'s zoom', () => {
+		expect(showsBox(box, { x: 0, y: 0, zoom: 1 }, area)).toBe(true);
+		expect(showsBox(box, { x: 0, y: 0, zoom: 1 }, { ...area, height: 390 })).toBe(false);
+		expect(showsBox(box, { x: 0, y: 0, zoom: 0.9 }, { ...area, height: 390 })).toBe(true);
+		expect(showsBox(box, { x: -101, y: 0, zoom: 1 }, area)).toBe(false);
+	});
+	it('goes with sameView, which forgives what nobody sees', () => {
+		expect(sameView({ x: 0.4, y: 0, zoom: 1 }, { x: 0, y: 0.3, zoom: 1.001 })).toBe(true);
+		expect(sameView({ x: 0, y: 3, zoom: 1 }, { x: 0, y: 0, zoom: 1 })).toBe(false);
 	});
 });
 

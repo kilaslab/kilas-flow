@@ -1317,6 +1317,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepListens(ctx, workflows, 10*time.Minute, log, nil)
 	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
@@ -1415,6 +1416,8 @@ func run(args []string) error {
 		ImportMemory:      memory / importShare,
 		Schedules:         schedules,
 		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		WebhookListens:    workflows,
+		CanListen:         webhookTriggers.Listens,
 		CredentialRepairs: repository.NewPollCursorStore(db.DB),
 		Variables:         variables,
 		EndpointKeys:      endpointKeys,
