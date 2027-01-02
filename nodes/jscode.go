@@ -100,8 +100,8 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 		return errors.New("the code is empty")
 	}
 	mode := textParameter(n.Parameters, "mode")
-	if mode != "" && mode != CodeModeAllItems && mode != CodeModeEachItem {
-		return fmt.Errorf("mode %q is neither %s nor %s", mode, CodeModeAllItems, CodeModeEachItem)
+	if err := checkCodeMode(mode); err != nil {
+		return err
 	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))
 	return err
@@ -187,6 +187,11 @@ func (executor *JSCodeExecutor) Execute(ctx context.Context, ir workflow.IRNode,
 	if err == nil {
 		err = keepStaticData(ctx, request, ir.Name, result.StaticData)
 	}
+	return codeOutput(ir, mode, result, err)
+}
+
+// codeOutput is what a Code node answers with for what became of its code.
+func codeOutput(ir workflow.IRNode, mode jsrun.Mode, result jsrun.Result, err error) (workflow.NodeOutput, error) {
 	if err != nil {
 		err = fmt.Errorf("node %q: %w", ir.Name, err)
 		if mode != jsrun.ModeEachItem && failedInTheCode(err) {

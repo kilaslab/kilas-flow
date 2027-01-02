@@ -376,8 +376,15 @@ func TestTheGeneratedCataloguePagesHoldTheLiveCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list the node pages: %v", err)
 	}
-	if len(nodePages) != total.Types {
-		t.Errorf("reference/nodes/ holds %d pages for %d node types", len(nodePages), total.Types)
+	// What is being tried out has a page and is not in the counts.
+	trials := map[string]struct{}{}
+	for _, definition := range registry.List() {
+		if definition.Trial {
+			trials[definition.Type] = struct{}{}
+		}
+	}
+	if len(nodePages) != total.Types+len(trials) {
+		t.Errorf("reference/nodes/ holds %d pages for %d node types and %d that are being tried out", len(nodePages), total.Types, len(trials))
 	}
 
 	credentialTypes, err := os.ReadFile(filepath.Join(root, "docs", "src", "content", "docs", "reference", "credential-types.md"))

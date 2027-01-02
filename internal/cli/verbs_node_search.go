@@ -60,6 +60,10 @@ type nodeMatch struct {
 	Credentials []string `json:"credentials,omitempty"`
 	// Trigger marks a type that starts a workflow and takes no connection.
 	Trigger bool `json:"trigger,omitempty"`
+	// Unavailable is why this server does not run the type, and Trial marks an
+	// experiment.
+	Unavailable string `json:"unavailable,omitempty"`
+	Trial       bool   `json:"trial,omitempty"`
 
 	score   int
 	version float64
@@ -78,6 +82,8 @@ type catalogueNode struct {
 	Credentials []struct {
 		Type string `json:"type"`
 	} `json:"credentials"`
+	Unavailable string `json:"unavailable"`
+	Trial       bool   `json:"trial"`
 }
 
 // nodeSearchHidden are types no person or agent adds to a workflow: what an
@@ -141,6 +147,7 @@ func searchNodes(items []json.RawMessage, query, category string) []nodeMatch {
 		match := nodeMatch{
 			Type: node.Type, Version: node.Version, DisplayName: node.DisplayName,
 			Description: node.Description, Category: node.Category,
+			Unavailable: node.Unavailable, Trial: node.Trial,
 			Trigger: node.Category == "Triggers", score: score, version: nodeVersion(item),
 		}
 		for _, credential := range node.Credentials {
@@ -161,6 +168,9 @@ func searchNodes(items []json.RawMessage, query, category string) []nodeMatch {
 	sort.Slice(matches, func(left, right int) bool {
 		if matches[left].score != matches[right].score {
 			return matches[left].score > matches[right].score
+		}
+		if off := matches[left].Unavailable != ""; off != (matches[right].Unavailable != "") {
+			return !off
 		}
 
 		return matches[left].Type < matches[right].Type

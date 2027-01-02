@@ -121,6 +121,7 @@ import Waypoints from '@lucide/svelte/icons/waypoints';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Wind from '@lucide/svelte/icons/wind';
 import Workflow from '@lucide/svelte/icons/workflow';
+import Worm from '@lucide/svelte/icons/worm';
 import Wrench from '@lucide/svelte/icons/wrench';
 import Zap from '@lucide/svelte/icons/zap';
 
@@ -405,6 +406,7 @@ const GLYPHS: Record<string, Component> = {
 	webhook: Webhook,
 	wind: Wind,
 	workflow: Workflow,
+	worm: Worm,
 	wrench: Wrench,
 	zap: Zap
 };

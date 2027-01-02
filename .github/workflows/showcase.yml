@@ -68,6 +68,10 @@ jobs:
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
 
+      # Python runs only in a worker that the kernel confines wholly, and Ubuntu keeps
+      # user namespaces from programs it does not know.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # Not a gate: a surface that fails to render loses its picture, not the
       # others theirs. The run's own output is committed beside the pictures as
       # capture.log, so a failed surface can be read without downloading logs.

@@ -131,6 +131,29 @@ jobs:
           go-version-file: go.mod
       - run: make goja-test
 
+  # Nor does it reach third_party/go-python. Python runs only in a worker that the
+  # kernel confines wholly, and Ubuntu keeps user namespaces from programs it does not
+  # know, so they are allowed here: elsewhere the tests of those workers are skipped.
+  python:
+    name: Python engine (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          # Other machine code, assembled by another program.
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: make python-test
+        env:
+          JSWORKER_EXPECT_CONFINED: "1"
+
   test:
     name: Go tests
     runs-on: ubuntu-latest
@@ -683,6 +706,10 @@ jobs:
       - name: Install Playwright browsers
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium webkit
+
+      # Python runs only in a worker that the kernel confines wholly, and Ubuntu keeps
+      # user namespaces from programs it does not know.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # Builds once in global-setup, then boots one isolated instance per
       # test — the same command a laptop runs. global-setup writes only

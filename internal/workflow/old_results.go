@@ -258,7 +258,7 @@ func readsPlace(value any) bool {
 // item (engine.BatchFailure). On the error output it held the error alone, also where
 // the batch was one item.
 var oneErrorForAll = map[string]bool{
-	"kilasflow.jsCode": true, "kilasflow.executeCommand": true, "kilasflow.sendEvent": true,
+	"kilasflow.jsCode": true, "kilasflow.pyCode": true, "kilasflow.executeCommand": true, "kilasflow.sendEvent": true,
 	"kilasflow.airtable": true, "kilasflow.googleSheets": true,
 }
 

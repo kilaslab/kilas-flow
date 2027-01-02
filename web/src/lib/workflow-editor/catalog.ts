@@ -8,7 +8,8 @@ import { resolvedPorts } from './ports';
  * Node types the registry carries only so an import stays visible.
  *
  * `kilasflow.unsupported` is the placeholder an unmappable imported node
- * becomes and `kilasflow.foreignCode` holds an imported Python Code node. Both
+ * becomes and `kilasflow.foreignCode` holds a Python Code node imported where
+ * Python does not run. Both
  * refuse at compile time by construction, so adding one from the picker can
  * only produce a workflow that cannot be activated — which is exactly what the
  * picker must not offer. (A JavaScript body in `kilasflow.foreignCode`, from a
@@ -179,6 +180,16 @@ export function roleLabel(name: string, kind: string, optionLabel: string): stri
 		default:
 			return m.canvas_picker_role_mode({ name, mode: optionLabel });
 	}
+}
+
+/**
+ * The node a search asks for that this server could run as an experiment and does
+ * not, so that the picker says so rather than that there is none.
+ */
+export function switchedOffTrial(definitions: Definition[], query: string): Definition | null {
+	if (query.trim().length < 2) return null;
+	const off = definitions.filter((definition) => definition.trial && definition.unavailable);
+	return searchCatalog(off, query)[0] ?? null;
 }
 
 /** The search box's hint for a slot, in the words the canvas has for it and never the port's own name. */

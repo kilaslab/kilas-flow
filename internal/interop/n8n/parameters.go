@@ -5436,8 +5436,13 @@ func analysedScript(field, source string, mode jsrun.Mode) []Unsupported {
 }
 
 func codeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	language := "javaScript"
+	if node.Type == PyCodeNodeType {
+		// n8n's own word for Python since its version 2.
+		language = "pythonNative"
+	}
 	parameters := map[string]any{
-		"language": defaultString(stringParameter(node.Parameters, "language"), "javaScript"),
+		"language": defaultString(stringParameter(node.Parameters, "language"), language),
 		"mode":     defaultString(stringParameter(node.Parameters, "mode"), "runOnceForAllItems"),
 	}
 	// The source goes back exactly as it arrived, which is the point of having

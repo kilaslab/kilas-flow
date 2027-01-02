@@ -579,14 +579,19 @@ var mappings = []mapping{
 	},
 
 	// Code. JavaScript runs, as JavaScript, on the embedded engine; Python is
-	// kept as a first-class placeholder that refuses to run. The second entry
-	// exists so that placeholder exports back as the n8n node it came from.
+	// kept as a first-class placeholder that refuses to run, or runs where the
+	// operator switched it on (pythonMapping). The other entries exist so that
+	// each exports back as the n8n node it came from.
 	{
 		n8nType: "n8n-nodes-base.code", kilasType: JSCodeNodeType, kilasVersion: workflow.V(1),
 		kilasTypeFor: codeKilasType, exportTypeVersion: 2, toKilas: codeToKilas, toN8N: codeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.code", kilasType: ForeignCodeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toN8N: codeToN8N, exportOnly: true,
+	},
+	{
+		n8nType: "n8n-nodes-base.code", kilasType: PyCodeNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, toN8N: codeToN8N, exportOnly: true,
 	},
 	// The legacy Function nodes. Their JavaScript is real JavaScript written
@@ -2134,6 +2139,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 			nodes = append(nodes, converted)
 			continue
 		}
+		entry = pythonMapping(entry, node, catalog)
 		// A mapped node the source variant disqualifies: imported as the
 		// target it would run a workflow the author never wrote, so it
 		// arrives as the same placeholder an unmapped node does.

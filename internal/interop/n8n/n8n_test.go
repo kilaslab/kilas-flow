@@ -825,6 +825,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.apiTemplateIo ↔ kilasflow.apiTemplateIo",
 		"n8n-nodes-base.code ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.code ↔ kilasflow.jsCode",
+		"n8n-nodes-base.code ↔ kilasflow.pyCode",
 		"n8n-nodes-base.compareDatasets ↔ kilasflow.compareDatasets",
 		"n8n-nodes-base.compression ↔ kilasflow.compression",
 		"n8n-nodes-base.convertToFile ↔ kilasflow.convertToFile",

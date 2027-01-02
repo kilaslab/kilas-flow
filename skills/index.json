@@ -435,6 +435,7 @@
         "kilasflow.code",
         "kilasflow.foreignCode",
         "kilasflow.jsCode",
+        "kilasflow.pyCode",
         "kilasflow.unsupported"
       ],
       "expressionRoots": [

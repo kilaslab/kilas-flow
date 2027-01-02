@@ -34,10 +34,11 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 WORKDIR /src
 
-# go.mod replaces goja with the copy in third_party, so its own go.mod is needed
-# before the modules can be resolved.
+# go.mod replaces goja and go-python with the copies in third_party, so their own
+# go.mod is needed before the modules can be resolved.
 COPY go.mod go.sum ./
 COPY third_party/goja/go.mod third_party/goja/go.sum ./third_party/goja/
+COPY third_party/go-python/go.mod third_party/go-python/go.sum ./third_party/go-python/
 RUN go mod download
 
 COPY . .

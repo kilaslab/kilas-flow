@@ -118,6 +118,9 @@ nodes:
     - kilasflow.executeCommand=acme
 ```
 
+[Code (Python)](/guides/code-python/) is in the server's own workspace alone as well, and cannot
+be granted.
+
 ## What a tenant sees
 
 The node is not in `GET /api/v1/node-types`. A workflow that has it can be saved as a draft.

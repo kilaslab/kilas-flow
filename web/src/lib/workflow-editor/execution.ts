@@ -189,10 +189,11 @@ export function nodeRunStatus(nodeID: string, runs: Map<string, ExecutionNodeRun
 
 /**
  * The node types that print to a console, which the Console tab is offered
- * for: the JavaScript Code node (`nodes/jscode.go`), and the Coding Agent node
+ * for: the JavaScript Code node (`nodes/jscode.go`), the Python one
+ * (`nodes/pycode.go`), and the Coding Agent node
  * (`nodes/coding_agent.go`), which prints what its agent does.
  */
-const PRINTING_NODE_TYPES = new Set(['kilasflow.jsCode', 'kilasflow.codingAgent']);
+const PRINTING_NODE_TYPES = new Set(['kilasflow.jsCode', 'kilasflow.pyCode', 'kilasflow.codingAgent']);
 
 export function printsToConsole(nodeType: string | undefined): boolean {
 	return nodeType !== undefined && PRINTING_NODE_TYPES.has(nodeType);
