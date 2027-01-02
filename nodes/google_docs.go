@@ -302,6 +302,10 @@ func googleDocumentIDFrom(raw any) (string, error) {
 	if googleDocumentID.MatchString(text) {
 		return text, nil
 	}
+	// A link of Drive's own, such as https://drive.google.com/open?id=…
+	if id := driveID(text); id != text && !strings.Contains(text, "/folders/") && !strings.Contains(text, "docs.google.com/") {
+		return id, nil
+	}
 	return "", fmt.Errorf("%q is neither a Google Docs ID nor a link to a document", text)
 }
 
