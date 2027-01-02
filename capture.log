@@ -30,8 +30,8 @@ Running 47 tests using 2 workers
 [22/47] showcase/shop-backend.spec.ts:164:1 › 50 a backend made of workflows
 [23/47] showcase/shop-backend.spec.ts:223:1 › 55 a request that failed, found, explained and run again
 [24/47] showcase/tour.spec.ts:117:1 › 01 workflows list
-[25/47] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
-[26/47] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
+[25/47] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
+[26/47] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
 [27/47] showcase/tour.spec.ts:143:1 › 05 executions list and one run
 [28/47] showcase/tour.spec.ts:157:1 › 07 credentials
 [29/47] showcase/tour.spec.ts:164:1 › 08 editor embedded in a host page
@@ -53,4 +53,4 @@ Running 47 tests using 2 workers
 [45/47] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [46/47] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [47/47] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  47 passed (2.1m)
+  47 passed (2.4m)
