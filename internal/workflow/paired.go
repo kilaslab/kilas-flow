@@ -1,5 +1,13 @@
 package workflow
 
+// Passed is the nodes in Between.
+func (paired *PairedItem) Passed() []string {
+	if paired.Between == nil {
+		return nil
+	}
+	return *paired.Between
+}
+
 // MadeFrom is the PairedItem of an item that node nodeID made from item, which was
 // at index of its input. Items made from the same one may share it.
 func MadeFrom(nodeID string, item Item, index int) *PairedItem {
