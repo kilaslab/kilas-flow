@@ -198,6 +198,18 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 				"the node before activating.", resource), SeverityBlocking))
 	}
 
+	if version != 0 && version < 4.1 && resource != "spreadsheet" && (operation == "append" || operation == "appendOrUpdate" || operation == "update") {
+		// Until 4.1 a write without a cell format kept the values as they came, so
+		// 0812 stayed 0812. Since then Google reads them as typed, here too.
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		if _, chosen := options["cellFormat"]; !chosen {
+			options["cellFormat"] = "RAW"
+		}
+		parameters["options"] = options
+	}
 	if operation == "read" {
 		if _, present := parameters["combineFilters"]; !present {
 			// The default moved at 4.3, and a native node has the one meaning.
@@ -218,8 +230,37 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 			delete(options, "returnAllMatches")
 			parameters["options"] = options
 		}
+		options, _ := parameters["options"].(map[string]any)
+		filters, _ := node.Parameters["filtersUI"].(map[string]any)
+		if values, _ := filters["values"].([]any); version != 0 && version < 4.6 && len(values) > 1 &&
+			parameters["combineFilters"] == "OR" && options["returnFirstMatch"] == true {
+			issues = append(issues, googleSheetsIssue("options.returnFirstMatch", "until version 4.6 n8n gave the first row that each of these filters "+
+				"finds. This server gives the first row that any of them finds: for the others too, turn off Return only first matching row, "+
+				"or read the sheet with one step for each filter.", SeverityLossy))
+		}
 	}
 	return parameters, issues
+}
+
+// googleSheetsSettings is the node setting a Google Sheets import needs beyond the
+// ones n8n wrote: up to version 4.1 a read ran once for all the items that came in,
+// where later ones, and this server, read for each of them. Those versions looked up
+// every item's filter values in that one read, so a filter with an expression in it
+// still needs each item.
+func googleSheetsSettings(node Node) map[string]any {
+	operation := stringParameter(node.Parameters, "operation")
+	if node.TypeVersion == 0 || node.TypeVersion > 4.1 || stringParameter(node.Parameters, "resource") == "spreadsheet" || operation != "" && operation != "read" {
+		return nil
+	}
+	filters, _ := node.Parameters["filtersUI"].(map[string]any)
+	values, _ := filters["values"].([]any)
+	for _, filter := range values {
+		fields, _ := filter.(map[string]any)
+		if strings.HasPrefix(stringFrom(fields["lookupValue"]), "=") || strings.HasPrefix(stringFrom(fields["lookupColumn"]), "=") {
+			return nil
+		}
+	}
+	return map[string]any{"executeOnce": true}
 }
 
 // stringFrom reads a parameter that may be text.
