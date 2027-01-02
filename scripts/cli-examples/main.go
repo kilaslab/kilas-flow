@@ -553,18 +553,20 @@ func (r *runner) catalogue(root string) error {
 type servedNode struct {
 	Type   string `json:"type"`
 	Source string `json:"source"`
+	Trial  bool   `json:"trial"`
 }
 
 // countServed measures a served catalogue the way shippedcatalogue.Count
 // measures a registry: one pair per entry, one type however many versions it is
 // served at, split by where the node was registered from. A sidecar node is an
-// operator's own installation and belongs to neither side.
+// operator's own installation and belongs to neither side, and a node that is being
+// tried out is off in a default install.
 func countServed(nodes []servedNode) shippedcatalogue.Counts {
 	types := map[string]map[string]struct{}{"builtin": {}, "pack": {}}
 	pairs := map[string]int{}
 	for _, entry := range nodes {
 		seen, counted := types[entry.Source]
-		if !counted {
+		if !counted || entry.Trial {
 			continue
 		}
 		seen[entry.Type] = struct{}{}

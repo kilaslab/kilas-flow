@@ -152,7 +152,7 @@ func TestNothingStays(t *testing.T) {
 		}
 		return executed.Outputs[0]
 	}
-	if random() == random() {
+	if first, second := random(), random(); first == second {
 		t.Error("two runs drew the same numbers")
 	}
 }

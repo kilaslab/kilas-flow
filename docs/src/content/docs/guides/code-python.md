@@ -23,6 +23,8 @@ for item in _items:
 return [{"json": {"customer": name, "total": total}} for name, total in totals.items()]
 ```
 
+![The settings of a Code (Python) node with that code in it](../../../assets/guides/node-code-python-light.webp)
+
 To work on one item at a time, set **Mode** to *Run once for each item* and return one
 item:
 
@@ -65,6 +67,8 @@ plain dict, it becomes the item's `json`. An item you change and return keeps it
 item it came from](/concepts/items-and-lineage/).
 
 What `print()` writes is in the **Console** tab of the node in the run.
+
+![A run with the Python node selected and its Console tab open, which shows what the code printed](../../../assets/guides/python-run-light.webp)
 
 An uncaught exception fails the node, with its message and line. With **On error** set to
 continue, it becomes an item, as in the [JavaScript
