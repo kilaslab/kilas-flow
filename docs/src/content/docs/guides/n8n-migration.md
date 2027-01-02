@@ -217,9 +217,10 @@ that uses something the runtime doesn't have, and names the line.
 [JavaScript code](/guides/code-javascript/#what-is-refused-and-when) lists what is
 refused and what differs.
 
-Python does not run. The node keeps your source, and the workflow can't be activated
-until you rewrite it in JavaScript or use native nodes such as Filter, Set and Aggregate.
-The old Function and Function Item nodes need the same.
+Python runs only if you [switch it on](/guides/code-python/), which is an experiment. The
+import then names each package the code would miss. Otherwise the node keeps your source, and
+the workflow can't be activated until you rewrite it in JavaScript or use native nodes such as
+Filter, Set and Aggregate. The old Function and Function Item nodes always need that.
 
 ### Loops
 

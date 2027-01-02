@@ -446,6 +446,11 @@ describe('a node that does not run on this server', () => {
 		expect(html({ client: seededClient(), definition: { ...WEBHOOK_DEFINITION, unavailable: reason } })).toContain(`This node does not run on this server: ${reason}`);
 		expect(html({ client: seededClient() })).not.toContain('data-node-unavailable');
 	});
+
+	it('marks an experiment as one, whether it runs or not', () => {
+		expect(html({ client: seededClient(), definition: { ...WEBHOOK_DEFINITION, trial: true } })).toContain('data-testid="trial-badge"');
+		expect(html({ client: seededClient() })).not.toContain('data-testid="trial-badge"');
+	});
 });
 
 describe('a required field left empty', () => {

@@ -195,6 +195,10 @@ func ptraceOutcome(pid int, outcome func(error) string) string {
 // that allows user namespaces on a kernel with landlock.
 func TestAConfinedWorkerCannotReachTheServersFilesNetworkOrProcesses(t *testing.T) {
 	t.Run("one call", func(t *testing.T) { testConfinement(t, "probe") })
+	t.Run("with an interpreter of Python in it", func(t *testing.T) {
+		needsPython(t)
+		testConfinement(t, "probe-python")
+	})
 	t.Run("no time zone database", func(t *testing.T) { testConfinement(t, "probe-no-zones") })
 	t.Run("thread by thread", func(t *testing.T) {
 		if raceBuild {
@@ -230,7 +234,7 @@ func testConfinement(t *testing.T, mode string) {
 		_ = sleeper.Wait()
 	})
 
-	pool := newTestPool(t, Options{})
+	pool := newTestPool(t, Options{Python: mode == "probe-python"})
 	pool.mode.Store(mode)
 	pool.env = []string{
 		probeFileVariable + "=" + secret,

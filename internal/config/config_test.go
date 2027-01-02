@@ -1099,6 +1099,11 @@ func TestJavaScriptLimitsMustBePositive(t *testing.T) {
 	}{
 		{"zero timeout", func(c *Code) { c.JavaScriptTimeout = 0 }, "code.javascript_timeout"},
 		{"timeout past the ceiling", func(c *Code) { c.JavaScriptTimeout = 6 * time.Minute }, "at most 5m0s"},
+		{"no time for Python", func(c *Code) { c.PythonTimeout = 0 }, "code.python_timeout"},
+		{"too long for Python", func(c *Code) { c.PythonTimeout = 6 * time.Minute }, "code.python_timeout"},
+		{"less than Python boots in", func(c *Code) { c.PythonMemoryMB = 63 }, "code.python_memory_mb"},
+		{"more than Python can have", func(c *Code) { c.PythonMemoryMB = 2049 }, "code.python_memory_mb"},
+		{"negative Pythons", func(c *Code) { c.PythonMaxConcurrent = -1 }, "code.python_max_concurrent"},
 		{"an unknown engine", func(c *Code) { c.JavaScriptEngine = "v8" }, `code.javascript_engine "v8"`},
 		{"zero input cap", func(c *Code) { c.JavaScriptMaxInputBytes = 0 }, "code.javascript_max_input_bytes"},
 		{"negative output cap", func(c *Code) { c.JavaScriptMaxOutputBytes = -1 }, "code.javascript_max_output_bytes"},

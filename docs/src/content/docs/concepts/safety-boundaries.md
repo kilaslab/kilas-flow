@@ -223,6 +223,21 @@ It is weaker than the built-in engine:
 - A worker can pass its memory limit for a moment.
 - Keeping Node.js patched is up to you.
 
+### Workers of Python
+
+[Python](/guides/code-python/) is off until the operator switches it on, and only the server's own
+workspace has it. Its interpreter is compiled to WebAssembly and from there to Go, so the code's
+memory is apart from the worker's. It is given no file but Python's own library, no connection, no
+process and no thread, and it may ask the server for nothing.
+
+Python is no sandbox either, so the process is the boundary here too. A worker needs Landlock, and either the namespaces or a
+worker user with PID, network and IPC namespaces. Without them Python does not run, and the server
+says so. Each run starts from a clean copy of the interpreter, and a worker never runs two tenants'
+code.
+
+It is an experiment, and nobody independent has reviewed its security yet. Switch it on only where
+you trust everyone who can edit workflows.
+
 ## Coding Agent and Execute Command
 
 [Coding Agent](/guides/coding-agent/#what-keeps-an-agent-in-its-place) runs Claude Code or

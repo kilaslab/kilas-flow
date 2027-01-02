@@ -43,6 +43,8 @@ export interface Definition {
   sharedSettings: PropertyDefinition[] | null;
   source: string;
   subtitle?: string;
+  /** The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on */
+  trial?: boolean;
   type: string;
   unavailable?: string;
   /** Node type version. A decimal such as 1, 4.2, or a YYYYMM value such as 202502. Omit it to use the registered default. */

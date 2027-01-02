@@ -269,6 +269,8 @@ const EXCLUDED: Record<string, string> = {
 	// against a temporary root, escapes and tenant isolation included.
 	'kilasflow.executeCommand@1':
 		'does not run on a server that asks nobody to sign in, as this one; covered in tests/execute-command.spec.ts, nodes/execute_command_test.go and cmd/kilasflow/commands_boot_test.go',
+	'kilasflow.pyCode@1':
+		'an experiment that is off on this server; covered in tests/python-code.spec.ts, nodes/pycode_test.go and cmd/kilasflow/python_boot_test.go',
 	'kilasflow.readWriteFile@1': 'needs files.root, which the e2e server leaves empty; unit-covered in nodes/read_write_file_test.go',
 	// YouTube calls www.googleapis.com only, which the loopback stub cannot
 	// stand in for; unit-covered against a fake YouTube Data API, uploads

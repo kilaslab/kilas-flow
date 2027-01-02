@@ -124,6 +124,7 @@ var leftToTheReport = map[string][]string{
 		"requestTimeoutSeconds", "responseFormat",
 	},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
+	"kilasflow.pyCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
 	"kilasflow.lmChatOpenAi":               {"stream"},

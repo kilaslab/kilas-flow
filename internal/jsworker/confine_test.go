@@ -236,8 +236,17 @@ func TestAReprobeThatFailsCostsNoRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var logs lockedBuffer
 			pool := newTestPool(t, Options{MaxRuns: 1, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
-			pool.readyTimeout = 200 * time.Millisecond
-			reprobing(pool, spawnProfile{asks: "more", apply: apply, gives: confinement{Active: []string{layerNetwork}}, stepsDown: true})
+			// The short wait is for the worker that never says it is ready. The one that
+			// works gets the usual time: Node.js takes longer than this on a busy machine.
+			reprobing(pool, spawnProfile{asks: "more", apply: func(cmd *exec.Cmd) {
+				pool.readyTimeout = 200 * time.Millisecond
+				apply(cmd)
+			}, gives: confinement{Active: []string{layerNetwork}}, stepsDown: true})
+			works := pool.profiles[1].apply
+			pool.profiles[1].apply = func(cmd *exec.Cmd) {
+				pool.readyTimeout = readyTimeout
+				works(cmd)
+			}
 			for attempt := range 2 {
 				time.Sleep(2 * time.Millisecond)
 				if _, err := pool.Run(context.Background(), jsrun.Task{Source: "return items"}); err != nil {

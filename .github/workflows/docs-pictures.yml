@@ -48,6 +48,10 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
 
+      # Python runs only in a worker that the kernel confines wholly, and Ubuntu keeps
+      # user namespaces from programs it does not know.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Take
         env:
           ONLY: ${{ inputs.only }}

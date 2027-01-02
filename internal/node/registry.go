@@ -231,6 +231,10 @@ type Definition struct {
 	// server's own workspace: every other tenant is without it until the
 	// operator grants it by name; see home.go.
 	HomeOnly bool `json:"-"`
+	// Trial marks a built-in that is being tried out: it runs only on a server whose
+	// operator switched it on (Registry.SwitchOn), and a HomeOnly one cannot be
+	// granted to another tenant; see home.go.
+	Trial bool `json:"trial,omitempty" doc:"The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on"`
 	// ToolFormOf names the node type this one is the agent-tool form of. A
 	// tool form runs its base's executor with its base's credentials, so it
 	// can never be visible where its base is not: the registry refuses one
@@ -499,6 +503,9 @@ type Registry struct {
 	// alone; see home.go.
 	home     string
 	homeOnly map[string]struct{}
+	// trials are the types that are being tried out, and whether this server's
+	// operator switched each on.
+	trials map[string]bool
 }
 
 type definitionKey struct {
@@ -608,6 +615,14 @@ func (registry *Registry) register(definition Definition, source Source) error {
 			registry.homeOnly = map[string]struct{}{}
 		}
 		registry.homeOnly[definition.Type] = struct{}{}
+	}
+	if definition.Trial {
+		if registry.trials == nil {
+			registry.trials = map[string]bool{}
+		}
+		if _, known := registry.trials[definition.Type]; !known {
+			registry.trials[definition.Type] = false
+		}
 	}
 	return nil
 }

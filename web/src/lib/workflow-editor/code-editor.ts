@@ -14,7 +14,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { go, goLanguage } from '@codemirror/lang-go';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
-import { python } from '@codemirror/lang-python';
+import { python, pythonLanguage } from '@codemirror/lang-python';
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting, type LanguageSupport } from '@codemirror/language';
 import { Annotation, EditorState, type Extension } from '@codemirror/state';
 import {
@@ -97,6 +97,15 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: 'console.log', type: 'function', detail: 'kept with the node run' }
 ];
 
+/** What a Python Code node's code is given: its items, and no more of n8n's names. */
+export const PYTHON_NODE_GLOBALS: readonly Completion[] = [
+	{ label: '_items', type: 'variable', detail: 'all items', info: 'The input items, in "Run once for all items" mode. A field is _items[0]["json"]["name"].' },
+	{ label: '_item', type: 'variable', detail: 'current item', info: 'The current input item, in "Run once for each item" mode. A field is _item["json"]["name"].' }
+];
+
+/** One step in, as each language writes it; Python reads it, so it has to match code that was pasted. */
+const INDENT: Partial<Record<CodeLanguage, string>> = { go: '\t', python: '    ' };
+
 /** `$('Name')` for each node the code can read, the form n8n's own examples use. */
 export function nodeReferenceCompletions(names: readonly string[]): Completion[] {
 	return names.map((name) => ({
@@ -153,7 +162,7 @@ export function languageSupport(language: CodeLanguage, nodeNames: readonly stri
 				})
 			];
 		case 'python':
-			return python();
+			return [python(), pythonLanguage.data.of({ autocomplete: ifNotIn(['String', 'FormatString', 'Comment'], completeFromList(PYTHON_NODE_GLOBALS)) })];
 		case 'json':
 			return json();
 	}
@@ -247,8 +256,8 @@ export function codeEditorExtensions(options: CodeEditorOptions): Extension[] {
 		closeBrackets(),
 		autocompletion({ icons: false }),
 		highlightActiveLine(),
-		indentUnit.of(options.language === 'go' ? '\t' : '  '),
-		EditorState.tabSize.of(options.language === 'go' ? 4 : 2),
+		indentUnit.of(INDENT[options.language] ?? '  '),
+		EditorState.tabSize.of(options.language === 'go' || options.language === 'python' ? 4 : 2),
 		keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
 		syntaxHighlighting(codeHighlightStyle),
 		codeEditorTheme,

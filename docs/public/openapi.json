@@ -2744,6 +2744,10 @@
           "subtitle": {
             "type": "string"
           },
+          "trial": {
+            "description": "The node is an experiment: what it does may still change, and it runs only where the server's operator switched it on",
+            "type": "boolean"
+          },
           "type": {
             "type": "string"
           },
