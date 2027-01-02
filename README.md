@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 4c9822e43759bfb9fffc76e5b6cbe7798f4f3434.
+Captured by the Showcase workflow from main at 9c3ee646ed134f4e605390ad4b8d1035e3a40add.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -44,6 +44,46 @@ The capture's own output is in [capture.log](./capture.log).
 ## 10-run-and-last-run
 
 ![10-run-and-last-run](./10-run-and-last-run.png)
+
+## 100-python-off-light
+
+![100-python-off-light](./100-python-off-light.png)
+
+## 101-python-off-picker-light
+
+![101-python-off-picker-light](./101-python-off-picker-light.png)
+
+## 102-python-light
+
+![102-python-light](./102-python-light.png)
+
+## 103-python-picker-light
+
+![103-python-picker-light](./103-python-picker-light.png)
+
+## 104-python-run-light
+
+![104-python-run-light](./104-python-run-light.png)
+
+## 105-python-off-dark
+
+![105-python-off-dark](./105-python-off-dark.png)
+
+## 106-python-off-picker-dark
+
+![106-python-off-picker-dark](./106-python-off-picker-dark.png)
+
+## 107-python-dark
+
+![107-python-dark](./107-python-dark.png)
+
+## 108-python-picker-dark
+
+![108-python-picker-dark](./108-python-picker-dark.png)
+
+## 109-python-run-dark
+
+![109-python-run-dark](./109-python-run-dark.png)
 
 ## 11-stale-after-edit
 
