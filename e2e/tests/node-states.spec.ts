@@ -363,6 +363,31 @@ function hueOf(color: string): number | null {
 	return Number(match[2]) < 0.03 ? null : Number(match[3]);
 }
 
+test('a failed run opens on its failed step, however late the node catalogue comes', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, FAILING_DOCUMENT);
+	const execution = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
+	let documentRead = () => {};
+	const afterDocument = new Promise<void>((resolve) => (documentRead = resolve));
+	await page.route('**/api/v1/executions/*/document', async (route) => {
+		await route.fulfill({ response: await route.fetch() });
+		documentRead();
+	});
+	await page.route('**/api/v1/node-types', async (route) => {
+		await afterDocument;
+		await expect(page.getByRole('heading', { name: FAILING_DOCUMENT.name })).toBeVisible();
+		await route.continue();
+	});
+
+	await page.goto(`${server.baseURL}/executions/${execution.id}`);
+	await expect(runState(page.getByTestId('execution-canvas'), 'call')).toHaveAttribute('data-run-state', 'error');
+	const step = page.getByRole('complementary', { name: 'Node data' });
+	await expect(step.getByRole('heading', { name: 'Call API' })).toBeVisible();
+
+	// A reader can still put the step away.
+	await page.getByTestId('execution-canvas').locator('.svelte-flow__pane').click({ position: { x: 20, y: 200 } });
+	await expect(step.getByRole('heading')).toHaveCount(0);
+});
+
 test('a failed replay draws success, error and not-reached three ways, none of them in the accent', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, FAILING_DOCUMENT);
 	const execution = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
