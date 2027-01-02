@@ -1,0 +1,81 @@
+package nodes_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// sentHeader is one header of a mail as sent, on one line.
+func sentHeader(raw, name string) string {
+	head, _, _ := strings.Cut(raw, "\r\n\r\n")
+	for _, line := range strings.Split(strings.ReplaceAll(head, "\r\n ", " "), "\r\n") {
+		if value, found := strings.CutPrefix(line, name+": "); found {
+			return value
+		}
+	}
+	return ""
+}
+
+// Who an answer goes to, from the headers that customers' mail programs write.
+func TestGmailReplyReadsTheAddressesOfTheMailItAnswers(t *testing.T) {
+	const from, to = "Sari <sari@pelanggan.test>", "gudang@toko.test, Kasir <kasir@toko.test>, ME@toko.test"
+	senderOnly, othersOnly := map[string]any{"replyToSenderOnly": true}, map[string]any{"replyToRecipientsOnly": true}
+	for name, test := range map[string]struct {
+		headers map[string]string
+		options map[string]any
+		want    string
+	}{
+		"everyone but this mailbox":       {nil, nil, `"Sari" <sari@pelanggan.test>, <gudang@toko.test>, "Kasir" <kasir@toko.test>`},
+		"the sender alone":                {nil, senderOnly, `"Sari" <sari@pelanggan.test>`},
+		"everyone but the sender":         {nil, othersOnly, `<gudang@toko.test>, "Kasir" <kasir@toko.test>`},
+		"an address for answers":          {map[string]string{"Reply-To": "cs@pelanggan.test"}, senderOnly, `<cs@pelanggan.test>`},
+		"two of them":                     {map[string]string{"Reply-To": "cs@pelanggan.test, Budi <budi@pelanggan.test>"}, senderOnly, `<cs@pelanggan.test>, "Budi" <budi@pelanggan.test>`},
+		"a comma in a name":               {map[string]string{"Reply-To": `"Wijaya, Budi" <budi@pelanggan.test>, cs@pelanggan.test`}, senderOnly, `"Wijaya, Budi" <budi@pelanggan.test>, <cs@pelanggan.test>`},
+		"a quote in a name":               {map[string]string{"Reply-To": `"Budi \"Bud\" W" <budi@pelanggan.test>`}, senderOnly, `"Budi \"Bud\" W" <budi@pelanggan.test>`},
+		"a comma at the end":              {map[string]string{"Reply-To": "cs@pelanggan.test,"}, senderOnly, `<cs@pelanggan.test>`},
+		"a group":                         {map[string]string{"Reply-To": "Tim CS: cs@pelanggan.test, budi@pelanggan.test;"}, senderOnly, `<cs@pelanggan.test>, <budi@pelanggan.test>`},
+		"an empty one":                    {map[string]string{"Reply-To": ""}, senderOnly, `"Sari" <sari@pelanggan.test>`},
+		"a blank one":                     {map[string]string{"Reply-To": "   "}, senderOnly, `"Sari" <sari@pelanggan.test>`},
+		"a name and no address":           {map[string]string{"Reply-To": `"Layanan Pelanggan"`}, senderOnly, `"Sari" <sari@pelanggan.test>`},
+		"two senders":                     {map[string]string{"From": "sari@pelanggan.test, budi@pelanggan.test"}, senderOnly, `<sari@pelanggan.test>, <budi@pelanggan.test>`},
+		"answers come to this mailbox":    {map[string]string{"Reply-To": "me@toko.test"}, senderOnly, `<me@toko.test>`},
+		"the sender wrote to themselves":  {map[string]string{"To": "sari@pelanggan.test, gudang@toko.test"}, othersOnly, `<gudang@toko.test>`},
+		"the sender is among the readers": {map[string]string{"To": "sari@pelanggan.test, gudang@toko.test"}, nil, `"Sari" <sari@pelanggan.test>, <gudang@toko.test>`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			headers := map[string]string{"From": from, "To": to, "Subject": "Pesanan 12", "Message-ID": "<12@pelanggan.test>"}
+			for header, value := range test.headers {
+				headers[header] = value
+			}
+			list := make([]any, 0, len(headers))
+			for header, value := range headers {
+				list = append(list, map[string]any{"name": header, "value": value})
+			}
+			fake := newFakeGmail(t, map[string]string{
+				"GET /users/me/messages/m1":    mustJSON(t, map[string]any{"id": "m1", "threadId": "t1", "payload": map[string]any{"headers": list}}),
+				"GET /users/me/profile":        `{"emailAddress":"me@toko.test"}`,
+				"POST /users/me/messages/send": `{"id":"r1","threadId":"t1"}`,
+			})
+			fake.run(t, map[string]any{"operation": "reply", "messageId": "m1", "message": "Siap", "options": test.options}, workflow.Item{}, nil)
+			raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+			if got := sentHeader(raw, "To"); got != test.want {
+				t.Errorf("the answer goes to %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// A mail to this mailbox alone leaves nobody to answer but its sender, whom the
+// node is told to leave out.
+func TestGmailReplyToRecipientsOnlyNeedsOne(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages/m1": `{"id":"m1","threadId":"t1","payload":{"headers":[{"name":"From","value":"sari@pelanggan.test"},{"name":"To","value":"me@toko.test"}]}}`,
+		"GET /users/me/profile":     `{"emailAddress":"me@toko.test"}`,
+	})
+	if _, err := fake.try(map[string]any{"operation": "reply", "messageId": "m1", "message": "x", "options": map[string]any{"replyToRecipientsOnly": true}}, workflow.Item{}, nil); err == nil || !strings.Contains(err.Error(), "Reply to recipients only") {
+		t.Errorf("error = %v, want it to say which setting to change", err)
+	}
+}
