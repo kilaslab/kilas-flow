@@ -285,7 +285,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 			},
 			node.PropertyDefinition{
 				Key: "binaryInput", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
-				Description: "The binary field of the incoming item holding the image, or the audio file.",
+				Description: "The binary field of the incoming item holding the image, or the audio file. Several images are named with commas between them.",
 				// Shown for the operations that read a file: every one but
 				// generate. An unset operation never hides it, so a node that
 				// leaves the operation to its resource still shows the field.
@@ -1070,57 +1070,75 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 			MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries, Timeout: bound.timeout,
 		}
 	}
-	if addresses := imageAddresses(textValue(parameters["imageUrls"], "")); len(addresses) > 0 {
+	if addresses := commaSeparated(textValue(parameters["imageUrls"], "")); len(addresses) > 0 {
 		response, err := executor.complete(ctx, ir, request, calls, bound, analyzeRequest(addresses))
 		if err != nil {
 			return workflow.Item{}, err
 		}
 		return appCompletionItem(bound.name, response, false), nil
 	}
-	key := strings.TrimSpace(textValue(parameters["binaryInput"], "data"))
-	if key == "" {
-		key = "data"
-	}
-	reference, ok := item.Binary[key]
-	if !ok {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
-	}
-	if !strings.HasPrefix(reference.MediaType, "image/") {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is %q rather than an image",
-			ir.Name, key, reference.MediaType)
+	keys := appPictureFields(parameters, item)
+	references := make([]workflow.BinaryRef, 0, len(keys))
+	for _, key := range keys {
+		reference, ok := item.Binary[key]
+		if !ok {
+			return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
+		}
+		if !strings.HasPrefix(reference.MediaType, "image/") {
+			return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is %q rather than an image",
+				ir.Name, key, reference.MediaType)
+		}
+		references = append(references, reference)
 	}
 	if request.Binaries == nil {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
+		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, keys[0])
 	}
 	var held engine.HeldFiles
 	defer held.Release(ctx)
-	if err := held.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, reference); err != nil {
+	if err := held.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, references...); err != nil {
 		return workflow.Item{}, fmt.Errorf("node %q: read the picture: %w", ir.Name, err)
 	}
-	image, fits, err := imageDataURI(request, key, reference)
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	images := make([]string, 0, len(keys))
+	for index, key := range keys {
+		image, fits, err := imageDataURI(request, key, references[index])
+		if err != nil {
+			return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if !fits {
+			return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
+				ir.Name, key, maxVisionBytes>>20)
+		}
+		images = append(images, image)
 	}
-	if !fits {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
-			ir.Name, key, maxVisionBytes>>20)
-	}
-	response, err := executor.complete(ctx, ir, request, calls, bound, analyzeRequest([]string{image}))
+	response, err := executor.complete(ctx, ir, request, calls, bound, analyzeRequest(images))
 	if err != nil {
 		return workflow.Item{}, err
 	}
 	return appCompletionItem(bound.name, response, false), nil
 }
 
-// imageAddresses reads a list of addresses written with commas between them.
-func imageAddresses(list string) []string {
-	var addresses []string
-	for _, address := range strings.Split(list, ",") {
-		if address = strings.TrimSpace(address); address != "" {
-			addresses = append(addresses, address)
+// appPictureFields are the binary fields that hold the pictures: one, or
+// several with commas between them.
+func appPictureFields(parameters map[string]any, item workflow.Item) []string {
+	written := strings.TrimSpace(textValue(parameters["binaryInput"], ""))
+	if _, whole := item.Binary[written]; whole {
+		return []string{written}
+	}
+	if keys := commaSeparated(written); len(keys) > 0 {
+		return keys
+	}
+	return []string{appDefaultOutput}
+}
+
+// commaSeparated reads a list written with commas between its entries.
+func commaSeparated(list string) []string {
+	var entries []string
+	for _, entry := range strings.Split(list, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
 		}
 	}
-	return addresses
+	return entries
 }
 
 // complete performs one model call and publishes the same nested model events
