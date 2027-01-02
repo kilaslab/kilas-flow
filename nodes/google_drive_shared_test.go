@@ -526,7 +526,7 @@ func TestGoogleDriveDownloadLeavesItsInputAlone(t *testing.T) {
 	if item.JSON["id"] != 7.0 || item.JSON["name"] != "Budi" || len(item.JSON) != 2 || len(item.Binary) != 1 {
 		t.Errorf("the incoming item is now %v with %v", item.JSON, item.Binary)
 	}
-	if got := output[0][0]; got.JSON["name"] != "a.txt" || len(got.Binary) != 2 {
+	if got := output[0][0]; got.JSON["name"] != "Budi" || got.JSON["mimeType"] != "text/plain" || len(got.Binary) != 2 {
 		t.Errorf("output = %v with %v, want the file beside what came in", got.JSON, got.Binary)
 	}
 }

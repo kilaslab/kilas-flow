@@ -29,6 +29,8 @@ func googleDriveParameters() []node.PropertyDefinition {
 		visibility.Hide = append(visibility.Hide, node.Condition{Key: "resource", Values: resources})
 		return visibility
 	}
+	ofAFile := without(on("upload", "createFromText", "update"), "folder", "drive")
+	ofADrive := with(on("create", "update"), node.Condition{Key: "resource", Values: []any{"drive"}})
 	return []node.PropertyDefinition{
 		googleAuthentication(googleAuthOnFiles),
 		{
@@ -220,6 +222,21 @@ func googleDriveParameters() []node.PropertyDefinition {
 							{Label: "SVG", Value: "image/svg+xml"},
 						}},
 					}}}},
+				{Key: "description", Label: "Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
+					Description: "The copy's description in Drive.", DisplayOptions: on("copy")},
+				{Key: "copyRequiresWriterPermission", Label: "Only editors may download", Kind: node.PropertyBoolean, Default: false,
+					Description: "Viewers and commenters cannot copy, print or download the new file.", DisplayOptions: on("copy")},
+				{Key: "folderColorRgb", Label: "Folder colour", Kind: node.PropertyString,
+					Description:    "Such as #4285f4. Drive takes the nearest of its own colours.",
+					DisplayOptions: with(on("create"), node.Condition{Key: "resource", Values: []any{"folder"}})},
+				driveProperties("propertiesUi", "propertyValues", "Properties", "Keys and values kept with the file, which every app that opens it can read.", ofAFile),
+				driveProperties("appPropertiesUi", "appPropertyValues", "App properties", "Keys and values kept with the file, which only this credential's app can read.", ofAFile),
+				{Key: "keepRevisionForever", Label: "Keep this revision", Kind: node.PropertyBoolean, Default: false,
+					Description: "Drive deletes an old version of a file after 30 days. Not this one.", DisplayOptions: ofAFile},
+				{Key: "ocrLanguage", Label: "Language of the text in a picture", Kind: node.PropertyString,
+					Description: "A hint for reading it, as an ISO 639-1 code such as id or en.", DisplayOptions: ofAFile},
+				{Key: "useContentAsIndexableText", Label: "Search in the content", Kind: node.PropertyBoolean, Default: false,
+					Description: "Drive's search finds the file by the text that is uploaded.", DisplayOptions: ofAFile},
 				{Key: "convertToGoogleDocument", Label: "Make a Google document", Kind: node.PropertyBoolean, Default: false,
 					Description: "Make a Google Docs document of the text instead of a .txt file.", DisplayOptions: on("createFromText")},
 				{Key: "sendNotificationEmail", Label: "Send an email", Kind: node.PropertyBoolean, Default: true,
@@ -232,8 +249,30 @@ func googleDriveParameters() []node.PropertyDefinition {
 					Description: "Only shared drives this query finds, such as name contains 'Team'.", DisplayOptions: on("list")},
 				{Key: "colorRgb", Label: "Colour", Kind: node.PropertyString,
 					Description:    "The shared drive's colour, such as #4285f4.",
-					DisplayOptions: with(on("update"), node.Condition{Key: "resource", Values: []any{"drive"}})},
+					DisplayOptions: ofADrive},
+				{Key: "restrictions", Label: "Restrictions", Kind: node.PropertyCollection, DisplayOptions: ofADrive,
+					Fields: []node.PropertyDefinition{
+						{Key: "adminManagedRestrictions", Label: "Only admins change restrictions", Kind: node.PropertyBoolean, Default: false},
+						{Key: "copyRequiresWriterPermission", Label: "Only editors may download", Kind: node.PropertyBoolean, Default: false},
+						{Key: "domainUsersOnly", Label: "Only people of the domain", Kind: node.PropertyBoolean, Default: false},
+						{Key: "driveMembersOnly", Label: "Only members of the drive", Kind: node.PropertyBoolean, Default: false},
+					}},
+				{Key: "useDomainAdminAccess", Label: "Use domain admin access", Kind: node.PropertyBoolean, Default: false,
+					Description:    "As an administrator of the domain, also reach drives you are not a member of.",
+					DisplayOptions: with(on("get", "list"), node.Condition{Key: "resource", Values: []any{"drive"}})},
 			},
 		},
+	}
+}
+
+// driveProperties is a list of keys and values that Drive keeps with a file.
+func driveProperties(key, rows, label, description string, shown node.Visibility) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: key, Label: label, Kind: node.PropertyFixedCollection, Description: description, DisplayOptions: shown,
+		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add property"},
+		Groups: []node.PropertyGroup{{Key: rows, Label: "Property", Fields: []node.PropertyDefinition{
+			{Key: "key", Label: "Key", Kind: node.PropertyString},
+			{Key: "value", Label: "Value", Kind: node.PropertyString},
+		}}},
 	}
 }

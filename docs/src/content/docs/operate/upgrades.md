@@ -393,7 +393,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
-- [ ] **Six more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+- [ ] **Seven more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
   *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
   import, have new steps.
 
@@ -411,6 +411,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
   | Edit Fields, a field named `items[0].price` | A field with that name | The `price` of the first entry in the list `items` |
+  | Google Drive, *Download*, of an item that has an `id` or a `name` of its own | The file's `id`, `name`, `mimeType` and `size` replace the item's | The item keeps its own |
 - [ ] **A name such as `items[0].price` or `['No. HP']` is read** where a step asks for the name of a field,
   such as Aggregate, Sort and Remove Duplicates. Nothing was found there before.
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
