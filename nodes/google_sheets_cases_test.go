@@ -185,3 +185,26 @@ func TestSheetsAddsNoTabThatIsThereAlready(t *testing.T) {
 		})
 	}
 }
+
+// Append or Update with automatic columns makes the header row where the settings put it,
+// as Append does: a sheet that holds only a title so far refused the first rows.
+func TestSheetsAppendOrUpdateMakesTheHeaderRowBelowATitle(t *testing.T) {
+	params := func(columns map[string]any, header any) map[string]any {
+		return sheetsParams("appendOrUpdate", map[string]any{"columns": columns,
+			"options": map[string]any{"locationDefine": map[string]any{"values": map[string]any{"headerRow": header, "firstDataRow": "4"}}}})
+	}
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, sheetsRow("Stok toko"))
+	auto := columnsParam("autoMapInputData", map[string]any{}, "item")
+	setup.run(t, params(auto, "3"), sheetItems(map[string]any{"item": "kopi", "sisa": 4.0}, map[string]any{"item": "teh", "sisa": 9.0}))
+	setup.run(t, params(auto, "3"), sheetItems(map[string]any{"item": "teh", "sisa": 8.0}))
+	expectGrid(t, setup, sheetsRow("Stok toko"), sheetsRow(), sheetsRow("item", "sisa"), sheetsRow("kopi", 4.0), sheetsRow("teh", 8.0))
+
+	// Columns mapped by hand name a column each, and there is none.
+	setup = newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, sheetsRow("Stok toko"))
+	byHand := columnsParam("defineBelow", map[string]any{"item": "kopi"}, "item")
+	if _, err := setup.runErr(params(byHand, 3.0), nil); err == nil || !strings.Contains(err.Error(), "row 3") {
+		t.Errorf("error = %v, want the empty header row named", err)
+	}
+}

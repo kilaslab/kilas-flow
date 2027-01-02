@@ -389,7 +389,9 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	}
 	match := mapping.MatchingColumns[0]
 	forceAuto := upsert && len(context.existing) == 0 && !run.isToolCall()
-	if !forceAuto && len(context.header) == 0 {
+	// Automatic columns make the header row that is not there yet, below a title say.
+	makesHeader := forceAuto || upsert && mapping.Mode == property.MappingAuto
+	if !makesHeader && len(context.header) == 0 {
 		return nil, run.errorf("row %d of %q holds no column names, so there is nothing to map the values by", context.headerRow, tab.title)
 	}
 	data := make([]itemData, len(items))
