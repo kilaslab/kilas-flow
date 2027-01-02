@@ -66,7 +66,9 @@ func TestAnAnswerThatNeverBeganIsAnError(t *testing.T) {
 	for _, try := range []struct {
 		reason, want string
 		declined     bool
-	}{{"length", "Maximum number of tokens", false}, {"content_filter", "content filter", true}} {
+	}{{"length", "Maximum number of tokens", false}, {"content_filter", "content filter", true},
+		{"content_filter: PROHIBITED_CONTENT", "content filter stopped the answer (prohibited_content)", true},
+		{"MALFORMED_FUNCTION_CALL", "a tool call that the provider could not read", false}} {
 		for _, stream := range []bool{false, true} {
 			body := `{"choices":[{"message":{"content":""},"finish_reason":"` + try.reason + `"}]}`
 			if stream {

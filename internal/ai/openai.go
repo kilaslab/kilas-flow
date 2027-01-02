@@ -175,11 +175,19 @@ func emptyAnswerError(finishReason string, message Message) error {
 	if len(message.ToolCalls) > 0 || strings.TrimSpace(message.Content) != "" {
 		return nil
 	}
-	switch finishReason {
+	// Gemini's endpoint may say more behind the reason, as in "content_filter:
+	// PROHIBITED_CONTENT", and has one of its own for a call it cannot read.
+	reason, detail, _ := strings.Cut(strings.ToLower(finishReason), ":")
+	if detail = strings.TrimSpace(detail); detail != "" {
+		detail = " (" + detail + ")"
+	}
+	switch reason {
 	case "length":
 		return errNoRoomToAnswer
 	case "content_filter":
-		return fmt.Errorf("%w: the provider's content filter stopped the answer", ErrDeclined)
+		return fmt.Errorf("%w: the provider's content filter stopped the answer%s", ErrDeclined, detail)
+	case "function_call_filter", "malformed_function_call":
+		return fmt.Errorf("the model wrote a tool call that the provider could not read%s, so there is no answer; run it again", detail)
 	}
 	return nil
 }
