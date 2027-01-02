@@ -78,6 +78,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | After<br />`timeMin` | dateTime<br />Events that end after this moment. For Availability, the start of the window checked. |
 | Before<br />`timeMax` | dateTime<br />Events that start before this moment. For Availability, the end of the window checked. |
 | Options<br />`options` | collection |
+| Return next occurrence<br />`options.returnNextInstance` | boolean, default `false`<br />For Get with the ID of a recurring event: answer its next occurrence, or the event itself when none is left. |
 | Query<br />`options.query` | string<br />Free text the events must match. |
 | Single events<br />`options.singleEvents` | boolean, default `false`<br />Expand recurring events into their occurrences. |
 | Recurring event handling<br />`options.recurringEventHandling` | options<br />Next occurrence lists each series once, at its first date after After, or after now when After is empty. One of `expand`, `first` or `next`. |
