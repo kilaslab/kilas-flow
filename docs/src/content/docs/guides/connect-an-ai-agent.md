@@ -106,10 +106,10 @@ It then gives you a link to the workflow. Three things are yours to do there:
   add any.
 - **Switch it on.** Until then its schedule doesn't start it. To let the agent do this
   for the workflows it makes itself, tick **Switch on the workflows it makes itself** when
-  you make its key. Yours stay out of its reach.
-- **Staging.** The agent sees what is on [staging](/concepts/api-endpoints/#staging) and its
-  runs. You put a version there and promote it, or give the agent a key for the whole
-  workspace.
+  you make its key. It may then also try them on
+  [staging](/concepts/api-endpoints/#staging), promote them and go back. Yours stay out of
+  its reach, and only you can let staging share a credential or data table that the
+  workflow uses live.
 
 ## Claude, ChatGPT and OpenAI Dots
 

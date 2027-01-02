@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import type { Definition, Document } from '#lib/api/generated/models/index.js';
@@ -431,6 +434,21 @@ describe('canvas authoring helpers', () => {
 		// The import capsule is a verbatim copy of the source node; rewriting
 		// inside it would corrupt what an export returns.
 		expect((referencing?.parameters as { original: { name: string } }).original).toEqual({ name: 'Set' });
+	});
+
+	it('rewrites what the command line rewrites (internal/docedit/testdata/rename.json)', () => {
+		const file = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../internal/docedit/testdata/rename.json', import.meta.url)), 'utf8')) as {
+			cases: { from: string; to: string; text: string; want: string }[];
+		};
+		expect(file.cases.length).toBeGreaterThan(20);
+		for (const { from, to, text, want } of file.cases) {
+			const original = savedDocument();
+			original.nodes = [
+				{ id: 'named', name: from, type: set.type, typeVersion: 1, position: { x: 0, y: 0 } },
+				{ id: 'reader', name: 'reader', type: set.type, typeVersion: 1, position: { x: 0, y: 0 }, parameters: { deep: [{ value: text }] } }
+			];
+			expect([from, to, renameNode(original, 'named', to).nodes?.[1].parameters]).toEqual([from, to, { deep: [{ value: want }] }]);
+		}
 	});
 
 	describe('rewrites every reference form the reader reads', () => {

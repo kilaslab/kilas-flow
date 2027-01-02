@@ -1,0 +1,28 @@
+{
+  "note": "What renaming a node does to a text that may read it. The editor (document.test.ts) and the command line (rename_test.go) are both held to it.",
+  "cases": [
+    { "from": "Set", "to": "Totals", "text": "{{ $('Set').item.json.a }}", "want": "{{ $('Totals').item.json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $node.Set.json.a }}", "want": "{{ $node.Totals.json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $node?.Set.json.a }}", "want": "{{ $node?.Totals.json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $node?.['Set'].json.a }}", "want": "{{ $node?.['Totals'].json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $node [ \"Set\" ].json.a }}", "want": "{{ $node [ \"Totals\" ].json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $ ('Set').item.json.a }}", "want": "{{ $ ('Totals').item.json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $items\t(\"Set\", 0)[0].json.a }}", "want": "{{ $items\t(\"Totals\", 0)[0].json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ Math.max(...$('Set').all().map(i => i.json.n)) }}", "want": "{{ Math.max(...$('Totals').all().map(i => i.json.n)) }}" },
+    { "from": "Set", "to": "Totals", "text": "{{ $(`Set`).item.json.a }}", "want": "{{ $(`Totals`).item.json.a }}" },
+    { "from": "Set", "to": "Totals", "text": "const a = $('Set').all();\nreturn $('Set').first().json.n + $('Setup').first().json.n;", "want": "const a = $('Totals').all();\nreturn $('Totals').first().json.n + $('Setup').first().json.n;" },
+    { "from": "Set", "to": "Set fields", "text": "{{ $node.Set.json.a }}", "want": "{{ $node['Set fields'].json.a }}" },
+    { "from": "Set", "to": "Set fields", "text": "{{ $node?.Set.json.a }}", "want": "{{ $node?.['Set fields'].json.a }}" },
+    { "from": "Set", "to": "2nd", "text": "{{ $node.Set.json.a }}", "want": "{{ $node['2nd'].json.a }}" },
+    { "from": "Set", "to": "Ann's \"list\"", "text": "{{ $node.Set.json.a + $('Set').item.json.a + $items(\"Set\")[0].json.a + $(`Set`).item.json.a }}", "want": "{{ $node['Ann\\'s \"list\"'].json.a + $('Ann\\'s \"list\"').item.json.a + $items(\"Ann's \\\"list\\\"\")[0].json.a + $(`Ann's \"list\"`).item.json.a }}" },
+    { "from": "Set", "to": "Ann's", "text": "{{ $node.Set.json.a }}", "want": "{{ $node[\"Ann's\"].json.a }}" },
+    { "from": "Set", "to": "back\\slash", "text": "{{ $('Set').item }}", "want": "{{ $('back\\\\slash').item }}" },
+    { "from": "Set", "to": "a ${b}", "text": "{{ $(`Set`).item }}", "want": "{{ $(`a \\${b}`).item }}" },
+    { "from": "Ann's", "to": "Bob", "text": "{{ $('Ann\\'s').item + $node[\"Ann's\"].json + $('Ann\\u0027s').item }}", "want": "{{ $('Bob').item + $node[\"Bob\"].json + $('Bob').item }}" },
+    { "from": "Größe", "to": "Maß", "text": "{{ $node.Größe.json.a }}", "want": "{{ $node.Maß.json.a }}" },
+    { "from": "$1", "to": "$&", "text": "{{ $('$1').item }}", "want": "{{ $('$&').item }}" },
+    { "from": "Set", "to": "No", "text": "{{ $json['Set'] + $json.node.Set + $json.x.$('Set') + a$('Set') }}", "want": "{{ $json['Set'] + $json.node.Set + $json.x.$('Set') + a$('Set') }}" },
+    { "from": "Set", "to": "No", "text": "{{ $node.Settings.json + $nodes['Set'] + $(`Set${1}`).item + $('Setup').item }}", "want": "{{ $node.Settings.json + $nodes['Set'] + $(`Set${1}`).item + $('Setup').item }}" },
+    { "from": "Set", "to": "No", "text": "Set costs $5 ('Set') and $", "want": "Set costs $5 ('Set') and $" }
+  ]
+}

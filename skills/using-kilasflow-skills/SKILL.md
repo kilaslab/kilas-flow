@@ -176,6 +176,9 @@ kilasflow workflow staging set          stage-workflow [guarded]               s
 kilasflow workflow staging stop         unstage-workflow [guarded]             take a workflow off staging; its choices are kept, and production does not change (guarded)
 kilasflow workflow staging promote      promote-workflow-staging [guarded]     publish exactly the revision that is on staging, with production's own credentials and data, activating the workflow if it was not (--revision, --reason, guarded)
 kilasflow workflow rollback             rollback-workflow [guarded]            publish the revision production ran before this one; again goes back one further (--revision, --reason, guarded)
+kilasflow workflow rename-node          update-workflow                        rename a node, by its name or id, and every expression and script that reads it by name; saves a new revision
+kilasflow workflow tidy                 update-workflow                        lay a workflow's nodes out from left to right, none on another; saves a new revision when one moved
+kilasflow workflow diff                 get-workflow-version                   say what differs between two revisions: nodes, parameters, connections, settings (--from, --to); without them, what was saved since the revision that is live, or since the one before
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers
