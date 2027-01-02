@@ -9,7 +9,7 @@ require (
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/andybalholm/cascadia v1.3.5
 	github.com/danielgtaylor/huma/v2 v2.41.0
-	github.com/dlclark/regexp2/v2 v2.16.2
+	github.com/dlclark/regexp2/v2 v2.19.0
 	github.com/dop251/goja v0.0.0-20260917113740-793a2a65c13b
 	github.com/dop251/goja_nodejs v0.0.0-20260918173711-b481721df8a2
 	github.com/glebarez/go-sqlite v1.23.0
