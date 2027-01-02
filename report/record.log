@@ -21,12 +21,12 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
 
 [5/95] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
-[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/icon-button.png, writing actual.
-
-[6/95] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[6/95] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/icon-button.png, writing actual.
 
 [7/95] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
@@ -156,12 +156,12 @@ DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
 
+[32/95] [dark-1440] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
 [dark-1440] › visual/surfaces.spec.ts:554:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/settings.png, writing actual.
 
-[32/95] [dark-1440] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
 [33/95] [light-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
 [dark-1440] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
 DESIGN-BUDGET {"surface":"setup","project":"dark-1440","fontSizes":["12px","13px","14px"],"smallText":[],"heightOwners":{"28":"input[].h-7.rounded-lg.border.border-input.bg-transparent"},"radiusOwners":{"10px":"section.w-full.rounded-xl.border.border-border.bg-card","4px":"span.grid.size-6.place-items-center.rounded.bg-primary"},"fontWeights":["400","500","600"],"radii":["4px","10px"],"controlHeights":[28],"backgrounds":2,"contrastFailures":[],"oddIcons":[]}
@@ -179,13 +179,13 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 
 [35/95] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 [36/95] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/button.png, writing actual.
+
 [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
 
 [37/95] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
-[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/button.png, writing actual.
-
 [38/95] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/icon-button.png, writing actual.
@@ -261,7 +261,7 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 
 [54/95] [light-1440] › visual/surfaces.spec.ts:491:2 › product surfaces › version panel
 [light-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › coding agent node
-DESIGN-BUDGET {"surface":"coding-agent","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
+DESIGN-BUDGET {"surface":"coding-agent","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":9,"contrastFailures":[],"oddIcons":[]}
 
 [light-1440] › visual/surfaces.spec.ts:491:2 › product surfaces › version panel
 DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
@@ -295,14 +295,12 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 [light-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[light-1440] › visual/surfaces.spec.ts:532:2 › product surfaces › credentials list
-DESIGN-BUDGET {"surface":"credentials-list","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
-
-[light-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
 [60/95] [light-1440] › visual/surfaces.spec.ts:539:2 › product surfaces › data tables list
 [light-1440] › visual/surfaces.spec.ts:532:2 › product surfaces › credentials list
+DESIGN-BUDGET {"surface":"credentials-list","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
+
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-list.png, writing actual.
 
 [61/95] [light-1440] › visual/surfaces.spec.ts:546:2 › product surfaces › data table detail
@@ -380,12 +378,14 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 [dark-1280] › visual/surfaces.spec.ts:507:2 › product surfaces › executions list
 DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[dark-1280] › visual/surfaces.spec.ts:499:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
+
+[dark-1280] › visual/surfaces.spec.ts:507:2 › product surfaces › executions list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/executions-list.png, writing actual.
 
 [73/95] [dark-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › failed execution replay
 [dark-1280] › visual/surfaces.spec.ts:499:2 › product surfaces › chat panel
-DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
-
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/chat-panel.png, writing actual.
 
 [74/95] [dark-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
@@ -481,31 +481,35 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 [light-1280] › visual/surfaces.spec.ts:507:2 › product surfaces › executions list
 DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/executions-list.png, writing actual.
-
-[89/95] [light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › failed execution replay
 [light-1280] › visual/surfaces.spec.ts:499:2 › product surfaces › chat panel
 DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
 
+[light-1280] › visual/surfaces.spec.ts:507:2 › product surfaces › executions list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/executions-list.png, writing actual.
+
+[89/95] [light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":9,"contrastFailures":[],"oddIcons":[]}
+
+[light-1280] › visual/surfaces.spec.ts:499:2 › product surfaces › chat panel
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/chat-panel.png, writing actual.
 
 [90/95] [light-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
 [light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › failed execution replay
-DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":9,"contrastFailures":[],"oddIcons":[]}
-
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/execution-failed.png, writing actual.
 
 [91/95] [light-1280] › visual/surfaces.spec.ts:532:2 › product surfaces › credentials list
 [light-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
-
-[92/95] [light-1280] › visual/surfaces.spec.ts:539:2 › product surfaces › data tables list
 [light-1280] › visual/surfaces.spec.ts:532:2 › product surfaces › credentials list
 DESIGN-BUDGET {"surface":"credentials-list","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-list.png, writing actual.
+
+[92/95] [light-1280] › visual/surfaces.spec.ts:539:2 › product surfaces › data tables list
+[light-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › credentials with the new-credential dialog open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
 [93/95] [light-1280] › visual/surfaces.spec.ts:546:2 › product surfaces › data table detail
 [light-1280] › visual/surfaces.spec.ts:539:2 › product surfaces › data tables list
@@ -519,10 +523,10 @@ DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":[
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
 
+[95/95] [light-1280] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
 [light-1280] › visual/surfaces.spec.ts:554:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-[95/95] [light-1280] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
 
 [light-1280] › visual/surfaces.spec.ts:577:1 › a new server asks for its owner account
@@ -530,4 +534,4 @@ DESIGN-BUDGET {"surface":"setup","project":"light-1280","fontSizes":["12px","13p
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/setup.png, writing actual.
 
-  95 passed (3.1m)
+  95 passed (1.9m)
