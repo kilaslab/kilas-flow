@@ -1,0 +1,25 @@
+name: Lab silent callers
+on:
+  push:
+    branches: [lab/silent-callers]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make resilience-build
+      - run: |
+          lscpu | grep "Model name"
+          for i in 1 2 3; do
+            bin/resilience faults -bin bin/kilasflow-resilience -only memory-silent -pg-bin /usr/lib/postgresql/16/bin -work-dir /tmp/work$i | grep "SLOW\|DISK\|CPU\|ALL\|at most\|FAIL\|want" || true
+          done

@@ -155,6 +155,26 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 		}
 	})
 	watched.done.Go(func() {
+		file, err := os.Create("/tmp/probe")
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		for ctx.Err() == nil {
+			began := time.Now()
+			_, _ = file.Write(make([]byte, 4096))
+			_ = file.Sync()
+			if d := time.Since(began); d > 300*time.Millisecond {
+				fmt.Printf("    DISK at %s a sync took %.1f\n", began.Format("04:05.0"), d.Seconds())
+			}
+			began = time.Now()
+			pause(ctx, 50*time.Millisecond)
+			if d := time.Since(began); d > 300*time.Millisecond {
+				fmt.Printf("    CPU at %s a pause of 0.05 took %.1f\n", began.Format("04:05.0"), d.Seconds())
+			}
+		}
+	})
+	watched.done.Go(func() {
 		for sequence := 0; ctx.Err() == nil; sequence++ {
 			watched.done.Go(func() {
 				key, began := fmt.Sprintf("small-%05d", sequence), time.Now()
@@ -163,6 +183,9 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 				defer watched.mu.Unlock()
 				watched.asked++
 				watched.slowest = max(watched.slowest, time.Since(began))
+				if d := time.Since(began); d > time.Second {
+					fmt.Printf("    SLOW %s began %s took %.1f\n", key, began.Format("04:05.0"), d.Seconds())
+				}
 				if err != nil || !strings.Contains(string(reply.Body), key) {
 					watched.wrong = append(watched.wrong, fmt.Sprintf("%s: %s %v", key, reply.text(), err))
 				}
@@ -262,6 +285,7 @@ func askAndTakeNothing(ctx context.Context, bench *bench) error {
 		}
 	}
 	began := time.Now()
+	fmt.Printf("    ALL ASKED at %s\n", began.Format("04:05.0"))
 	err = eventually(ctx, droppedWithin, func() error {
 		held, err := connectedTo(callers)
 		if err == nil && held > 0 {
