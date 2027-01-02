@@ -290,7 +290,7 @@ and `make sdk-verify-published`. No sentence in the docs has to be flipped: they
 are worded to hold before and after a release. Keep it that way: point to the
 tags page or `npm view` rather than writing that a version is or is not out.
 Two edits are worth making: start `README.md`'s "What's new" from the new
-release, and move the example version `v0.1.0` (SDK `0.1.0`) to it in
+release, and move the example version `v0.2.0` (SDK `0.2.0`) to it in
 `.env.example`, `docs/src/content/docs/start/install.md`,
 `docs/src/content/docs/guides/embed-quickstart.md`,
 `docs/src/content/docs/operate/deploy-for-saas.md` and the READMEs in

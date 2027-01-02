@@ -169,7 +169,7 @@ Two nodes need attention:
 
 - [Back up](/operate/upgrades/#back-up) with one command, and keep the keys somewhere else.
 - Pin the image and the SDK to the same exact version, such as
-  `ghcr.io/kilaslab/kilasflow:v0.1.0` with `@kilaslab/flow-sdk` `0.1.0`.
+  `ghcr.io/kilaslab/kilasflow:v0.2.0` with `@kilaslab/flow-sdk` `0.2.0`.
 - Stop every process before you start a new version. [Upgrading](/operate/upgrades/#upgrading)
   has the steps.
 

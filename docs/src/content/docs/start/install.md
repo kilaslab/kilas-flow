@@ -134,12 +134,12 @@ start with empty data. `docker compose down -v` deletes what is there.
 :::
 
 ```sh
-git checkout v0.1.0     # or a newer tag from the tags page
-printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
+git checkout v0.2.0     # or a newer tag from the tags page
+printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.2.0\n' >> .env
 docker compose up -d
 ```
 
-Name the full version. `latest` and `v0.1` move to later releases, so a restart could
+Name the full version. `latest` and `v0.2` move to later releases, so a restart could
 upgrade you by surprise. The
 [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) says what
 each release has.
