@@ -86,8 +86,8 @@ node](/guides/code-javascript/#when-the-code-fails).
 It is CPython 3.14.6, built into the server. The version changes when the
 [library](https://github.com/goccy/go-python) we build on has a newer one.
 
-Code that computes a lot takes several times as long as in the JavaScript node. A small step
-takes a few milliseconds in both.
+Most code takes about as long as the same code in the JavaScript node. Long loops over numbers
+take several times as long.
 
 ## Limits
 

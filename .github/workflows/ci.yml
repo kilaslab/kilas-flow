@@ -135,8 +135,15 @@ jobs:
   # kernel confines wholly, and Ubuntu keeps user namespaces from programs it does not
   # know, so they are allowed here: elsewhere the tests of those workers are skipped.
   python:
-    name: Python engine
-    runs-on: ubuntu-latest
+    name: Python engine (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          # Other machine code, assembled by another program.
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
