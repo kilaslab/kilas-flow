@@ -282,10 +282,12 @@ func (pool *Pool) give(connection *Connection) {
 
 // end closes a connection a run may have left in any state. database/sql does
 // not close one it takes to be in use, which is how a panic in the driver leaves
-// it, its transaction open, so its socket is closed after the rest.
+// it, its transaction open, so its socket is closed after the rest. One that
+// PostgreSQL's driver gave up on is closed by the driver, once the server is
+// through with it (cancelUntilEnded).
 func (connection *Connection) end() error {
 	err := connection.db.Close()
-	if connection.session != nil {
+	if connection.session != nil && (connection.postgres == nil || !connection.postgres.IsClosed()) {
 		_ = connection.session.socket().Close()
 	}
 	return err
