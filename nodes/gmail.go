@@ -171,6 +171,7 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	output := make([]workflow.Item, 0, len(items))
 	var files engine.HeldFiles
 	defer files.Release(ctx)
+	var labels gmailLabelNames
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
@@ -182,6 +183,9 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {
+			return nil, err
+		}
+		if err := labels.add(ctx, executor.google, resolved, request, produced); err != nil {
 			return nil, err
 		}
 		output = append(output, produced...)
@@ -411,8 +415,8 @@ func gmailMessageFieldsProperty(shown []node.VisibilityCondition) node.PropertyD
 	return node.PropertyDefinition{
 		Key: "messageFields", Label: "Message fields", Kind: node.PropertyOptions, Default: "plain",
 		Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: gmailFieldsDetailed}},
-		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. " +
-			"Simplify off: from, to, cc, date, subject, text and html, read out of the message.",
+		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc, Subject and labels. " +
+			"Simplify off: from, to, cc, date, subject, text, html and headers, read out of the message.",
 		VisibleWhen: shown,
 	}
 }
@@ -436,6 +440,55 @@ func shapeGmailMessage(raw, parameters map[string]any) map[string]any {
 		}
 	}
 	return simplified
+}
+
+// gmailLabelNames are the labels of a mailbox, which Gmail names apart from the
+// messages that have them. A run asks for them once, when a message needs them.
+type gmailLabelNames struct {
+	asked bool
+	list  []any
+}
+
+// add puts the labels of every simplified message beside their IDs, as n8n does.
+func (names *gmailLabelNames) add(ctx context.Context, google *GoogleClient, ir workflow.IRNode, request engine.Request, items []workflow.Item) error {
+	if ir.Parameters["messageFields"] != gmailFieldsDetailed || !gmailSimple(ir.Parameters) {
+		return nil
+	}
+	messages := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		messages = append(messages, item.JSON)
+		thread, _ := item.JSON["messages"].([]any)
+		for _, message := range thread {
+			if message, isMessage := message.(map[string]any); isMessage {
+				messages = append(messages, message)
+			}
+		}
+	}
+	for _, message := range messages {
+		ids := stringList(message["labelIds"])
+		if len(ids) == 0 {
+			continue
+		}
+		if !names.asked {
+			var answer struct {
+				Labels []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"labels"`
+			}
+			if err := google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/labels", nil, nil, &answer); err != nil {
+				return err
+			}
+			names.asked = true
+			for _, label := range answer.Labels {
+				names.list = append(names.list, map[string]any{"id": label.ID, "name": label.Name})
+			}
+		}
+		message["labels"] = slices.DeleteFunc(slices.Clone(names.list), func(label any) bool {
+			return !slices.Contains(ids, mapValue(label)["id"].(string))
+		})
+	}
+	return nil
 }
 
 // wholeGmailMessage is Gmail's own message with what it says beside it, under
@@ -465,6 +518,16 @@ func wholeGmailMessage(raw map[string]any) map[string]any {
 	if id := gmailUnfold(textValue(headers["message-id"], "")); id != "" {
 		out["messageId"] = id
 	}
+	// Each header as the mail has it, name and all.
+	lines := map[string]any{}
+	list, _ := payload["headers"].([]any)
+	for _, entry := range list {
+		row := mapValue(entry)
+		if name := strings.TrimSpace(textValue(row["name"], "")); name != "" {
+			lines[strings.ToLower(name)] = name + ": " + textValue(row["value"], "")
+		}
+	}
+	out["headers"] = lines
 	if at, err := netmail.ParseDate(gmailUnfold(textValue(headers["date"], ""))); err == nil {
 		out["date"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
 	}
@@ -736,6 +799,18 @@ func gmailPollMoment(claim poller.Claim) int64 {
 }
 
 func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
+	items, next, err := pollerHandler.poll(ctx, claim)
+	if err != nil {
+		return items, next, err
+	}
+	var labels gmailLabelNames
+	if err := labels.add(ctx, pollerHandler.google, irFromNode(claim.Node), claim.Request, items); err != nil {
+		return nil, claim.Cursor.Cursor, err
+	}
+	return items, next, nil
+}
+
+func (pollerHandler *GmailPoller) poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
 	ir := irFromNode(claim.Node)
 	if strings.TrimSpace(claim.Cursor.Cursor) == "" {
 		return pollerHandler.bootstrap(ctx, claim, ir)

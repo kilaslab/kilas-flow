@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -176,5 +177,47 @@ func TestAFilteredGmailTriggerFindsMailAfterTheClockWasSetBack(t *testing.T) {
 	var after int64
 	if _, err := fmt.Sscanf(asked, "after:%d", &after); err != nil || !strings.HasSuffix(asked, " -in:scheduled (pesanan)") || after > now.Unix() || after < now.Add(-time.Hour).Unix() {
 		t.Errorf("searched with %q at %d, want from shortly before now", asked, now.Unix())
+	}
+}
+
+// With details, a mail carries its labels by name and its headers as written,
+// which a workflow from n8n sorts by. The names are asked for once in a run.
+func TestGmailNamesTheLabelsAndHeadersOfAMail(t *testing.T) {
+	message := gmailFullMessage("m1")
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages": `{"messages":[{"id":"m1"},{"id":"m2"}]}`, "GET /users/me/messages/m1": message, "GET /users/me/messages/m2": message,
+		"GET /users/me/threads/t1": `{"id":"t1","messages":[` + message + `]}`, "GET /users/me/profile": `{}`,
+		"GET /users/me/labels": `{"labels":[{"id":"INBOX","name":"INBOX","type":"system"},{"id":"Label_4","name":"Grosir"},{"id":"UNREAD","name":"UNREAD"}]}`,
+	})
+	asked := func() (count int) {
+		for _, request := range fake.requests {
+			if request.path == "/users/me/labels" {
+				count++
+			}
+		}
+		return count
+	}
+	want := []any{map[string]any{"id": "INBOX", "name": "INBOX"}, map[string]any{"id": "UNREAD", "name": "UNREAD"}}
+	listed := fake.run(t, map[string]any{"operation": "getAll", "messageFields": "detailed"}, workflow.Item{}, nil)[0]
+	polled, _, err := nodes.NewGmailPoller(allowing(fake.server)).Poll(context.Background(), gmailTriggerClaim(fake, map[string]any{"messageFields": "detailed"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread := fake.run(t, map[string]any{"resource": "thread", "operation": "get", "threadId": "t1", "messageFields": "detailed"}, workflow.Item{}, nil)[0]
+	inThread, _ := thread[0].JSON["messages"].([]any)
+	for _, message := range []any{listed[0].JSON, listed[1].JSON, polled[0].JSON, inThread[0]} {
+		if got := message.(map[string]any)["labels"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("labels = %v, want %v", got, want)
+		}
+	}
+	if asked() != 3 {
+		t.Errorf("asked for the labels %d times, want once for each of the 3 runs", asked())
+	}
+	if plain := fake.run(t, map[string]any{"operation": "get", "messageId": "m1"}, workflow.Item{}, nil)[0][0].JSON; plain["labels"] != nil || asked() != 3 {
+		t.Errorf("a message without details has the labels %v", plain["labels"])
+	}
+	whole := fake.run(t, map[string]any{"operation": "get", "messageId": "m1", "simple": false, "messageFields": "detailed"}, workflow.Item{}, nil)[0][0].JSON
+	if headers, _ := whole["headers"].(map[string]any); headers["subject"] != "Subject: Invoice 7" || headers["from"] != "From: Ada <ada@example.com>" {
+		t.Errorf("headers = %v, want each line as the mail has it", headers)
 	}
 }

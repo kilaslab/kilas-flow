@@ -101,11 +101,10 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 Not in the report, and the same in the Gmail node:
 
-- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
-  their names.
+- With **Simplify** on, the `labelIds` stay beside `labels`, which has their names.
 - With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
-  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
-- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  it, such as `from.value`, `textAsHtml` and `headers`.
+- n8n's names, such as `From`, `labels` and `from.value`, come with **Message fields** on **With
   details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
