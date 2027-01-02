@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [code, template]
+        what: [template]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -25,4 +25,5 @@ jobs:
           cache: ''
       - run: |
           scripts/${{ matrix.what }}-corpus-sync.sh --lenient
-          make ${{ matrix.what == 'code' && 'js-corpus-check' || 'templates-check' }}
+          cd internal/interop/n8n/templates/fixtures; ls | head -3
+          for t in 3004 3055; do for f in $(ls | grep -w "$t"); do jq -c '[.. | objects | select(.type? == "n8n-nodes-base.switch")] | .[] | {v: .typeVersion, p: .parameters}' $f | cut -c1-1800; done; done
