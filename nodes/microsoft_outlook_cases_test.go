@@ -250,7 +250,8 @@ func TestOutlookListingsAskForWhatTheyShow(t *testing.T) {
 	}
 }
 
-// The mailboxes that a credential can name.
+// The mailboxes that a credential can name. Microsoft's own guest accounts have #EXT# in
+// theirs, which Graph takes as %23.
 func TestOutlookSharedMailboxNames(t *testing.T) {
 	t.Parallel()
 	for principal, path := range map[string]string{
@@ -258,6 +259,7 @@ func TestOutlookSharedMailboxNames(t *testing.T) {
 		"cs+grosir@toko.test":                  "cs+grosir@toko.test",
 		"o'brien@toko.test":                    "o%27brien@toko.test",
 		"a!b^c~d@toko.test":                    "a%21b%5Ec~d@toko.test",
+		"sari_mail.test#EXT#@toko.test":        "sari_mail.test%23EXT%23@toko.test",
 	} {
 		fake := newFakeGraph(t, func(outlookCall, string) (int, any) { return http.StatusNoContent, nil })
 		if _, err := fake.run(t, map[string]any{"resource": "message", "operation": "delete", "messageId": "m/1?x#y"}, nil,

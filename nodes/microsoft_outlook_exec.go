@@ -254,12 +254,13 @@ func (executor *MicrosoftOutlookExecutor) mailbox(ctx context.Context, ir workfl
 }
 
 // outlookPlausiblePrincipal accepts a user principal name or an object ID:
-// no path, query or space characters, nothing encoded.
+// no path, query or space characters, nothing encoded. A guest account's name
+// has #EXT# in it, which Graph takes escaped.
 func outlookPlausiblePrincipal(principal string) bool {
 	if principal == "" || len(principal) > 256 || strings.Trim(principal, ".") == "" {
 		return false
 	}
-	return !strings.ContainsAny(principal, "/\\?#%:, \t\r\n")
+	return !strings.ContainsAny(principal, "/\\?%:, \t\r\n")
 }
 
 func outlookTruthy(value any) bool {
