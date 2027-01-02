@@ -8827,7 +8827,13 @@ func splitListAny(value string) []any {
 }
 
 func openAIModelToKilas(node Node) (map[string]any, []Unsupported) {
-	return chatModelToKilas(node, "gpt-5-mini")
+	const ours = "gpt-5-mini"
+	parameters, issues := chatModelToKilas(node, ours)
+	if node.Parameters["model"] == nil {
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "model",
+			Reason: "this step names no model. n8n then takes a default that changes with its version, and here it is " + ours + "; choose the model that the workflow is meant for"})
+	}
+	return parameters, issues
 }
 
 func openRouterModelToKilas(node Node) (map[string]any, []Unsupported) {
