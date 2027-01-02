@@ -46,7 +46,7 @@ designed behaviour, not a failure:
 The honest answer for most of these is an HTTP Request node against the same
 API, since that is what the missing node was doing.
 
-## The Code node: JavaScript runs, Python does not
+## The Code node: JavaScript runs, Python where it is on
 
 The n8n Code node maps by its `language` parameter. Neither language is translated — a one-line
 `items.map(…)` translates cleanly and the next body translates into something
@@ -71,7 +71,15 @@ metadata, also on items of an earlier node (`$('Name').first().binary`), and can
 returned; `getBinaryDataBuffer` reads the bytes of the input's files. The time limit counts the
 code's own running time (docs: guides/code-javascript).
 
-**Python** becomes `kilasflow.foreignCode`, a distinct type from the generic
+**Python** becomes `kilasflow.pyCode` where the operator switched it on
+(`code.python_enabled`), in the server's own workspace alone: `mode` and `pythonCode` are copied
+byte for byte and export back. It has Python's standard library and nothing else, so a top-level
+import of any other package is **blocking**, with its line, and one of n8n's older names
+(`_node`, `_now`, …) is **lossy**: the code fails when it reaches it. `_items`, `_item`, `_input`,
+`_json` and `item.json.name` work. There is no network, no file, no thread and no `asyncio`
+(docs: guides/code-python).
+
+Elsewhere Python becomes `kilasflow.foreignCode`, a distinct type from the generic
 placeholder: it keeps your source verbatim in `pythonCode`, refuses to compile —
 "this node's code is written in Python, which this server does not run." — and
 names a likely replacement based on what the body does: a `.reduce(` points at
@@ -164,7 +172,7 @@ node sends, writes or picks, **lossy** where it is an option.
 
 ## Limits worth planning around
 
-- **A Python Code node does not run**, and a JavaScript one runs on an
+- **A Python Code node runs only where the operator switched Python on**, and a JavaScript one runs on an
   interpreter rather than V8, unless the operator chose Node.js
   (`code.javascript_engine`): tight loops are slower and dates format in English.
 - **Anything outside the mapping list imports as a placeholder** that blocks

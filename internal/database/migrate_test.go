@@ -51,6 +51,7 @@ var postBaselineTables = []string{
 	"oauth_requests",
 	"oauth_clients",
 	"endpoint_answers",
+	"webhook_listens",
 	"execution_custom_data",
 	"dedupe_marks",
 	"dedupe_keys",

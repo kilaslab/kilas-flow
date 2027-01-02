@@ -104,3 +104,7 @@ Two consequences worth keeping:
   - Same answers beat more features. V8's globals are cut to goja's by `internal/jsrun/nodesurface.json`; after a goja bump run `go test ./internal/jsrun -run TestTheNodeEngineKnowsGojasBuiltins -update-surface`.
   - `js/runtime.js` and the modules run on both engines, and the jsrun and jsworker suites do too (`KILASFLOW_TEST_JS_ENGINE=node`). A `gojaOnly(t, why)` is a documented difference: add its line to the guide.
   - `runner.js` must never enter Node's event loop, or a job's leftovers would run in the next one.
+- 2027-01-02: **Code (Python), `kilasflow.pyCode`, is an experiment (FEAT-pycode): off by default, the server's own workspace alone.** `internal/pyrun` runs CPython (`third_party/go-python`) and is linked into workers' code only: never call it from the server process. A worker starts wholly confined or not at all; never add a fallback. `internal/pysource` is the light half, for the node's check and the importer.
+  - Run its tests with `CGO_ENABLED=0` (`make python-test`): in a cgo build, a race build and with `GOAMD64=v2` there is no Python and they are skipped.
+  - A new version of the interpreter: `third_party/go-python/PROVENANCE.md` has the steps, and `go run ./audit` in it has to pass.
+  - `Definition.Trial` marks an experiment: it needs `Registry.SwitchOn`, and a `HomeOnly` one cannot be granted.

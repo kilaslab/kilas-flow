@@ -407,6 +407,8 @@ func run(args []string) error {
 		return err
 	}
 	defer closeJavaScript()
+	python, pythonOff, closePython := pythonRuntime(cfg.Code, log)
+	defer closePython()
 	// Off by default. Where it is on, its runs end with the executions they
 	// belong to, which have drained when run() returns.
 	agents, err := setupCodingAgents(cfg, *configPath, role, peopleOf(repository.NewAuthStore(db.DB).ListUsers), log)
@@ -432,7 +434,7 @@ func run(args []string) error {
 		nodes.WithCodingAgents(agents.Runner),
 		nodes.WithCommands(commands),
 		nodes.WithRedisPool(redisPool),
-		javaScript); err != nil {
+		javaScript, python); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}
 	// Declarative node packs run on one interpreter rather than shipping Go.
@@ -595,6 +597,11 @@ func run(args []string) error {
 	if err := nodeRegistry.SetHome(homeTenant(cfg.Auth)); err != nil {
 		return fmt.Errorf("auth.bootstrap_tenant: %w", err)
 	}
+	if pythonOff == "" {
+		if err := nodeRegistry.SwitchOn(nodes.PyCodeNodeType); err != nil {
+			return err
+		}
+	}
 	// The entries as written, so a mistyped tenant ID, the one mistake the
 	// registry cannot catch, is visible to the operator here.
 	allowedEntries, deniedEntries, grantedEntries := nodeRegistry.AvailabilityRulesApplied()
@@ -635,7 +642,7 @@ func run(args []string) error {
 	// What this deployment cannot run, for the node catalogue to stamp on the
 	// way out. The sidecar report is appended only when it was booted, so a
 	// declined sidecar leaves the Code-node answer exactly as it was.
-	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), agents.report, commandAvailability(commands))
+	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), pythonAvailability(pythonOff), agents.report, commandAvailability(commands))
 	if sidecarRuntime != nil {
 		availability = mergeAvailability(availability, sidecarRuntime.Availability)
 	}
@@ -1310,6 +1317,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepListens(ctx, workflows, 10*time.Minute, log, nil)
 	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
@@ -1408,6 +1416,8 @@ func run(args []string) error {
 		ImportMemory:      memory / importShare,
 		Schedules:         schedules,
 		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		WebhookListens:    workflows,
+		CanListen:         webhookTriggers.Listens,
 		CredentialRepairs: repository.NewPollCursorStore(db.DB),
 		Variables:         variables,
 		EndpointKeys:      endpointKeys,

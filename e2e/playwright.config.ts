@@ -32,5 +32,10 @@ export default defineConfig({
 		screenshot: 'only-on-failure',
 		video: 'retain-on-failure'
 	},
-	projects: [{ name: 'chromium' }]
+	projects: [
+		{ name: 'chromium' },
+		// What Safari lays out its own way. Only where the CI job asks for it, since
+		// every other place this suite runs installs one browser.
+		...(process.env.KILASFLOW_E2E_WEBKIT ? [{ name: 'webkit', testMatch: 'canvas-beside-panel.spec.ts', use: { browserName: 'webkit' as const } }] : [])
+	]
 });

@@ -55,12 +55,14 @@ var harmless = map[string]func(parameters map[string]any) bool{
 	CompareDatasetsNodeType: always,
 	DateTimeNodeType:        always,
 	CryptoNodeType:          always,
-	JWTNodeType:             always,
-	HTMLNodeType:            always,
-	XMLNodeType:             always,
-	MarkdownNodeType:        always,
-	RedisNodeType:           operationIs(redisOperationGet, redisOperationInfo, redisOperationKeys, redisOperationLlen),
-	DatastoreNodeType:       operationIs(DatastoreOperationGet, DatastoreOperationIfExists, DatastoreOperationIfNotExists, DatastoreOperationListTables),
+	// Its code reaches nothing but its items.
+	PyCodeNodeType:    always,
+	JWTNodeType:       always,
+	HTMLNodeType:      always,
+	XMLNodeType:       always,
+	MarkdownNodeType:  always,
+	RedisNodeType:     operationIs(redisOperationGet, redisOperationInfo, redisOperationKeys, redisOperationLlen),
+	DatastoreNodeType: operationIs(DatastoreOperationGet, DatastoreOperationIfExists, DatastoreOperationIfNotExists, DatastoreOperationListTables),
 }
 
 func always(map[string]any) bool { return true }

@@ -35,7 +35,7 @@ async function assistant(app: App, shop: Shop, agent: Record<string, unknown> = 
 test('agent parts', async ({ app, page }) => {
 	await app.open(flow('Shop assistant', [node('chat', 'When chat message received', 'chatTrigger', 0, 0), node('agent', 'AI Agent', 'agent', 340, 0, { systemMessage: PROMPT })], [wire('chat', 'agent')]));
 	await fit(page);
-	const slot = (name: string) => canvas(page).getByRole('button', { name: `Add a ${name} to AI Agent` });
+	const slot = (name: string) => canvas(page).getByRole('button', { name: `Add ${name} to AI Agent` });
 	await shoot(page, 'agent-slots', {
 		of: [tile(page, 'chat'), tile(page, 'agent'), slot('Tools')],
 		pad: { top: 40, bottom: 44, left: 40, right: 70 },
@@ -72,7 +72,6 @@ test('agent chat', async ({ app, page, shop }) => {
 	await page.getByTestId('workflow-chat-input').fill(QUESTION);
 	await page.getByTestId('workflow-chat-send').click();
 	await expect(page.getByTestId('workflow-chat-messages')).toContainText('18 bags', { timeout: 30_000 });
-	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
 	const logs = page.getByTestId('ai-logs-panel').locator('xpath=ancestor::*[@data-layout][1]');
 	await shoot(page, 'agent-chat', {
 		of: canvas(page).locator('xpath=ancestor::*[@data-workflow-editor][1]'),

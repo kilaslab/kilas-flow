@@ -1097,7 +1097,7 @@ Not in the report:
 | n8n node type | KilasFlow node type |
 | --- | --- |
 | `n8n-nodes-base.code` (JavaScript) | `kilasflow.jsCode` |
-| `n8n-nodes-base.code` (Python) | `kilasflow.foreignCode`, which does not run |
+| `n8n-nodes-base.code` (Python) | `kilasflow.pyCode` where [Python is on](/guides/code-python/), or else `kilasflow.foreignCode`, which does not run |
 | `n8n-nodes-base.function` (legacy) | `kilasflow.foreignCode`, which does not run |
 | `n8n-nodes-base.functionItem` (legacy) | `kilasflow.foreignCode`, which does not run |
 

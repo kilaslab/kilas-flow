@@ -86,6 +86,8 @@ func TestEveryStoreTheNodesAreGivenIsKeptApartOnStaging(t *testing.T) {
 		"WithNodeCatalog":     "holds no data",
 		"WithJSRunner":        "holds no data",
 		"WithoutJavaScript":   "holds no data",
+		"WithPython":          "holds no data",
+		"WithoutPython":       "holds no data",
 		"WithCodeCaches":      "compiled code, by what it says",
 		"WithDatabaseCeiling": "a limit",
 		"WithModelTimeout":    "a limit",

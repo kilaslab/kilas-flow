@@ -162,7 +162,8 @@ func (counts Counts) Total() Size {
 
 // Count measures reg the way GET /api/v1/node-types lists it, split by the
 // registry's own source tag. A sidecar entry is an operator's installation, not
-// a shipped node, and belongs to neither side.
+// a shipped node, and belongs to neither side. A node that is being tried out
+// (node.Definition.Trial) is not counted either: a default install has it off.
 func Count(reg *node.Registry) Counts {
 	types := map[node.Source]map[string]struct{}{
 		node.SourceBuiltin: {},
@@ -171,7 +172,7 @@ func Count(reg *node.Registry) Counts {
 	pairs := map[node.Source]int{}
 	for _, definition := range reg.List() {
 		seen, counted := types[definition.Source]
-		if !counted {
+		if !counted || definition.Trial {
 			continue
 		}
 		seen[definition.Type] = struct{}{}

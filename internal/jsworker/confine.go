@@ -174,12 +174,12 @@ func (pool *Pool) logConfinement(profile spawnProfile, reported *confinement) {
 	pool.confinementLogged = summary
 	pool.confineMu.Unlock()
 
-	level, message := slog.LevelInfo, "JavaScript workers are confined"
+	level, message := slog.LevelInfo, pool.language()+" workers are confined"
 	switch {
 	case len(active) == 0:
-		level, message = slog.LevelWarn, "JavaScript workers are not confined"
+		level, message = slog.LevelWarn, pool.language()+" workers are not confined"
 	case len(missing) > 0:
-		level, message = slog.LevelWarn, "JavaScript workers are only partly confined"
+		level, message = slog.LevelWarn, pool.language()+" workers are only partly confined"
 	}
 	attrs := []any{"active", strings.Join(active, ", ")}
 	if len(missing) > 0 {

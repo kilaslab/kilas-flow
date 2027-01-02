@@ -285,8 +285,8 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 
 | Needs | Commands |
 | --- | --- |
-| `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback`<br>`exec delete`<br>`credential create`, `import-n8n`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback` |
+| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `import-n8n`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant hosts remove`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -344,6 +344,12 @@ kilasflow workflow update "$WORKFLOW_ID" --file edited.json   # exit 5: edited.j
 kilasflow workflow update "$WORKFLOW_ID" --file workflow.json --quiet
 kilasflow workflow update "$WORKFLOW_ID" --file workflow.json --base-version "$VERSION_ID"   # exit 5: a newer revision exists
 
+# Rename a node, and every expression and script that reads it by name
+kilasflow workflow rename-node "$WORKFLOW_ID" "HTTP Request" "Get orders"
+
+# Lay the nodes out from left to right, as the editor's Tidy up does
+kilasflow workflow tidy "$WORKFLOW_ID"
+
 # Copy it
 kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 ```
@@ -356,6 +362,8 @@ kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 - A file from `workflow get` says which revision it was read at. If somebody saved since,
   `update` exits 5: read it again and redo the edit. `--base-version` does this for a bare
   document. Without either, the save always goes through.
+- `rename-node` takes the node's name or id. `rename-node` and `tidy` save a revision, and
+  nothing when nothing changed. Notes move with the nodes they stood behind.
 - `validate` exits 0 for an invalid document too. Read `data.valid`, and `data.diagnostics`
   for the node, the field and the reason. It also reports an expression that does not
   parse or names a node that does not exist.
@@ -365,6 +373,10 @@ kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 ```bash
 kilasflow workflow versions "$WORKFLOW_ID" --limit 20 --cursor "$CURSOR"
 kilasflow workflow get-version "$WORKFLOW_ID" "$VERSION_ID"
+
+# What changed since the live revision, or between any two
+kilasflow workflow diff "$WORKFLOW_ID"
+kilasflow workflow diff "$WORKFLOW_ID" --from "$VERSION_ID" --json
 
 # Save an older document as the newest revision
 kilasflow workflow restore "$WORKFLOW_ID" "$VERSION_ID" --reason "bad mapping"
@@ -392,12 +404,33 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 
 - `activate` puts live whatever is latest, which can be a draft somebody is editing. With
   `--base-version` it stops when that is not the revision you looked at.
+- `diff` lists the nodes, parameters, connections and settings that differ. `cosmeticOnly`
+  is true when only positions and notes do.
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.
 - `activate --all` works out the order: a workflow that calls another is activated after it.
   If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
+
+### Get a real request while you build
+
+```bash
+# Prints the address to call, and waits there for 5 minutes. Nothing runs
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# The request, once it came
+kilasflow workflow listen-status "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# Stay until the next request comes, or until the time is over
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID" --restart --seconds 10 --wait   # exit 1: nobody called
+
+kilasflow workflow listen-stop "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+```
+
+- It is for a [webhook trigger](/concepts/webhooks/#try-it-with-a-real-request) of a workflow
+  that is not active. An active one answers `409`, because a request runs it.
+- Give `data.request` to `kilasflow run --input` to try the workflow with it.
 
 ### Staging
 
@@ -1100,10 +1133,10 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
-- **`--tools agent`** offers 29 tools instead of all of them, for an agent that hands work
+- **`--tools agent`** offers about 30 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
-- [The server's own `/mcp`](/guides/connect-an-ai-agent/) offers the same 29, and with
+- [The server's own `/mcp`](/guides/connect-an-ai-agent/) offers the same set, and with
   `?tools=all` every command that a key with scopes may run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`, with
   tools only: no resources, prompts or sampling.

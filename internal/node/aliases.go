@@ -69,6 +69,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.httpRequest":         {"api", "rest", "curl", "fetch", "url", "get", "post", "call", "call api", "webhook out", "request"},
 	"kilasflow.code":                {"go", "golang", "script", "function", "custom code"},
 	"kilasflow.jsCode":              {"javascript", "js", "script", "function", "custom code"},
+	"kilasflow.pyCode":              {"python", "py", "script", "custom code"},
 	"kilasflow.calculator":          {"math", "arithmetic", "formula", "compute", "sum"},
 	"kilasflow.extractFromFile":     {"pdf", "read file", "parse file", "text", "binary"},
 	"kilasflow.rssFeedRead":         {"rss", "atom", "feed", "news", "blog"},

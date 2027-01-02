@@ -6,12 +6,13 @@
 	import type { Definition } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import { catalogEntries, entryLabel, fallbackEntry, kindSearchHint, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
+	import { catalogEntries, entryLabel, fallbackEntry, kindSearchHint, matchedAlias, searchCatalog, switchedOffTrial, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { buildPickerRows, firstPickerRows, movePickerCursor, pickerGroupKey, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
 	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	import NodeIcon from './node-icon.svelte';
+	import TrialBadge from './trial-badge.svelte';
 
 	let {
 		definitions,
@@ -72,6 +73,7 @@
 	// asking for something else, and gets the ranking it always had.
 	const rows = $derived(buildPickerRows(fallback ? [fallback] : ranked, query.trim() === '' ? suggestedType : null));
 	const active = $derived(rows.flat[activeIndex] ?? null);
+	const offTrial = $derived(triggersOnly || providesKind ? null : switchedOffTrial(definitions, query));
 
 	// The panel stays in the DOM while its exit plays (FEAT-ys734v AC2):
 	// `present` is whether it is mounted, `leaving` whether it is on its way
@@ -294,6 +296,9 @@
 				/>
 			</div>
 
+			{#if offTrial}
+				<p class="shrink-0 border-b border-border px-3 py-2 text-2xs leading-4 text-muted-foreground" role="note" data-testid="node-picker-trial-off">{m.canvas_picker_trial_off({ name: offTrial.displayName, reason: offTrial.unavailable ?? '' })}</p>
+			{/if}
 			<div id="node-picker-list" bind:this={listElement} role="listbox" aria-label={m.canvas_picker_list_aria()} class="min-h-0 flex-1 overflow-y-auto p-1">
 				{#if rows.flat.length === 0}
 					<p class="px-3 py-10 text-center text-xs text-muted-foreground">
@@ -343,7 +348,10 @@
 								>
 									<NodeIcon definition={row.definition} />
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-sm font-medium leading-tight">{entryLabel(row.definition)}</span>
+										<span class="flex items-center gap-2">
+											<span class="truncate text-sm font-medium leading-tight">{entryLabel(row.definition)}</span>
+											{#if row.definition.trial}<TrialBadge />{/if}
+										</span>
 										{#if alias || row.definition.description}
 											<span class="mt-1 block truncate text-2xs leading-tight text-muted-foreground">
 												{#if alias}{m.canvas_picker_matched_alias({ alias })}{#if row.definition.description}{' · '}{/if}{/if}{row.definition.description ?? ''}

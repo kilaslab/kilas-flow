@@ -446,6 +446,7 @@ describe('waitingNotice', () => {
 describe('printsToConsole', () => {
 	it('offers the Console tab for the nodes that print, and no other', () => {
 		expect(printsToConsole('kilasflow.jsCode')).toBe(true);
+		expect(printsToConsole('kilasflow.pyCode')).toBe(true);
 		expect(printsToConsole('kilasflow.codingAgent')).toBe(true);
 		expect(printsToConsole('kilasflow.set')).toBe(false);
 		expect(printsToConsole(undefined)).toBe(false);

@@ -238,7 +238,7 @@ func ProviderEmbeddingsNodes() []node.Definition {
 
 func providerEmbeddingsNode(provider providerEmbeddings) node.Definition {
 	parameters := []node.PropertyDefinition{{
-		Key: "notice", Label: "Connect this to a vector store", Kind: node.PropertyNotice,
+		Key: connectNoticeKey, Label: "Connect this to a vector store", Kind: node.PropertyNotice,
 		Description: "An embeddings model is configuration for a vector store rather than a step of its own. " +
 			"Wire its Embedding output into a Vector Store's Embedding input.",
 	}}

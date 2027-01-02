@@ -48,15 +48,24 @@
 	let {
 		endpoints,
 		staging = null,
-		side = 'production'
+		side = 'production',
+		keyless = $bindable(0)
 	}: {
 		endpoints: readonly EndpointResource[] | null;
 		staging?: readonly EndpointResource[] | null;
 		side?: EndpointKeyResource['environment'];
+		/** How many of the shown side's routes ask for a key while there is none to send, so every call to them is refused. */
+		keyless?: number;
 	} = $props();
 	const sides: readonly EndpointKeyResource['environment'][] = ['production', 'staging'];
 	const sideName = (name: EndpointKeyResource['environment']) => (name === 'staging' ? m.staging_title() : m.staging_production());
 	const servedOn = (name: EndpointKeyResource['environment']) => (name === 'staging' ? (staging ?? []) : endpoints);
+
+	/** Opens the form for a new key, for the page's notice that one is missing. */
+	export function openCreate() {
+		startCreate();
+		createOpen = true;
+	}
 
 	let keys = $state<EndpointKeyResource[]>([]);
 	let loading = $state(true);
@@ -83,6 +92,11 @@
 
 	onMount(() => {
 		void loadKeys();
+	});
+
+	$effect(() => {
+		const known = !loading && !unavailable && listFailure === null;
+		keyless = !known || keys.some((key) => key.environment === side) ? 0 : (servedOn(side) ?? []).filter((endpoint) => endpoint.authentication === 'apiKey').length;
 	});
 
 	let keySide = $state<EndpointKeyResource['environment']>('production');

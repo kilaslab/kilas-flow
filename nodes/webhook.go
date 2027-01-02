@@ -608,8 +608,11 @@ func scheduleTrigger() node.Definition {
 				Key: "rule", Label: "Trigger rules", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
 				// A schedule without a rule can't be switched on, so a new one has the
-				// most common, every day, to change.
-				Initial: map[string]any{"interval": []any{map[string]any{"field": scheduler.FieldDays}}},
+				// most common, every day, to change. At nine and not at midnight, the
+				// hour a rule without one runs at, which is the hour somebody tries.
+				Initial: map[string]any{"interval": []any{map[string]any{
+					"field": scheduler.FieldDays, "daysInterval": 1, "triggerAtHour": 9, "triggerAtMinute": 0,
+				}}},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
 					"Times are read in the workflow's timezone, or the server's default when it has none.",

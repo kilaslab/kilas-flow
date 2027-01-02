@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition } from '#lib/api/generated/models/index.js';
 
-import { catalogEntries, fallbackEntry, isPart, matchedAlias, searchCatalog } from './catalog';
+import { catalogEntries, fallbackEntry, isPart, matchedAlias, searchCatalog, switchedOffTrial } from './catalog';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -271,5 +271,20 @@ describe('searchCatalog by what a node does', () => {
 	it('finds a node whose words are all there but not side by side', () => {
 		expect(searchCatalog([chat, mail, base], 'reply customers').map((entry) => entry.type)).toEqual(['pack.chat']);
 		expect(searchCatalog([chat, mail, base], 'reply payroll')).toEqual([]);
+	});
+});
+
+describe('switchedOffTrial', () => {
+	const python: Definition = { ...base, type: 'kilasflow.pyCode', displayName: 'Code (Python)', trial: true, unavailable: 'switch it on with code.python_enabled' };
+
+	it('finds the experiment a search asks for where it is off', () => {
+		expect(switchedOffTrial([...catalog, python], 'pyth')?.type).toBe('kilasflow.pyCode');
+		expect(catalogEntries([...catalog, python]).map((entry) => entry.type)).not.toContain('kilasflow.pyCode');
+	});
+
+	it('says nothing where it runs, before a search, or of a node that is no experiment', () => {
+		expect(switchedOffTrial([...catalog, { ...python, unavailable: undefined }], 'python')).toBeNull();
+		expect(switchedOffTrial([...catalog, python], ' p ')).toBeNull();
+		expect(switchedOffTrial(catalog, 'vector')).toBeNull();
 	});
 });

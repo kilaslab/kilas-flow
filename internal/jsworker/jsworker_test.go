@@ -43,7 +43,11 @@ func TestMain(m *testing.M) {
 			os.Exit(fakeWorker(func() { os.Exit(3) }))
 		case "stale", "unknownfile", "badinline", "manyinline", "callsinline", "flood", "calls", "bigcall", "badhelper", "staticflood", "query", "staticunused", "bigdone":
 			os.Exit(lyingWorker(os.Getenv(testModeVariable)))
-		case "probe", "probe-per-thread", "probe-no-zones":
+		case "no-landlock":
+			os.Exit(serve(os.Stdin, os.Stdout, os.Stderr, func(uint64) confinement {
+				return confinement{Missing: []string{layerLandlock + ": not available in this kernel"}}
+			}))
+		case "probe", "probe-per-thread", "probe-no-zones", "probe-python":
 			os.Exit(probeWorker(os.Getenv(testModeVariable)))
 		case "node-probe", "node-probe-bare":
 			os.Exit(serveNodeProbe(os.Getenv(testModeVariable)))
@@ -157,6 +161,9 @@ func lyingWorker(mode string) int {
 // a worker does, confined as far as the platform allows.
 func greet(reader *bufio.Reader, writer *bufio.Writer) bool {
 	hello, _, err := readFrame(reader, maxServerHeader, maxServerBlob)
+	if err == nil && hello.Python {
+		_, err = bootPython(hello)
+	}
 	return err == nil && ready(writer, hello, limitSelf) == nil
 }
 
@@ -520,6 +527,12 @@ func TestAWorkerStuckPastItsDeadlineIsKilledAndReplaced(t *testing.T) {
 // a worker must not die under the run it is finishing.
 func TestAWorkerRidesOutAStopSignalMeantForTheServer(t *testing.T) {
 	pool := newTestPool(t, Options{})
+	// One job first, which the same worker does: one that is still starting, as
+	// Node.js does for longer than the wait below on a busy machine, has not been
+	// told to ride anything out.
+	if _, err := pool.Run(context.Background(), jsrun.Task{Source: "return items"}); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := pool.Run(context.Background(), jsrun.Task{Source: "await new Promise((resolve) => setTimeout(resolve, 300))\nreturn items"})

@@ -45,7 +45,7 @@ error.
 | `binaries` | Deletes the files of runs and data tables below `binary.root` | none |
 | `files` | Deletes the tenant's folders below `files.root` and `commands.root`. Ends its [coding agents](/guides/coding-agent/) and deletes their folders and conversations. If the runner does not answer, the step fails. | none |
 | `runs` | Deletes runs and their data | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` |
-| `definitions` | Deletes workflows with their versions, credentials, variables, Simple Memory conversations, kept endpoint answers, notifications and usage | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `endpoint_answers`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` |
+| `definitions` | Deletes workflows with their versions, credentials, variables, Simple Memory conversations, kept endpoint answers, notifications and usage | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `endpoint_answers`, `webhook_listens`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` |
 | `sessions` | Forgets agent conversations in this process, with `ai.memory_store: memory`, and stops the Node.js process that ran the tenant's [community nodes](/guides/community-nodes/) | none |
 | `datastores` | Drops the data tables | `datastore_import_jobs`, `datastore_columns`, `datastores` |
 | `vectors` | Deletes vector documents | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` |
@@ -103,6 +103,7 @@ error.
     "vector_store_documents": 0,
     "webhook_bindings": 1,
     "webhook_deliveries": 9,
+    "webhook_listens": 0,
     "webhook_routes": 1,
     "workflow_metadata": 2,
     "workflow_publish_events": 2,

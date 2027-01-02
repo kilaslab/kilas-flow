@@ -82,8 +82,10 @@ func TestRegisterHoldsTheCompiledNodesTheVectorNodesAndTheEmbeddedPacks(t *testi
 			t.Errorf("a side with %d types has %d pairs, which cannot be fewer", size.Types, size.Pairs)
 		}
 	}
-	if total, pairs := counts.Total(), len(registry.List()); total.Pairs != pairs {
-		t.Errorf("Total().Pairs = %d, but the registry lists %d type-and-version pairs", total.Pairs, pairs)
+	// What is being tried out is registered, and off in a default install.
+	shipped := slices.DeleteFunc(registry.List(), func(definition node.Definition) bool { return definition.Trial })
+	if total, pairs := counts.Total(), len(shipped); total.Pairs != pairs {
+		t.Errorf("Total().Pairs = %d, but the registry lists %d type-and-version pairs that are not being tried out", total.Pairs, pairs)
 	}
 
 	// Registered twice into one registry is a refusal, not a silent double count.

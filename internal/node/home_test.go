@@ -141,3 +141,51 @@ func TestAGrantThatGivesNothingIsRefused(t *testing.T) {
 		t.Errorf("problems = %+v, want the second grant refused", problems)
 	}
 }
+
+const pythonType = "kilasflow.pyCode"
+
+// What is being tried out stays in the server's own workspace, whatever a grant says,
+// and is there to see before anybody switches it on.
+func TestAnExperimentIsNeverInAnotherWorkspace(t *testing.T) {
+	registry := homeRegistry(t)
+	if err := registry.SetHome("default"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.ApplyAvailability(node.AvailabilityRules{Grant: []node.AvailabilityRule{{Type: pythonType, Tenant: "acme"}}}); err == nil {
+		t.Error("an experiment was granted to another tenant")
+	}
+	if problems := registry.CheckTenantAvailability(node.TenantAvailability{Grant: []string{pythonType}}); len(problems) != 1 {
+		t.Errorf("a tenant's grant of an experiment: %v", problems)
+	}
+	// Settings written past that check are read all the same.
+	registry.SetTenantAvailabilitySource(settingsSource{byTenant: map[string]node.TenantAvailability{"acme": {Grant: []string{pythonType, shellType}, Allow: []string{pythonType}}}})
+	trial := func(tenant string) [2]bool {
+		offered, running := registry.ForTenant(tenant).(node.TenantView).Trial(pythonType)
+		return [2]bool{offered, running}
+	}
+	if !registry.VisibleTo("kilasflow.pyCode", "default") || trial("default") != [2]bool{true, false} {
+		t.Errorf("switched off, the server's own workspace has it: %v", trial("default"))
+	}
+	if err := registry.SwitchOn(pythonType); err != nil {
+		t.Fatal(err)
+	}
+	if trial("default") != [2]bool{true, true} {
+		t.Errorf("switched on, the server's own workspace has it: %v", trial("default"))
+	}
+	for _, tenant := range []string{"acme", "", "Default"} {
+		if registry.VisibleTo(pythonType, tenant) || trial(tenant) != [2]bool{} {
+			t.Errorf("tenant %q has an experiment: %v", tenant, trial(tenant))
+		}
+	}
+	if err := registry.SwitchOn(shellType); err == nil {
+		t.Error("a node that is no experiment was switched on")
+	}
+	registry = homeRegistry(t)
+	mustApply(t, registry, node.AvailabilityRules{Deny: []node.AvailabilityRule{{Type: pythonType}}})
+	if err := errors.Join(registry.SetHome("default"), registry.SwitchOn(pythonType)); err != nil {
+		t.Fatal(err)
+	}
+	if offered, running := registry.ForTenant("default").(node.TenantView).Trial(pythonType); offered || running {
+		t.Error("a denied experiment is still there")
+	}
+}

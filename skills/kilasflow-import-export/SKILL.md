@@ -21,6 +21,7 @@ kilasflow_operations:
 kilasflow_nodes:
   - kilasflow.unsupported
   - kilasflow.jsCode
+  - kilasflow.pyCode
   - kilasflow.foreignCode
   - kilasflow.code
 kilasflow_expression_roots:
@@ -32,7 +33,7 @@ kilasflow_not_shipped: []
 
 1. Read the report before you trust the translation. An import answers with `unsupported[]` and a *blocking* issue means the workflow cannot run as imported; the same report is stored with the revision it created, so it is still there tomorrow.
 2. Read the draft back. `kilasflow workflow get <workflowId>` (`get-workflow`) is what says what is stored; an import is a save through the ordinary draft path, with the same validation and the same revision history as any other save.
-3. Never activate or run an imported workflow as a way of testing it. A node the importer could not map becomes `kilasflow.unsupported` and a Python n8n Code node becomes `kilasflow.foreignCode`; both refuse to compile, so the only thing a run proves is what the diagnostics already said.
+3. Never activate or run an imported workflow as a way of testing it. A node the importer could not map becomes `kilasflow.unsupported` and a Python n8n Code node becomes `kilasflow.foreignCode` unless the operator switched Python on; both refuse to compile, so the only thing a run proves is what the diagnostics already said.
 4. Export sends the latest revision, not the draft you are editing. `kilasflow workflow export <workflowId> --format n8n` (`export-workflow`) converts the stored latest revision; an unsaved editor change is not in the file.
 
 ## Strong defaults
@@ -47,7 +48,8 @@ kilasflow_not_shipped: []
 - Read every issue by its severity: `blocking` (the workflow cannot run as imported), `lossy` (carried differently, the workflow still activates) and `dropped` (not carried at all). references/MAPPING_LIMITS.md says what each severity costs you.
 - Assume a node type outside the mapping table is a placeholder, not an import failure: it imports as `kilasflow.unsupported` at one of four arities, keeps the whole source node in a capsule, renders where the original node was, and exports back as the node it came from. An issue may carry `replacementType`, the node to start from, and the placeholder's `replacementParameters` what could be carried into it. To replace it, write a node of that type with the same `id` and `name`, so its connections and the expressions that name it stay as they are.
 - Expect a JavaScript Code node to run: it imports as `kilasflow.jsCode` (Code (JavaScript)) with `mode` and `jsCode` copied byte for byte, runs as written on an engine linked into the binary — never translated, no Node.js — and exports back unchanged. Only a construct the runtime cannot run faithfully blocks it, in one sentence: "this node's code … , which this server does not run".
-- Treat a Python Code node as work to do, not data lost: it becomes `kilasflow.foreignCode`, keeps `pythonCode` verbatim, never translates, and names a replacement — the native nodes, `kilasflow.jsCode`, or `kilasflow.code`, the Go Code node.
+- Ask the server whether Python runs: `kilasflow node describe kilasflow.pyCode`. Without `unavailable` it does, and a Python Code node imports as `kilasflow.pyCode`, with each package the code would miss as a blocking issue; with it, the reason names `code.python_enabled`, the operator's switch. No such node means this workspace never has Python. It is an experiment (`trial`): prefer `kilasflow.jsCode` for new code.
+- Treat a Python Code node as work to do, not data lost, where Python does not run: it becomes `kilasflow.foreignCode`, keeps `pythonCode` verbatim, never translates, and names a replacement — the native nodes, `kilasflow.jsCode`, or `kilasflow.code`, the Go Code node.
 - Read a JavaScript refusal as a line to rewrite, not a node to replace: it names the construct and its line, such as an async generator, `for await`, `import`, the regex flags `v` and `d`, `this.getCredentials`, a `this.helpers` function other than `httpRequest`, `getBinaryDataBuffer` and `prepareBinaryData`, or a `require()` of a module outside lodash, luxon, crypto, util, buffer and url.
 - Expressions cross differently in one place: n8n marks an expression with a leading `=`, KilasFlow marks one with `{"mode":"expression","value":"…"}`, and the `{{ … }}` interpolation inside is the same, so `{{ $json.userId }}` survives the trip. An expression in a field the node here reads as written — a chat model's name, the field names of a Sort or a Remove Duplicates — does not work, and the report names the field and shows the expression: set a fixed value there.
 - Fix a blocking issue at its node, then re-run the workflow, then export again: replace a placeholder, or set the `field` the issue names. Activation checks the graph and never reads the report, so a blocking setting can activate and do something else than its author asked.
@@ -89,9 +91,9 @@ what are you doing?
 
 - "The POST returned 201, so the workflow is ready" → 201 means the draft saved, and the nodes named as blocking make it un-runnable → read `unsupported[]`, then the stored report with `kilasflow workflow diagnostics <workflowId>`.
 - "The report is empty in the editor, so the import was clean" → the report belongs to a revision, and the newest revision of a workflow somebody has since edited carries none → read the revision the import created, by `--version-id` from `kilasflow workflow versions`.
-- "The Code node will be translated" → it is carried verbatim and never translated: JavaScript runs as written, and Python cannot compile → for Python, use the native node the diagnostic names or rewrite the body in `kilasflow.jsCode` or `kilasflow.code`.
+- "The Code node will be translated" → it is carried verbatim and never translated: JavaScript runs as written, and Python cannot compile unless the operator switched it on → for Python, use the native node the diagnostic names or rewrite the body in `kilasflow.jsCode` or `kilasflow.code`.
 - "It is JavaScript, so any npm package will load" → `require()` answers only lodash, luxon, crypto, util, buffer and url, and anything else is a blocking refusal at import → do that work with a native node, or with the shipped modules.
-- "I'll just activate it and see" → an unsupported placeholder and a Python Code node refuse compilation, and activation also publishes a public endpoint → fix the blocking issues first, then run the workflow and read its trace.
+- "I'll just activate it and see" → an unsupported placeholder and a Python Code node that became one refuse compilation, and activation also publishes a public endpoint → fix the blocking issues first, then run the workflow and read its trace.
 - "It exported, so n8n will run it" → a KilasFlow-only node goes out under its own type, which n8n refuses, and credential references are not exported at all → reattach credentials in n8n and replace the unrecognised nodes there.
 - "The mapping table in the docs is the answer" → the subset is a claim the server can state for itself, and it changes as mappings land → read `supportedMappings[]` from the export in front of you.
 - "Rounding to a pinned typeVersion is harmless" → the exporter writes the version whose parameter shape it translated, and a node authored at another version comes back with that difference → read the lossy entry, and check the node in n8n after the file lands.

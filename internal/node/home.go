@@ -21,6 +21,9 @@ import (
 // nothing here: an allow list written before a type existed would otherwise hand it
 // out. nodes.deny still takes the type away, also from the server's own workspace.
 //
+// One that is being tried out besides (Definition.Trial) is never in another
+// workspace: no grant names it.
+//
 // A registry that was never told which workspace is the server's own gives these
 // types to nobody.
 
@@ -64,17 +67,50 @@ func (registry *Registry) reserves(nodeType, tenantID string, rules resolvedAvai
 		return false
 	}
 	_, granted := rules.grant[nodeType]
-	return !granted
+	_, trial := registry.trials[nodeType]
+	return !granted || trial
+}
+
+// SwitchOn says that this server runs a type that is being tried out. Composition
+// time only.
+func (registry *Registry) SwitchOn(nodeType string) error {
+	if registry == nil {
+		return fmt.Errorf("node registry is required")
+	}
+	if _, trial := registry.trials[nodeType]; !trial {
+		return fmt.Errorf("node type %q is not one that is being tried out", nodeType)
+	}
+	registry.trials[nodeType] = true
+	return nil
+}
+
+// Trial says of a type that is being tried out whether this view's tenant could have
+// it at all, and whether it has: an import asks before it makes such a node. Both are
+// false for any other type.
+func (view TenantView) Trial(nodeType string) (offered, running bool) {
+	if view.registry == nil {
+		return false, false
+	}
+	on, trial := view.registry.trials[nodeType]
+	offered = trial && view.visible(nodeType)
+	return offered, offered && on
 }
 
 // checkGrantType refuses a type that needs no grant, so that a grant is never
 // taken for something it does not do.
 func (registry *Registry) checkGrantType(nodeType string) error {
-	if _, reserved := registry.homeOnly[nodeType]; reserved {
+	_, trial := registry.trials[nodeType]
+	if _, reserved := registry.homeOnly[nodeType]; reserved && !trial {
 		return nil
+	}
+	if trial {
+		return fmt.Errorf("node type %q is an experiment that stays in the server's own workspace, so it cannot be granted", nodeType)
 	}
 	if !registry.HasType(nodeType) {
 		return fmt.Errorf("node type %q is not registered, so it cannot be granted", nodeType)
 	}
-	return fmt.Errorf("node type %q needs no grant: only %s are kept to the server's own workspace", nodeType, strings.Join(registry.HomeOnlyTypes(), ", "))
+	return fmt.Errorf("node type %q needs no grant: only %s are kept to the server's own workspace", nodeType, strings.Join(slices.DeleteFunc(registry.HomeOnlyTypes(), func(kept string) bool {
+		_, trial := registry.trials[kept]
+		return trial
+	}), ", "))
 }

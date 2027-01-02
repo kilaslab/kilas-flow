@@ -14,12 +14,12 @@ A run from the editor is real until somebody turns test mode on.
 
 | Where | How |
 | --- | --- |
-| Editor | Press the flask button beside Execute. It covers Execute, Execute step and the Chat panel. |
+| Editor | Turn on **Test mode** in the toolbar. It covers Execute, Execute step and the Chat panel. The switch is there when a run can tell the difference: the workflow has a node pack's step, reads `$execution.test`, or calls another workflow. |
 | [Embedded editor](/guides/embed-sessions/) | Mint the session with `testRuns: true`. The editor says "Test mode", and the user can't turn it off. |
 | API | Send `"test": true` to `POST /api/v1/workflows/{id}/run` or `/run-draft`. |
 | SDK | `runWorkflow(id, input, { test: true })` or `runWorkflowDraft(id, document, { test: true })` |
 
-![The toolbar, with the Test run button marked beside Execute](../../../assets/guides/test-run-light.webp)
+![The toolbar, with the Test mode switch marked](../../../assets/guides/test-run-light.webp)
 
 A run that a trigger starts is always real. A retry of a test run is a test too, and so
 are the sub-workflows and the error workflow it starts.
