@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -261,11 +262,15 @@ func toolVectorStoreToKilas(node Node) (map[string]any, []Unsupported) {
 // importedTopK reads a node's topK as the KilasFlow node validates it: a
 // whole number from 1 to the store's search bound. Anything else is reported
 // and replaced by the default, never rounded or clamped into a number nobody
-// chose. An absent topK is n8n's own default, which is the default here too.
-func importedTopK(node Node, noun string) (float64, *Unsupported) {
+// chose. An absent topK is n8n's own default, which is the default here too. An
+// expression is checked when it is read.
+func importedTopK(node Node, noun string) (any, *Unsupported) {
 	raw, present := node.Parameters["topK"]
 	if !present {
 		return float64(nodes.DefaultVectorTopK), nil
+	}
+	if carried := fromN8NValue(raw); expression.IsExpression(carried) {
+		return carried, nil
 	}
 	topK, ok := numberParameter(node.Parameters, "topK")
 	if ok && topK == math.Trunc(topK) && topK >= 1 && topK <= nodes.MaxVectorTopK {
@@ -276,6 +281,17 @@ func importedTopK(node Node, noun string) (float64, *Unsupported) {
 		Reason: fmt.Sprintf("the limit %v is not a whole number from 1 to %d, which this %s needs; it retrieves %d documents per question until you set one",
 			raw, nodes.MaxVectorTopK, noun, nodes.DefaultVectorTopK),
 	}
+}
+
+// exportedTopK is a node's topK for n8n, nil where it has none.
+func exportedTopK(node workflow.Node) any {
+	if written := node.Parameters["topK"]; expression.IsExpression(written) {
+		return toN8NValue(written)
+	}
+	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+		return topK
+	}
+	return nil
 }
 
 // retrieverVectorStoreToKilas maps n8n's Vector Store Retriever. Its one
@@ -293,7 +309,7 @@ func retrieverVectorStoreToKilas(node Node) (map[string]any, []Unsupported) {
 // retrieverVectorStoreToN8N writes the retriever back with its limit.
 func retrieverVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
-	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+	if topK := exportedTopK(node); topK != nil {
 		parameters["topK"] = topK
 	}
 	return parameters, nil
@@ -311,7 +327,7 @@ func toolVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		"name":        name,
 		"description": toN8NValue(node.Parameters["toolDescription"]),
 	}
-	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+	if topK := exportedTopK(node); topK != nil {
 		parameters["topK"] = topK
 	}
 	return parameters, nil

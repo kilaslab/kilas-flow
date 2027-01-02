@@ -949,3 +949,20 @@ func TestSummarizationV2RefusesAFileItCannotRead(t *testing.T) {
 		}
 	}
 }
+
+// A prompt made by an expression can hold the text itself, and n8n sends it as
+// it is. The step failed for want of {text}.
+func TestSummarizationV2SendsAPromptThatHoldsTheText(t *testing.T) {
+	t.Parallel()
+
+	provider := startSummaryProvider(t, "one")
+	_, err := runSummaryV2(t, map[string]any{
+		"summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": map[string]any{"mode": "expression", "value": "Sum up: {{ $json.mail }}"},
+	}, provider.server.URL, engine.Request{}, workflow.NodeInput{"main": {{JSON: map[string]any{"mail": "hello"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := provider.calls(); len(calls) != 1 || calls[0] != "Sum up: hello" {
+		t.Errorf("calls = %q", calls)
+	}
+}

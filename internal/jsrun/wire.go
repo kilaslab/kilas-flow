@@ -35,6 +35,8 @@ type Job struct {
 	FileIDs []string `json:"fileIds,omitempty"`
 	// ContinueOnItemError is Task.ContinueOnItemError.
 	ContinueOnItemError bool `json:"continueOnItemError,omitempty"`
+	// LooseDates is Task.LooseDates.
+	LooseDates bool `json:"looseDates,omitempty"`
 	// Origins are the input items' origins by index, and Files the input's
 	// files by ID: what Finish decodes the result against. They never leave
 	// the process that prepared the job; a worker sees only the count.

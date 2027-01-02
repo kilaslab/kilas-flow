@@ -41,6 +41,7 @@ through the items.
 | `$env.KEY` | An [environment variable](#environment-variables) the operator allows |
 | `$fromAI('name')` | A value the AI agent fills in, in a field of a tool |
 | `$tool.name`, `$tool.parameters` | The tool an agent wants to use, in a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs) |
+| `$response`, `$request`, `$pageCount` | The last answer, the last request and the pages so far, in an HTTP Request that [gets more pages](/guides/lists-in-pages/) |
 
 The [expression grammar](/reference/expression-grammar/) lists every name and function.
 

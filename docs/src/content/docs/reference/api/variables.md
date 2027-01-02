@@ -26,15 +26,19 @@ curl "$KILASFLOW_HOST/api/v1/variables" \
     "createdAt": "2026-01-02T15:04:05Z",
     "id": "string",
     "key": "string",
+    "stagingValue": "string",
     "updatedAt": "2026-01-02T15:04:05Z",
     "value": "string"
   }
 ]
 ```
 
+Can be missing: `stagingValue`.
+
 | Field | Description |
 | --- | --- |
 | `key` | The name a workflow reads, as $vars.KEY. |
+| `stagingValue` | What a run on staging reads in its place. Absent when staging reads value. |
 | `value` | Plain text, stored unencrypted. Never put a secret here: use a credential. |
 
 ## Create a variable
@@ -53,6 +57,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/variables" \
 | Body field | Type | Description |
 | --- | --- | --- |
 | `key` | string, required | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
+| `stagingValue` | string | What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it. |
 | `value` | string, required | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
 
 **Answers** `201` with one object of the list that [List variables](#list-variables) answers.
@@ -61,7 +66,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/variables" \
 
 `PUT /api/v1/variables/{id}` (`update-variable`)
 
-Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
+Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
 
 ```sh
 curl -X PUT "$KILASFLOW_HOST/api/v1/variables/{id}" \
@@ -77,6 +82,7 @@ curl -X PUT "$KILASFLOW_HOST/api/v1/variables/{id}" \
 | Body field | Type | Description |
 | --- | --- | --- |
 | `key` | string, required | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
+| `stagingValue` | string | What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it. |
 | `value` | string, required | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
 
 **Answers** `200` with one object of the list that [List variables](#list-variables) answers.

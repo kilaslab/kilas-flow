@@ -61,7 +61,12 @@ func (output *outputSize) add(value any, depth int, asJSON bool) error {
 	case float64:
 		own = numberOutput + depth*output.indent
 		output.special = output.special || math.IsNaN(typed) || math.IsInf(typed, 0)
-	case int, int64, dateValue, time.Time:
+	case int, int64, time.Time:
+		own += numberOutput
+	case dateValue:
+		if typed.invalid != nil {
+			return typed.invalid
+		}
 		own += numberOutput
 	case nil, bool, namespaceValue:
 	case undefinedValue, closure, lineageError:
@@ -73,6 +78,9 @@ func (output *outputSize) add(value any, depth int, asJSON bool) error {
 				return err
 			}
 		}
+	case *duration, *interval:
+		output.special = true
+		own += 4 * numberOutput
 	case *pattern:
 		output.special = true
 		own += 2 * len(typed.source)
@@ -183,7 +191,7 @@ func (output *outputSize) addOther(value reflect.Value, depth int, asJSON bool) 
 var escapeLength = func() (longer [256]uint8) {
 	for char := range longer {
 		switch {
-		case char < ' ' || char == '<' || char == '>' || char == '&':
+		case char < ' ':
 			longer[char] = 5
 		case char == '"' || char == '\\':
 			longer[char] = 1
@@ -220,6 +228,9 @@ func escapesInJSON(text string) int {
 // output is the size of a value written out, by what the expression may still
 // hold.
 func (e *evaluator) output(value any, asJSON bool, indent int) (outputSize, error) {
+	if t := e.ctx.tracer; t != nil {
+		t.torn = t.torn || t.hasGap(value, 0)
+	}
 	share := server()
 	room, tooLarge := share.expression-e.live, share.errMemory
 	output := outputSize{limit: room, tooLarge: tooLarge, object: collectionSize, indent: indent}
@@ -263,7 +274,12 @@ func (e *evaluator) text(value any) (string, error) {
 	switch typed := value.(type) {
 	case string:
 		return typed, nil
-	case float64, nil, undefinedValue, bool, int, int64, dateValue, time.Time, namespaceValue, closure:
+	case dateValue:
+		if typed.invalid != nil {
+			return "", typed.invalid
+		}
+		return typed.String(), nil
+	case float64, nil, undefinedValue, bool, int, int64, time.Time, namespaceValue, closure:
 		return jsString(value), nil
 	case *jsDate:
 		if err := typed.writable(); err != nil {

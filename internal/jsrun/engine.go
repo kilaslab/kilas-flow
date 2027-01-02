@@ -360,7 +360,14 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 		callbacks := v.rt.NewObject()
 		for name, function := range map[string]func(goja.FunctionCall) goja.Value{
 			"node": func(call goja.FunctionCall) goja.Value {
-				text, fileIDs, ok := h.node(call.Argument(0).String())
+				text, ok := h.node(call.Argument(0).String())
+				if !ok {
+					return goja.Null()
+				}
+				return v.rt.ToValue(text)
+			},
+			"items": func(call goja.FunctionCall) goja.Value {
+				text, fileIDs, ok := h.items(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
 				if !ok {
 					return goja.Null()
 				}
@@ -374,7 +381,21 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				if index < 0 {
 					return v.rt.ToValue(reason)
 				}
+				if reason != "" {
+					index = -1 - index
+				}
 				return v.rt.ToValue(index)
+			},
+			"previous": func(call goja.FunctionCall) goja.Value {
+				return v.rt.ToValue(h.previous(int(call.Argument(0).ToInteger())))
+			},
+			"query": func(call goja.FunctionCall) goja.Value {
+				// An interrupt ends the query, which goja itself could not stop.
+				answer, err := Query(call.Argument(0).String(), call.Argument(1).String(), v.wake)
+				if err != nil {
+					panic(v.jsError(err))
+				}
+				return v.rt.ToValue(answer)
 			},
 			"console": func(call goja.FunctionCall) goja.Value {
 				return v.rt.ToValue(h.console(call.Argument(0).String(), call.Argument(1).String()))

@@ -7,6 +7,8 @@
  * the whole list back, so nothing here can turn a list into a string.
  */
 
+import { expressionFromTyping, isExpression, type ExpressionValue } from './parameter.js';
+
 /** The types a row may declare. The server refuses anything else. */
 export const ASSIGNMENT_TYPES = ['string', 'number', 'boolean', 'array', 'object'] as const;
 
@@ -14,7 +16,8 @@ export type AssignmentType = (typeof ASSIGNMENT_TYPES)[number];
 
 export type Assignment = {
 	id: string;
-	name: string;
+	/** An expression names the field after something in the item. */
+	name: string | ExpressionValue;
 	type: AssignmentType;
 	value: unknown;
 };
@@ -39,7 +42,7 @@ export function readAssignments(value: unknown): Assignment[] {
 			.filter((row): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row))
 			.map((row, index) => ({
 				id: typeof row.id === 'string' && row.id ? row.id : `row-${index}`,
-				name: typeof row.name === 'string' ? row.name : '',
+				name: typeof row.name === 'string' || isExpression(row.name) ? row.name : '',
 				type: assignmentType(row.type),
 				value: row.value
 			}));
@@ -47,6 +50,23 @@ export function readAssignments(value: unknown): Assignment[] {
 	return Object.keys(wrapper)
 		.sort()
 		.map((name, index) => ({ id: `legacy-${index}`, name, type: 'string' as const, value: wrapper[name] }));
+}
+
+/** A row's name as the text of its box. */
+export function assignmentName(row: Assignment): string {
+	return isExpression(row.name) ? row.name.value : row.name;
+}
+
+/**
+ * The name that was typed into a row's box. It is an expression while it has braces:
+ * the box is too small for a switch of its own, and no field is called `{{`. A name
+ * that was saved with braces in it stays the text it is until somebody adds more.
+ */
+export function assignmentNameFromTyping(previous: Assignment['name'], text: string, caret: number = text.length): { name: Assignment['name']; caret?: number } {
+	if (isExpression(previous)) return { name: text.includes('{{') ? { mode: 'expression', value: text } : text };
+	const turned = expressionFromTyping(previous, text, caret);
+	if (!turned) return { name: text };
+	return turned.value.value === text ? { name: turned.value } : { name: turned.value, caret: turned.caret };
 }
 
 /** Wraps rows back into the shape the document stores. */

@@ -20,4 +20,4 @@ Guide: [Vector search](/guides/vector-search/).
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
-| Top K<br />`topK` | number, default `4`<br />How many documents to retrieve for each question, from 1 to 100. |
+| Top K<br />`topK` | number, default `4`<br />How many documents to retrieve for each question, from 1 to 100. An expression is read for each item. |

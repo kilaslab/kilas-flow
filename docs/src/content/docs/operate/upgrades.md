@@ -151,7 +151,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 78 but this build of kilasflow knows
+`database is at schema version 79 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -254,6 +254,16 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Aggregate, Remove Duplicates, Compare Datasets, Split Out and Sort. They were ignored: a Limit with
   `{{ $json.max }}` in *Max items* kept one item, and more can reach the next steps now. Most of these
   steps use the first item's value.
+- [ ] **The MCP servers, vector stores and rerankers of an agent or a chain read their expressions for each
+  item.** They read them before the workflow had any data, so `docs-{{ $json.tenant }}` in *Collection*
+  searched `docs-`. The agent fails now when such an expression, or a part of it, comes to nothing. One that needs no item,
+  such as `{{ $vars.mcpUrl }}`, gives what it gave.
+- [ ] **The MCP calls that an agent makes for one item share a session.** Each call had a session of its own.
+- [ ] **A tool's description and a Code Tool's *JSON example* read their expressions for each item.** The
+  model saw the expression's text as the description, and was asked for an object with `mode` and `value`.
+- [ ] **A vector store that a data loader fills reads its fields for the item that went into the loader.**
+  `docs-{{ $json.tenant }}` in *Collection* loaded everything into `docs-`. Load it again. The step fails
+  now when the items name different stores or embeddings, or when such a field comes to nothing.
 
 **Running the server**
 
@@ -381,7 +391,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
-- [ ] **Five more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+- [ ] **Six more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
   *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
   import, have new steps.
 
@@ -389,9 +399,18 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | --- | --- | --- |
   | Sort, by a text | Capital letters first: `Zoe`, `adam` | Ignores case: `adam`, `Zoe` |
   | Merge, where both items have an object of the same name | Input 2's object replaces the other | Their fields are merged, and input 2 wins where both have one |
+  | Merge, by fields, an item without a match | Keeps its place among the matches | Comes after them, until you switch *Matches first* off. With *Keep non-matches* it gets a field `_source` |
+  | Sort, by a field that an item lacks, or that no item has | That item comes first. Nothing happens | That item comes last. The step stops |
   | Split Out, of an object | One item, the object | One item for each of its values |
+  | Split Out, of a field that is `null` | No item | One item with the `null` |
+  | Split Out, of texts or numbers in `order.lines` | They land in `lines` | They land in `order.lines` |
+  | Summarize, the sum of `order.total` | `sum_total` | `sum_order_total`, and a space in a name is `_` too |
+  | Summarize, *Count*, *Min* and *Max* of an empty text | It is a value | It is none |
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
+  | Edit Fields, a field named `items[0].price` | A field with that name | The `price` of the first entry in the list `items` |
+- [ ] **A name such as `items[0].price` or `['No. HP']` is read** where a step asks for the name of a field,
+  such as Aggregate, Sort and Remove Duplicates. Nothing was found there before.
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
 - [ ] **The error output keeps the first item's fields when a step fails as a whole**, as in n8n: Code in
   *Run Once for All Items*, Execute Command, Airtable, Google Sheets and Send Event. The item held only
@@ -440,10 +459,31 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
-- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
-  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
+- [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
+  `<img …/>`.
+- [ ] **A new script takes fewer texts for a date.** In a Code (JavaScript) step, a Code Tool and a Sort
+  by code, `new Date("0812-3456-7890")` was a day in the year 7890. It is an *Invalid Date* now, as in
+  Node.js. Steps in saved workflows read dates as before, until you switch *Results as before 0.2.0* off.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives:
+  `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
+- [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
+  expressions that cut such a text at a fixed place or compare it with one you wrote. This is for workflows in UTC
+  and dates with `.toUTC()`. If Remove Duplicates remembers earlier runs by a text that has such a date in it, or an
+  object as JSON text, it lets those items through once more.
+- [ ] **`unique()` and `removeDuplicates()` on a list leave out equal objects.** Two objects with the same fields
+  were two entries.
+- [ ] **`extractDomain()` of an address gives the domain**: `x.id` of `budi.santoso@x.id`, where it gave
+  `budi.santoso`.
+- [ ] **The text of Google's errors changed.** Look at workflows that continue on error and compare
+  `$json.error` with `google api status 404` or the like. It is a sentence now, with the status in brackets:
+  `Google Drive refused "download" on a file (404): …`.
+- [ ] **A limit from an expression that gives 0 or no number stops the step** in Gmail, Slack, Google Drive and
+  Google Calendar. It was left out, and the step read the usual number.
+- [ ] **`JSON.stringify()` and an object in a text keep `&`, `<` and `>`** as they are. They came out as
+  `\u0026`, `\u003c` and `\u003e`. Take out a replacement that put them right.
+- [ ] **`return null` in a Code node gives no items.** It was an error.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
   Asia/Jakarta:
 
@@ -473,8 +513,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Steps saved before go on with whole units while *Results as before 0.2.0* is on. An agent's Date & Time
   Tool has no such setting and gives the fraction.
 - [ ] **New Date & Time steps write a date with its milliseconds**, `2026-02-01T00:30:00.000+07:00`, as an
-  expression and n8n do. They left them out. Look at a step after it that cuts the text or compares it. Steps
-  saved before go on without them.
+  expression and n8n do. They left them out. Look at a step after it that cuts the text or compares it, or
+  switch *Write milliseconds* off. Steps saved before go on without them.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
@@ -484,20 +524,25 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Answer Chain, Information Extractor, Text Classifier, Sentiment Analysis and Summarization Chain.
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
-- [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
-  shares one conversation there. New memory steps fail instead, and so do steps saved before once you
+- [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}` or
+  `{{ 'wa-' + $json.phone }}`. Everyone without a phone shares one conversation there. New memory steps fail instead, and so do steps saved before once you
   switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
   such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
   Read/Write Files from Disk.
 - [ ] **New Date & Time and Data table steps refuse an unclear *Amount***: in Date & Time one whose expression
   comes to nothing, which left the date as it was, and in an Increment the text `1.500`, which added 1.5.
   Steps saved before go on as they did, while *Results as before 0.2.0* is on.
+- [ ] **`$itemIndex` in an agent's tool counts.** In an HTTP Request tool, a Code Tool, a Data table tool and
+  an app step used as a tool it was 0 for every item, so `{{ $('Orders').all()[$itemIndex].json.id }}` read the
+  first order each time. `$input` in a tool still holds one item: read it with `$input.item`. In a Code Tool
+  `$('Orders').itemMatching(0)` is the order of the agent's first item now, and no longer that of the item it
+  is answering. Write `$('Orders').item` for that one.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
   *Index* or *Table*, 0.1.0 loaded your documents into a collection named after the expression's text.
   Load them again. If the items of a run name different collections, put a Loop Over Items with a batch size of 1 before
-  the store. Pinecone keeps dates in metadata without quotation marks now: write old records again
+  the store. An item that lacks a value in such a field or in *Metadata filter* fails. Pinecone keeps dates in metadata without quotation marks now: write old records again
   if you filter by date.
 - [ ] **Documents and summaries are cut into other chunks**, which keep to their size. Stored documents
   stay as they are.
@@ -513,8 +558,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
 - [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
   A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
-  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Null inside a text as before
-  0.2.0* in the workflow's settings.
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Expressions as
+  before 0.2.0* in the workflow's settings.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
@@ -549,8 +594,12 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 **Expressions and checks**
 
 - [ ] **A null inside a text writes nothing.** `Hello {{ $json.name }}!` was "Hello null!" and is "Hello !".
-  Saved workflows still write `null`, until you switch *Null in a text as before 0.2.0* off in the workflow's
+  Saved workflows still write `null`, until you switch *Expressions as before 0.2.0* off in the workflow's
   settings (`resultsBefore020` in `settings`). A [text that is JSON](/concepts/expressions/#missing-values) keeps it, as in `{"note": {{ $json.note }}}`.
+- [ ] **`$itemIndex` and `$input` are right in a step that continues after an error.** With *On error* on a
+  *Continue* there, `$itemIndex` was 0 for every item and `$input.all()` held one, so
+  `{{ $('Orders').all()[$itemIndex].json.id }}` read the first order each time. Saved workflows go on so,
+  until you switch the same setting off.
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
@@ -589,6 +638,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `{{ { reason: $json.reason ?? null } }}` if the receiver needs it.
 - [ ] **`$('X').item` fails for an item that did not come through X**, such as one from the other
   branch of an IF. Read X on the path the item took.
+- [ ] **`$('X').item` is right after a step that gives any number of items for each item**, such as HTTP
+  Request, a data table or SQL. It failed, or read another item.
 - [ ] **A blank required field is refused** at validation, activation, publishing and a manual run.
   Blank text, an empty `{{ }}` and an empty list now count as missing. Active versions keep running
   until you activate or publish again. The message is `<field> is required`, no longer `requires
@@ -694,6 +745,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
 | `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
 | `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
+| `000079_variable_staging_value` | Adds a column to `variables`: the value read [on staging](/concepts/api-endpoints/#staging). |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

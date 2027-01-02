@@ -10,7 +10,7 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Type | `kilasflow.googleDriveTrigger` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Drive OAuth2](/reference/credential-types/#google-drive-oauth2) (required) |
+| Credentials | [Google Drive OAuth2](/reference/credential-types/#google-drive-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleDriveTrigger` |
 
 ![The settings of the Google Drive Trigger node in the editor](../../../../assets/guides/node-google-drive-trigger-light.webp)
@@ -21,6 +21,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the files and folders shared with its address. It has no storage of its own, so put new files in a folder of a shared drive. One of `serviceAccount` or `oAuth2`. |
 | Trigger on<br />`triggerOn` | options, default `specificFolder`<br />One of `specificFile`, `specificFolder` or `anyFileFolder`. |
 | Event<br />`event` | options, default `fileUpdated`<br />One of `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated` or `watchFolderUpdated`. |
 | File to watch<br />`fileToWatch` | string<br />The file's ID: the long code in its link. |

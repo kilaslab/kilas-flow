@@ -73,3 +73,31 @@ func TestOpenAIAppReadsPicturesByTheirAddresses(t *testing.T) {
 		t.Errorf("output = %#v for the request %s", output[0][0].JSON, sent)
 	}
 }
+
+// An expression can come out empty, such as the notes of a new customer. The
+// step failed, where the rest of the conversation has all it needs.
+func TestOpenAIAppLeavesOutAMessageThatCameOutEmpty(t *testing.T) {
+	t.Parallel()
+	var asked []map[string]any
+	provider := answerWith(t, &asked, "ok")
+	t.Cleanup(provider.Close)
+	run := func(content string) error {
+		_, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+			"modelId": modelLocator("gpt-4o-mini"),
+			"messages": map[string]any{"messageValues": []any{
+				map[string]any{"role": "system", "content": expr("{{ $json.notes }}")},
+				map[string]any{"role": "user", "content": content},
+			}},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{"notes": ""}}}}, engine.Request{Credentials: openAICredentialWithURL(provider.URL)})
+		return err
+	}
+	if err := run("hi"); err != nil {
+		t.Fatal(err)
+	}
+	if messages, _ := asked[0]["messages"].([]any); len(messages) != 1 {
+		t.Errorf("sent %#v, want the user's message alone", asked[0]["messages"])
+	}
+	if err := run(" "); err == nil || !strings.Contains(err.Error(), "every message came out empty") {
+		t.Errorf("with nothing to send: %v", err)
+	}
+}

@@ -34,15 +34,17 @@
 	let newKey = $state('');
 	let newValue = $state('');
 	let adding = $state(false);
-	// Both forms name their fields by the path in the request body.
+	// Both forms name their fields by the path in the request body. The value for
+	// staging is in the edit dialog alone: most workspaces never need one.
 	const addErrors = new FormErrors(['key', 'value'] as const);
 	let addForm = $state<HTMLFormElement | null>(null);
 
 	let editing = $state<VariableResource | null>(null);
 	let editKey = $state('');
 	let editValue = $state('');
+	let editStagingValue = $state('');
 	let saving = $state(false);
-	const editErrors = new FormErrors(['key', 'value'] as const);
+	const editErrors = new FormErrors(['key', 'value', 'stagingValue'] as const);
 	let editForm = $state<HTMLFormElement | null>(null);
 
 	let removing = $state<VariableResource | null>(null);
@@ -106,6 +108,7 @@
 		editing = variable;
 		editKey = variable.key;
 		editValue = variable.value;
+		editStagingValue = variable.stagingValue ?? '';
 		editErrors.reset();
 	}
 
@@ -121,7 +124,7 @@
 		}
 		saving = true;
 		try {
-			const response = await updateVariable(editing.id, { key, value: editValue });
+			const response = await updateVariable(editing.id, { key, value: editValue, stagingValue: editStagingValue });
 			if (response.status !== 200) throw new Error(m.settings_variables_error_unexpected());
 			editing = null;
 			await load();
@@ -230,6 +233,9 @@
 						<div class="min-w-0 flex-1">
 							<p class="truncate font-mono text-sm">{variable.key}</p>
 							<p class="truncate text-xs text-muted-foreground" title={variable.value}>{variable.value || '—'}</p>
+							{#if variable.stagingValue}
+								<p class="truncate text-xs text-muted-foreground" title={variable.stagingValue}>{m.settings_variables_on_staging({ value: variable.stagingValue })}</p>
+							{/if}
 						</div>
 						<RowActions
 							label={m.common_actions_for({ name: variable.key })}
@@ -284,6 +290,21 @@
 						oninput={() => editErrors.clear('value')}
 					/>
 					<FieldError id="variable-edit-value-error" text={editErrors.of('value')} />
+				</div>
+				<div class="grid gap-2">
+					<label for="variable-edit-staging-value" class="text-sm font-medium">{m.settings_variables_staging_value()}</label>
+					<Input
+						id="variable-edit-staging-value"
+						bind:value={editStagingValue}
+						maxlength={4096}
+						autocomplete="off"
+						spellcheck={false}
+						aria-invalid={editErrors.of('stagingValue') ? 'true' : undefined}
+						aria-describedby={describedBy('variable-edit-staging-value-help', editErrors.of('stagingValue') && 'variable-edit-staging-value-error')}
+						oninput={() => editErrors.clear('stagingValue')}
+					/>
+					<p id="variable-edit-staging-value-help" class="text-xs leading-5 text-muted-foreground">{m.settings_variables_staging_value_help()}</p>
+					<FieldError id="variable-edit-staging-value-error" text={editErrors.of('stagingValue')} />
 				</div>
 				{#if editErrors.form}<p role="alert" class="text-sm text-destructive">{editErrors.form}</p>{/if}
 				<Dialog.Footer>

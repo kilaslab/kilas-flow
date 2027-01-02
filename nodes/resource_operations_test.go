@@ -96,18 +96,18 @@ func TestGmailShowsOnlyWhatAnOperationReads(t *testing.T) {
 		fields, members []string
 	}{
 		{"send", map[string]any{"resource": "message", "operation": "send"},
-			[]string{"resource", "operation", "to", "subject", "message", "emailType", "options"},
+			[]string{"authentication", "resource", "operation", "to", "subject", "message", "emailType", "options"},
 			[]string{"attachmentsUi", "ccList", "bccList", "senderName", "fromAlias", "replyTo"}},
 		{"get many", map[string]any{"resource": "message", "operation": "getAll", "returnAll": true},
-			[]string{"resource", "operation", "simple", "messageFields", "returnAll", "q", "filters", "options"},
+			[]string{"authentication", "resource", "operation", "simple", "messageFields", "returnAll", "q", "filters", "options"},
 			[]string{"downloadAttachments", "dataPropertyAttachmentsPrefixName"}},
 		{"create a label", map[string]any{"resource": "label", "operation": "create"},
-			[]string{"resource", "operation", "name", "options"},
+			[]string{"authentication", "resource", "operation", "name", "options"},
 			[]string{"labelListVisibility", "messageListVisibility"}},
 		{"trash a thread", map[string]any{"resource": "thread", "operation": "trash"},
-			[]string{"resource", "operation", "threadId", "options"}, nil},
+			[]string{"authentication", "resource", "operation", "threadId", "options"}, nil},
 		{"wait for an approval", map[string]any{"resource": "message", "operation": "sendAndWait"},
-			[]string{"resource", "operation", "to", "subject", "message", "responseType", "approvalOptions", "options"},
+			[]string{"authentication", "resource", "operation", "to", "subject", "message", "responseType", "approvalOptions", "options"},
 			[]string{"limitWaitTime", "appendAttribution"}},
 	} {
 		if got := shown(gmail.Parameters, test.parameters); !slices.Equal(got, test.fields) {

@@ -64,6 +64,9 @@ type keptWork struct {
 	made, matched *pattern
 	madeOnce      bool
 	compiled      compiledPattern
+	// query is the last one of $jmespath, read from queryText.
+	query     *queryNode
+	queryText string
 	// grown is the last long text that was added to (see grow).
 	grown []byte
 }
@@ -89,6 +92,8 @@ type scope struct {
 	parent *scope
 	params []string
 	args   []any
+	// origins is what a tracer knows of the names, and "" of those that are not there.
+	origins map[string]origin
 }
 
 // find is the value a name has here. The last of two parameters with one name
@@ -206,7 +211,13 @@ func (all *evaluation) run(body string, held int) (any, error) {
 func (e *evaluator) eval(expression node) (any, error) {
 	before := e.live
 	e.depth++
-	value, err := e.evalNode(expression)
+	var value any
+	var err error
+	if e.ctx.tracer == nil {
+		value, err = e.evalNode(expression)
+	} else {
+		value, err = e.traced(expression)
+	}
 	e.depth--
 	if err != nil {
 		return nil, err
@@ -465,7 +476,7 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 		}
 	case float64:
 		if call, isCall := expression.object.(callNode); isCall && durationUnit(expression.name) != "" {
-			if callee, isMethod := call.callee.(memberNode); isMethod && callee.name == "diff" {
+			if callee, isMethod := call.callee.(memberNode); isMethod && (callee.name == "diff" || callee.name == "diffNow") {
 				return e.differenceMember(call, typed, expression.name)
 			}
 		}
@@ -511,6 +522,10 @@ func readMember(receiver any, name string) (any, error) {
 		return typed.property(name)
 	case time.Time:
 		return dateValue{at: typed}.property(name)
+	case *duration:
+		return typed.property(name), nil
+	case *interval:
+		return typed.property(name), nil
 	default:
 		return Undefined, nil
 	}
@@ -666,6 +681,11 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		if target.optional && isNullish(receiver) {
 			return Undefined, nil
 		}
+		if made, isCall := target.object.(callNode); isCall && durationMethods[target.name].call != nil {
+			if receiver, err = e.differenceAsDuration(made, receiver, target.name); err != nil {
+				return nil, err
+			}
+		}
 		return e.method(target.name, receiver, values)
 	case identNode:
 		function, err := globalFunction(target.name)
@@ -752,15 +772,25 @@ func (e *evaluator) enter(fn closure, args []any) (any, error) {
 		if limit := fn.builtin.bounds.max; limit >= 0 && len(args) > limit {
 			args = args[:limit]
 		}
-		return e.run(*fn.builtin, args)
+		value, err := e.run(*fn.builtin, args)
+		if err == nil && e.ctx.tracer != nil {
+			e.ctx.tracer.ran(args, value)
+		}
+		return value, err
 	}
 	if e.depth > maxCallDepth {
 		return nil, errCallDepth
 	}
 	saved := e.vars
 	e.vars = &scope{parent: fn.scope, params: fn.params, args: args}
+	if e.ctx.tracer != nil {
+		e.vars.origins = map[string]origin{"": e.ctx.tracer.given()}
+	}
 	value, err := e.eval(fn.body)
 	e.vars = saved
+	if err == nil && e.ctx.tracer != nil {
+		e.ctx.tracer.answered()
+	}
 	return value, err
 }
 
@@ -786,6 +816,9 @@ func entryArgs(fn closure, entry any, index int, list any) []any {
 // run calls one of the language's own functions.
 func (e *evaluator) run(function builtinFunc, args []any) (any, error) {
 	if err := e.scanArguments(args); err != nil {
+		return nil, err
+	}
+	if err := needDates(args...); err != nil {
 		return nil, err
 	}
 	return function.call(e, args)
@@ -823,6 +856,16 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 			return nil, err
 		}
 		return e.run(function, args)
+	}
+	switch typed := receiver.(type) {
+	case dateValue:
+		if typed.invalid != nil {
+			return typed.withoutDate(name)
+		}
+	case *duration:
+		return e.ofDuration(typed, name, args)
+	case *interval:
+		return e.ofInterval(typed, name, args)
 	}
 	entry, found := methods[name]
 	if !found {
@@ -915,6 +958,9 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 	}
 	right, err := e.eval(expression.right)
 	if err != nil {
+		return nil, err
+	}
+	if err := needDates(left, right); err != nil {
 		return nil, err
 	}
 	switch expression.op {
@@ -1040,6 +1086,9 @@ func (e *evaluator) sum(expression binaryNode) (any, error) {
 			return nil, err
 		}
 		if len(pieces) == 0 {
+			if err := needDates(total, value); err != nil {
+				return nil, err
+			}
 			if isNumericOperand(total) && isNumericOperand(value) {
 				left, _ := toNumber(total)
 				right, _ := toNumber(value)
@@ -1232,7 +1281,7 @@ func numberValue(value any) (float64, bool) {
 // than a primitive, which is what decides whether `==` has to convert it.
 func isObjectValue(value any) bool {
 	switch value.(type) {
-	case []any, map[string]any, dateValue, time.Time, closure, inputSource, envSource, namespaceValue, FromAIRequest, *jsDate, *pattern:
+	case []any, map[string]any, dateValue, time.Time, closure, inputSource, envSource, namespaceValue, FromAIRequest, *jsDate, *pattern, *duration, *interval:
 		return true
 	default:
 		return false
@@ -1285,11 +1334,16 @@ func toNumber(value any) (float64, bool) {
 		// valueOf: a date is its milliseconds wherever JavaScript wants a
 		// number, which is what makes `$now > $today` a comparison and
 		// `$now - $today` a length of time.
+		if typed.invalid != nil {
+			return math.NaN(), true
+		}
 		return float64(typed.at.UnixMilli()), true
 	case time.Time:
 		return float64(typed.UnixMilli()), true
 	case *jsDate:
 		return typed.time, true
+	case *duration:
+		return typed.in("millisecond"), true
 	default:
 		return math.NaN(), false
 	}
@@ -1337,6 +1391,10 @@ func jsString(value any) string {
 	case *jsDate:
 		return typed.String()
 	case *pattern:
+		return typed.String()
+	case *duration:
+		return typed.String()
+	case *interval:
 		return typed.String()
 	case []any:
 		return joinList(typed, ",")
@@ -1477,6 +1535,10 @@ func brief(value any) string {
 		return "a Date"
 	case *pattern:
 		return "a regular expression"
+	case *duration:
+		return "a length of time"
+	case *interval:
+		return "a stretch of time"
 	default:
 		return "an object"
 	}
@@ -1495,6 +1557,8 @@ func encodeJSON(value any, special bool, indent string) (string, error) {
 	}
 	var text strings.Builder
 	encoder := json.NewEncoder(&text)
+	// As JSON.stringify: Tom & Jerry stays so in a message, and not \u0026.
+	encoder.SetEscapeHTML(false)
 	if indent != "" {
 		encoder.SetIndent("", indent)
 	}
@@ -1512,6 +1576,8 @@ func normalizeJSON(value any) any {
 	case *pattern:
 		// Nothing of it is a field.
 		return map[string]any{}
+	case *duration, *interval:
+		return jsString(typed)
 	case undefinedValue, lineageError, closure:
 		// Only an array slot keeps a placeholder for these. An object property
 		// whose value is undefined or a function is not written at all:

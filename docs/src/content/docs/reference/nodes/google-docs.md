@@ -8,7 +8,7 @@ description: "Creates Google Docs documents, reads their text and edits them: in
 | Type | `kilasflow.googleDocs` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Docs OAuth2](/reference/credential-types/#google-docs-oauth2) (required) |
+| Credentials | [Google Docs OAuth2](/reference/credential-types/#google-docs-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleDocs` |
 
 ## Parameters
@@ -17,6 +17,7 @@ The editor shows a field when it applies, and a field is required only then.
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the files and folders shared with its address. It has no storage of its own, so put new files in a folder of a shared drive. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `document`<br />One of `document`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `get` or `update`. |
 | Drive<br />`driveId` | string, default `myDrive`<br />myDrive for the signed-in account's own Drive, or a shared drive's ID. |

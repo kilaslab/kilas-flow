@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -318,7 +319,7 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		if err := attached.shape(&asked); err != nil {
+		if err := attached.shape(ctx, &asked, request, expressionContext(item, input, request, index)); err != nil {
 			return fail(err)
 		}
 		ctx, err := enterFolder(ctx, &asked)
@@ -330,7 +331,11 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 			return fail(err)
 		}
 		asked.Skills = attached.skills
-		attached.offer(&asked, ir, request, item, index)
+		sessions := attached.tools.sessions()
+		defer sessions.close(ctx)
+		if err := attached.offer(ctx, &asked, ir, request, item, input, index, sessions); err != nil {
+			return fail(err)
+		}
 		// What the node adds is checked where the parameters were.
 		if err := asked.Check(); err != nil {
 			return fail(err)
@@ -361,13 +366,11 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 // codingAgentAttached is what the node's other ports hold, read once for all of
 // its items.
 type codingAgentAttached struct {
-	memory  map[string]any
-	tools   []ai.Tool
-	calls   *ai.CallRecorder
-	skills  []codingagent.Skill
-	parser  map[string]any
-	retries int
-	parses  bool
+	memory map[string]any
+	tools  *connectedTools
+	calls  *ai.CallRecorder
+	skills []codingagent.Skill
+	parser answerShape
 }
 
 func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (*codingAgentAttached, error) {
@@ -379,38 +382,33 @@ func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.I
 	if found.skills, err = agentSkills(input["skills"]); err != nil {
 		return nil, err
 	}
-	if found.parser, found.retries, found.parses, err = parserSlot(input["outputParser"], ir.Name); err != nil {
+	if found.parser, err = parserSlot(input["outputParser"], ir.Name); err != nil {
 		return nil, err
 	}
-	descriptors := descriptorsFrom(input["tools"])
-	if err := CheckDuplicateToolNames(descriptors); err != nil {
+	if found.tools, err = executor.agent.connectTools(ctx, ir, input["tools"], request, executor.agent.toolFrom); err != nil {
 		return nil, err
-	}
-	for _, descriptor := range descriptors {
-		tool, err := executor.agent.toolFrom(ctx, ir, descriptor, request)
-		if err != nil {
-			return nil, err
-		}
-		found.tools = append(found.tools, tool)
-		found.calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
 	}
 	return found, nil
 }
 
 // shape asks for the answer the connected parser describes, or without one the
 // node's own option.
-func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
-	if !found.parses {
+func (found *codingAgentAttached) shape(ctx context.Context, asked *codingagent.Request, request engine.Request, scope expression.Context) error {
+	shape, err := found.parser.forItem(ctx, request, scope)
+	if err != nil {
+		return err
+	}
+	if !shape.present {
 		if len(asked.OutputSchema) > 0 {
 			asked.OutputRetries = ai.DefaultOutputMaxRetries
 		}
 		return nil
 	}
-	encoded, err := json.Marshal(found.parser)
+	encoded, err := json.Marshal(shape.schema)
 	if err != nil {
 		return err
 	}
-	asked.OutputSchema, asked.OutputRetries = encoded, min(max(found.retries, 0), 10)
+	asked.OutputSchema, asked.OutputRetries = encoded, min(max(shape.retries, 0), 10)
 	return nil
 }
 
@@ -418,9 +416,14 @@ func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
 // are called and take; each call comes back here, to the tool the AI Agent node
 // would run, so a credential, an outbound address or another workflow is held to
 // the same rules and never leaves the server.
-func (found *codingAgentAttached) offer(asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, index int) {
+func (found *codingAgentAttached) offer(ctx context.Context, asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, input workflow.NodeInput, index int, sessions *mcpSessions) error {
+	tools, sources, err := found.tools.forItem(ctx, item, input, index, sessions)
+	if err != nil {
+		return err
+	}
+	nameSources(found.calls, sources)
 	bound := map[string]ai.Tool{}
-	for _, tool := range bindToolsToItem(found.tools, item, index) {
+	for _, tool := range tools {
 		definition := tool.Definition()
 		schema, _ := json.Marshal(definition.Parameters)
 		if definition.Parameters == nil {
@@ -449,6 +452,7 @@ func (found *codingAgentAttached) offer(asked *codingagent.Request, ir workflow.
 		}
 		return output, nil
 	}
+	return nil
 }
 
 // remember loads the conversation the connected memory holds for this item. It

@@ -5,6 +5,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // --- HTML ----------------------------------------------------------------------
@@ -39,6 +40,10 @@ func refuseUnsupportedHTMLOption(node Node) string {
 	return "this HTML node sets the option " + strings.Join(unsupported, ", ") + ", which KilasFlow's HTML node does not implement; " +
 		"it was imported as an unsupported placeholder so the workflow does not run with a different result than the one it was written for"
 }
+
+// htmlTidyOptions are on here for a plain text when nothing is said, and off in
+// n8n.
+var htmlTidyOptions = []string{"trimValues", "cleanUpText"}
 
 // htmlImportVersion gives a step of n8n's first version the number of its second. Both
 // take the text of all elements that a selector matches, where 1.2 takes the first
@@ -89,6 +94,25 @@ func htmlToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["options"] = options
 		}
 	}
+	if stringParameter(node.Parameters, "operation") != nodes.HTMLOperationExtract {
+		return converted, nil
+	}
+	if node.TypeVersion >= 1.2 {
+		converted["textAs"] = nodes.HTMLTextLayout
+		return converted, nil
+	}
+	// n8n tidies a value only when it is told to, and this node a plain text
+	// unless it is told not to.
+	options, _ := converted["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+		converted["options"] = options
+	}
+	for _, key := range htmlTidyOptions {
+		if _, set := options[key]; !set {
+			options[key] = false
+		}
+	}
 	return converted, nil
 }
 
@@ -114,6 +138,24 @@ func htmlToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		for key, value := range source {
 			options[key] = toN8NValue(value)
 		}
+		written["options"] = options
+	}
+	if stringParameter(node.Parameters, "operation") != nodes.HTMLOperationExtract {
+		return written, nil
+	}
+	options, _ := written["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	plain := stringParameter(node.Parameters, "textAs") != nodes.HTMLTextLayout
+	for _, key := range htmlTidyOptions {
+		if _, set := options[key]; !set && plain {
+			options[key] = true
+		} else if plain && options[key] == false {
+			delete(options, key)
+		}
+	}
+	if delete(written, "options"); len(options) > 0 {
 		written["options"] = options
 	}
 	return written, nil

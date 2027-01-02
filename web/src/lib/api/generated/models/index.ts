@@ -150,6 +150,7 @@ export * from './executionResourceActorKind';
 export * from './executionResourceCustomData';
 export * from './executionResourceDestinationMode';
 export * from './executionResourceEnvironment';
+export * from './executionResourceResumeMethod';
 export * from './executionStartedEvent';
 export * from './executionStartedEventEnvironment';
 export * from './executionSummary';

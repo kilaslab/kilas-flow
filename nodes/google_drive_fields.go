@@ -30,6 +30,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 		return visibility
 	}
 	return []node.PropertyDefinition{
+		googleAuthentication(googleAuthOnFiles),
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "file",
 			Options: []node.PropertyOption{
