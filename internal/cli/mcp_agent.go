@@ -444,7 +444,6 @@ var agentCatalogue = sync.OnceValues(func() (*mcpCatalogue, error) {
 // (internal/agentmcp) holds them to the gate that refuses.
 var mcpWorkspaceKeyVerbs = []string{
 	"workflow import", "workflow import-all", "workflow delete", "workflow publish", "workflow set-metadata",
-	"workflow staging set", "workflow staging promote", "workflow staging stop", "workflow rollback",
 	"exec delete", "exec chat-reply", "event ", "credential test", "credential test-payload",
 	"credential create", "credential update", "credential delete",
 	"datastore create", "datastore rename", "datastore delete", "datastore clear", "datastore columns ",
