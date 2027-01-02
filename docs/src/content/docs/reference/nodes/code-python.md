@@ -14,6 +14,8 @@ Guide: [Python code](/guides/code-python/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.code` |
 
+![The settings of the Code (Python) node in the editor](../../../../assets/guides/node-code-python-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

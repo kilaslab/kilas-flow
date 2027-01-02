@@ -28,7 +28,7 @@
 	"canvas_picker_title_connected": "Add a connected step",
 	"canvas_picker_title_replace": "Replace node",
 	"canvas_trial_badge": "Experiment",
-	"canvas_picker_trial_off": "{name} is switched off. {reason}",
+	"canvas_picker_trial_off": "{name} is switched off: {reason}",
 	"canvas_picker_suggested": "Suggested",
 	"canvas_picker_parts": "{category} parts",
 	"canvas_picker_close_aria": "Close node picker",

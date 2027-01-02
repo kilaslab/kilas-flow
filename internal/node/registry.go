@@ -620,7 +620,9 @@ func (registry *Registry) register(definition Definition, source Source) error {
 		if registry.trials == nil {
 			registry.trials = map[string]bool{}
 		}
-		registry.trials[definition.Type] = registry.trials[definition.Type]
+		if _, known := registry.trials[definition.Type]; !known {
+			registry.trials[definition.Type] = false
+		}
 	}
 	return nil
 }

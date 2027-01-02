@@ -146,6 +146,7 @@ func TestCountServedSplitsTheServedCatalogueBySourceAndCountsTypesOnce(t *testin
 		{Type: "kilasflow.http", Source: "builtin"},
 		{Type: "telegram.send", Source: "pack"},
 		{Type: "operator.thing", Source: "sidecar"},
+		{Type: "kilasflow.tried", Source: "builtin", Trial: true},
 	})
 	want := shippedcatalogue.Counts{
 		Compiled: shippedcatalogue.Size{Types: 2, Pairs: 3},
