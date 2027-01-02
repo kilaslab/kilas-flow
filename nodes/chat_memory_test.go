@@ -817,7 +817,7 @@ func TestPostgresChatMemoryTakesSeveralRunsAtOnce(t *testing.T) {
 	}
 
 	// A user who may write the table but not create one is enough for it.
-	if _, err := admin.Exec(t.Context(), `CREATE ROLE `+role+` LOGIN;
+	if _, err := admin.Exec(t.Context(), `CREATE ROLE `+role+` LOGIN PASSWORD '`+strings.ReplaceAll(config.Password, "'", "''")+`';
 		GRANT USAGE ON SCHEMA public TO `+role+`; GRANT SELECT, INSERT, DELETE ON `+table+` TO `+role+`; GRANT USAGE ON SEQUENCE `+table+`_id_seq TO `+role); err != nil {
 		t.Fatal(err)
 	}
