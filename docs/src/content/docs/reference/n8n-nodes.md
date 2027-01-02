@@ -644,6 +644,15 @@ Not in the report:
 - Not in the report: on a sheet without a header row, the columns come out in alphabetical order.
   Write the header row first to choose the order.
 
+### Google Calendar
+
+Not in the report:
+
+- **First occurrence** in Get many also lists a series that was created before **After**. n8n leaves
+  it out.
+- n8n's node up to version 1.2 adds `nextOccurrence` to a recurring event. Use **Return next
+  occurrence** in Get, or **Next occurrence** in Get many.
+
 ### Google Drive
 
 Not in the report: a workflow imported with an older version lists files where n8n uploads one or

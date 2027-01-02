@@ -339,7 +339,9 @@ const driveFolderMimeType = "application/vnd.google-apps.folder"
 
 func (executor *GoogleDriveExecutor) search(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	params := url.Values{}
-	params.Set("q", driveSearchQuery(ir, item))
+	if query := driveSearchQuery(ir, item); query != "" {
+		params.Set("q", query)
+	}
 	params.Set("fields", "nextPageToken,files("+driveFields(ir, "id,name,mimeType,parents,driveId,modifiedTime,size,webViewLink")+")")
 	driveListScope(ir, params, driveSharedDriveID(ir))
 	limit, err := driveLimit(ir)
