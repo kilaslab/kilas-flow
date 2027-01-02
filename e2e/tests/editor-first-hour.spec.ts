@@ -37,11 +37,11 @@ for (const width of [1440, 1280]) {
 		await pick(page, 'AI Agent');
 		// Plain clicks: one that lands on the toolbar of the node just added, or
 		// on the panel, fails here.
-		await canvas(page).getByRole('button', { name: /^Add a Chat Model to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Chat Model to/ }).click();
 		await pick(page, 'OpenAI-Compatible Chat Model');
-		await canvas(page).getByRole('button', { name: /^Add a Memory to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Memory to/ }).click();
 		await pick(page, 'Simple Memory');
-		await canvas(page).getByRole('button', { name: /^Add a Tools to/ }).click();
+		await canvas(page).getByRole('button', { name: /^Add Tools to/ }).click();
 		await pick(page, 'Calculator');
 		await expect(tiles(page)).toHaveCount(5);
 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(4);

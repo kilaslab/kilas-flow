@@ -228,6 +228,9 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 	if _, said := before[3]["everyWeeks"]; said || before[3]["everyDays"] != float64(2) || before[3]["cron"] != "TZ=Asia/Jakarta 0 9 */2 * *" {
 		t.Errorf("schedules = %v, want the last to say that it runs every 2 days", before)
 	}
+	if before[2]["description"] != "At 09:00, Monday, every 2 weeks" || before[3]["description"] != "At 09:00, every 2 days" {
+		t.Errorf("schedules = %v, want the words to say what is counted", before)
+	}
 	for _, schedule := range before {
 		for _, active := range []bool{false, true} {
 			server.callJSON(t, http.MethodPut, "/api/v1/schedules/"+schedule["id"].(string), keys["acme"],
@@ -237,6 +240,24 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 	for index, schedule := range list() {
 		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] || schedule["everyWeeks"] != before[index]["everyWeeks"] || schedule["everyDays"] != before[index]["everyDays"] {
 			t.Errorf("after a pause the schedule is %v at %v, want %v at %v", schedule["cron"], schedule["nextRunAt"], before[index]["cron"], before[index]["nextRunAt"])
+		}
+	}
+}
+
+// A list of cron expressions says little to the person who has to find the one
+// that runs at nine, so each comes with its words, in their language.
+func TestTheScheduleListSaysEachOneInWords(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	workflowID := server.createWorkflowAs(t, keys["acme"], "Worded list")
+	created := server.call(t, http.MethodPost, "/api/v1/schedules", keys["acme"], map[string]any{
+		"workflowId": workflowID, "nodeId": "manual", "cron": "TZ=Asia/Jakarta 0 9 * * 1-5", "active": true,
+	})
+	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"description":"At 09:00, Monday to Friday"`) {
+		t.Fatalf("create = %d %s, want the words", created.Code, created.Body)
+	}
+	for query, want := range map[string]string{"": "At 09:00, Monday to Friday", "?locale=id": "Pukul 09.00, Senin sampai Jumat"} {
+		if listed := server.call(t, http.MethodGet, "/api/v1/schedules"+query, keys["acme"], nil); !strings.Contains(listed.Body.String(), `"description":"`+want+`"`) {
+			t.Errorf("list%s = %s, want %q", query, listed.Body, want)
 		}
 	}
 }

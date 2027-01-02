@@ -439,7 +439,7 @@ test('the schedule form puts each refusal under its field and clears it on edit'
 	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('0 9 * * 1-5')).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('At 09:00, Monday to Friday · UTC')).toBeVisible();
 });
 
 // FEAT-3t112f: the picker is searched, not scrolled, and offers only what can
@@ -500,7 +500,8 @@ test('the schedule form searches activated workflows and previews the cron in it
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(dialog).toBeHidden();
 	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
-	await expect(row).toContainText(/0 9 \* \* 1-5\s+Asia\/Jakarta/);
+	// The row says the schedule in words, in its zone, with the cron on hover.
+	await expect(row).toContainText(/At 09:00, Monday to Friday\s+·\s+Asia\/Jakarta/);
 	// The list says whose clock its times are on.
 	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
 

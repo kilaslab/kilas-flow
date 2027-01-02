@@ -25,6 +25,8 @@ A run that had waited kept one more copy of all its data, in its last Wait, unti
 # Notes
 A run that is cancelled or settled without its worker is emptied right after it ended, one at a time and when there is memory. If the server stops before that, or the run is larger than the server can read, its copy stays until the run is deleted. Runs that ended before the upgrade keep theirs too.
 
+A purge that is cancelled while a batch is being stored answers context.Canceled or sql.ErrTxDone, whichever database/sql comes to first. Nobody sees it: the administration API lets a purge finish when its caller leaves.
+
 # Related Files
 internal/engine/ended_waits.go
 internal/repository/waits.go

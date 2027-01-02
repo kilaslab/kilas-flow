@@ -12,6 +12,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** When it runs, in plain words, with what it counts (every 2 days). It names no zone. */
+  description?: string;
   /** The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. */
   everyDays?: number;
   /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */

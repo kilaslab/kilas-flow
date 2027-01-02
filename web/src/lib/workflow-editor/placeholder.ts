@@ -19,7 +19,8 @@ import { catalogEntries, UNSUPPORTED_TYPE, type CatalogEntry } from './catalog';
  * what it was told until the workflow is imported again. The suggested type is
  * the stable part, and is always resolved against the catalogue the editor
  * has now (`suggestedReplacement`), so a type that has since gone is simply
- * not offered. Translating the importer's prose is out of scope.
+ * not offered. The editor says them in its own language where it has the sentence
+ * (importReason).
  */
 export type PlaceholderNotes = {
 	/** Why the node cannot run, as a sentence. */

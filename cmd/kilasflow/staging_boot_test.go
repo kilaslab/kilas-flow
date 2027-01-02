@@ -332,7 +332,11 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		must(http.StatusOK, http.MethodGet, "/executions?limit=100&workflowId="+id+query, nil, &page)
 		return page.Items
 	}
-	d.eventually("the runs are stored", server, func() bool { return len(runs("")) == 2*calls+5 })
+	// A caller has its answer before the end of the run is stored.
+	d.eventually("the runs are stored", server, func() bool {
+		all := runs("")
+		return len(all) == 2*calls+5 && !slices.ContainsFunc(all, func(run run) bool { return run.Status == "running" })
+	})
 	onStaging := runs("&environment=staging")
 	if len(onStaging) != calls+3 || len(runs("&environment=production")) != calls+2 ||
 		slices.ContainsFunc(onStaging, func(run run) bool {
@@ -366,9 +370,12 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		}
 		return total
 	}
-	d.eventually("the requests are logged", server, func() bool { return logged("") >= calls && logged("&environment=staging") >= calls })
-	time.Sleep(200 * time.Millisecond)
-	if live, test := logged(""), logged("&environment=staging"); live == test || live != counted("") || test != counted("&environment=staging") || live != logged("&environment=production") {
+	// The log is written behind the answers, a batch at a time. Each side had its
+	// calls and the few requests before them.
+	d.eventually("the requests are logged", server, func() bool {
+		return logged("") == calls+4 && logged("&environment=staging") == calls+7
+	})
+	if live, test := logged(""), logged("&environment=staging"); live != counted("") || test != counted("&environment=staging") || live != logged("&environment=production") {
 		t.Errorf("the request log: production %d and counted %d, staging %d and counted %d", live, counted(""), test, counted("&environment=staging"))
 	}
 	var version struct {

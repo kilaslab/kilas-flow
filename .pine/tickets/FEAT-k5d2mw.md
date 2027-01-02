@@ -1,7 +1,7 @@
 ---
 id: FEAT-k5d2mw
 title: A new step opens ready to fill in
-status: in_progress
+status: done
 priority: high
 created: "2027-01-01T09:30:00Z"
 updated: "2027-01-01T09:30:00Z"
@@ -28,10 +28,10 @@ step is added with in the editor (`Initial`), not a default.
 # Acceptance Criteria
 - [x] Manual Trigger, Webhook, Schedule, Chat and Form lead the trigger list
 - [x] IF, Filter, Switch and Set open with one row
-- [ ] Schedule opens with one rule
+- [x] Schedule opens with one rule
 - [x] A condition with no left value says so under the row
-- [ ] The connect notice goes once the step is connected
-- [ ] Missing fields are named before a sample request is asked for
+- [x] The connect notice goes once the step is connected
+- [x] Missing fields are named before a sample request is asked for
 - [x] English and Indonesian
 
 # Related Files

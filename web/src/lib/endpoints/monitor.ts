@@ -49,9 +49,13 @@ export function mergeRoutes(endpoints: readonly EndpointResource[], stats: reado
 		rows.set(key, { method: item.method.toUpperCase(), pattern: item.pattern, workflowId: item.workflowId, live, url: null, stats: item });
 	}
 	return [...rows.values()].sort((a, b) =>
-		a.pattern === b.pattern ? a.method.localeCompare(b.method) : a.pattern < b.pattern ? -1 : 1
+		a.pattern === b.pattern ? place(a.method) - place(b.method) || a.method.localeCompare(b.method) : a.pattern < b.pattern ? -1 : 1
 	);
 }
+
+/** The order an API is read in: what it gives, then what it takes, then what it removes. */
+const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const place = (method: string) => (METHODS.includes(method) ? METHODS.indexOf(method) : METHODS.length);
 
 /** The status family a response falls in, for its badge. */
 export function statusFamily(status: number): 'succeeded' | 'cancelled' | 'failed' {

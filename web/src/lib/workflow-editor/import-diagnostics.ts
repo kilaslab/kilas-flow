@@ -47,10 +47,10 @@ export function getImportDiagnostics(): (() => ImportDiagnosticsSurface) | undef
  */
 export const DIAGNOSTIC_SEVERITIES: readonly ImportIssueSeverity[] = ['blocking', 'lossy', 'dropped'];
 
-export const DIAGNOSTIC_SEVERITY_LABELS: Record<ImportIssueSeverity, string> = {
-	blocking: 'Blocking',
-	lossy: 'Lossy',
-	dropped: 'Dropped'
+export const DIAGNOSTIC_SEVERITY_LABELS: Record<ImportIssueSeverity, () => string> = {
+	blocking: m.workflows_severity_blocking,
+	lossy: m.workflows_severity_lossy,
+	dropped: m.workflows_severity_dropped
 };
 
 export type ImportDiagnosticsSummary = {
@@ -87,7 +87,7 @@ export function diagnosticSummaryLabel(issues: readonly ImportIssue[]): string {
 	const { blocking, lossy, dropped } = summarizeDiagnostics(issues);
 	const counts: Record<ImportIssueSeverity, number> = { blocking, lossy, dropped };
 	const parts = DIAGNOSTIC_SEVERITIES.filter((severity) => counts[severity] > 0).map(
-		(severity) => `${counts[severity]} ${DIAGNOSTIC_SEVERITY_LABELS[severity].toLowerCase()}`
+		(severity) => `${counts[severity]} ${DIAGNOSTIC_SEVERITY_LABELS[severity]().toLowerCase()}`
 	);
 	return `${parts.join(', ')} ${m.workflows_import_issues({ count: issues.length })}`;
 }

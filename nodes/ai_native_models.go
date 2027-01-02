@@ -76,7 +76,7 @@ func anthropicChatModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
+				Key: connectNoticeKey, Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},
@@ -243,7 +243,7 @@ func azureOpenAIChatModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
+				Key: connectNoticeKey, Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},

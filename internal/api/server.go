@@ -92,6 +92,11 @@ type Deps struct {
 	// TriggerStatus knows how polling and consuming triggers are doing. A nil
 	// store lists none.
 	TriggerStatus repository.TriggerStatusReader
+	// WebhookListens are the windows in which a webhook trigger takes one test
+	// request, and CanListen says which trigger types have them. A nil store
+	// answers 503.
+	WebhookListens repository.WebhookListenRepository
+	CanListen      func(nodeType string) bool
 	// CredentialRepairs tries failing triggers again when a person changes a
 	// credential. Nil leaves them to their next try.
 	CredentialRepairs repository.CredentialRepairs

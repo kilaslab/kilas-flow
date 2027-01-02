@@ -146,6 +146,16 @@ var portsGoldenStoreParameters = []portsGoldenParameterCase{
 	{"boolean mode", map[string]any{"mode": true}},
 	{"object mode", map[string]any{"mode": map[string]any{"mode": "expression", "value": "={{ $json.m }}"}}},
 	{"numeric operation", map[string]any{"operation": float64(3)}},
+	// Rerank results adds an input to a store that searches, and to no other.
+	{"insert with rerank on", map[string]any{"mode": "insert", "useReranker": true}},
+	{"getMany with rerank on", map[string]any{"mode": "getMany", "useReranker": true}},
+	{"operation search with rerank on", map[string]any{"operation": "search", "useReranker": true}},
+	{"retrieve with rerank on", map[string]any{"mode": "retrieve", "useReranker": true}},
+	{"retrieve-as-tool with rerank on", map[string]any{"mode": "retrieve-as-tool", "useReranker": true}},
+	{"delete with rerank on", map[string]any{"mode": "delete", "useReranker": true}},
+	{"getMany with rerank off", map[string]any{"mode": "getMany", "useReranker": false}},
+	{"getMany with rerank as text", map[string]any{"mode": "getMany", "useReranker": "true"}},
+	{"getMany with rerank as an expression", map[string]any{"mode": "getMany", "useReranker": map[string]any{"mode": "expression", "value": "{{ true }}"}}},
 }
 
 var portsGoldenEmbeddingsParameters = []portsGoldenParameterCase{
