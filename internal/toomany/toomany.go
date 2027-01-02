@@ -7,21 +7,23 @@
 package toomany
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 )
 
 // MaxWait is the longest wait a service may ask for and get. A longer one is
 // left to the caller, whose error says how long the service asked for.
 const MaxWait = time.Minute
 
-// A run that waits keeps its place among those that run at once, of which a
-// small server has four. So few may wait longer than shortWait at a time, and
-// one more gets the refusal: one busy service must not hold up every workflow.
+// A run that holds what others wait for, or is large, keeps its place among those that
+// run at once while it waits, and a small server has four. So few may wait longer than
+// shortWait at a time, and one more gets the refusal: one busy service must not hold up
+// every workflow.
 const shortWait = 2 * time.Second
 
 var longWaits = make(chan struct{}, 3)
@@ -34,7 +36,7 @@ var longWaits = make(chan struct{}, 3)
 // whatever it is.
 func Do(client *http.Client, request *http.Request, waits []time.Duration) (*http.Response, error) {
 	for attempt := 0; ; attempt++ {
-		response, err := client.Do(request)
+		response, err := awaiting.Do(client, request)
 		if err != nil || response.StatusCode != http.StatusTooManyRequests || attempt >= len(waits) {
 			return response, err
 		}
@@ -69,7 +71,7 @@ func Do(client *http.Client, request *http.Request, waits []time.Duration) (*htt
 		// Read to its end, so the connection is used again.
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64*1024))
 		_ = response.Body.Close()
-		err = sleep(request.Context(), wait)
+		err = awaiting.Pause(request.Context(), wait)
 		done()
 		if err != nil {
 			return nil, err
@@ -88,15 +90,4 @@ func retryAfter(header string) (time.Duration, bool) {
 		return max(time.Until(at), 0), true
 	}
 	return 0, false
-}
-
-func sleep(ctx context.Context, wait time.Duration) error {
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }

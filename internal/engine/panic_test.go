@@ -517,7 +517,7 @@ type panicVars struct {
 	values atomic.Value
 }
 
-func (vars *panicVars) VariablesFor(context.Context, repository.TenantScope) (map[string]any, error) {
+func (vars *panicVars) VariablesFor(context.Context, repository.TenantScope, bool) (map[string]any, error) {
 	if vars.panics.Load() {
 		panic("no variables, but " + panicMarker)
 	}

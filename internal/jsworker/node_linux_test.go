@@ -327,6 +327,26 @@ func TestAScriptSeesTheSameSurfaceOnBothEngines(t *testing.T) {
 	}
 }
 
+// A partner with a reason is an item of a loop's round before: .item reads it, and $node
+// goes by position. What a loop remembers comes with its items.
+func TestCodeReadsTheRoundBeforeOnBothEngines(t *testing.T) {
+	roots := webhookRoots()
+	roots.Pair = func(string, int) (int, string) { return 1, "of the round before" }
+	node := roots.Node
+	roots.Node = func(name string) (jsrun.NodeView, bool) {
+		view, found := node(name)
+		view.Context = map[string]any{"noItemsLeft": true}
+		return view, found
+	}
+	source := "return [{ json: { read: [$('Webhook').item.json.from, $node['Webhook'].json.from, $node['Webhook'].context.noItemsLeft].join() } }]"
+	for engine, pool := range map[string]*testPool{"goja": newTestPool(t, Options{}), "Node.js": newNodePool(t, Options{})} {
+		result, err := pool.Run(t.Context(), jsrun.Task{Items: items("a"), Roots: roots, Source: source})
+		if err != nil || result.Items[0].JSON["read"] != "hook-b,hook-a,true" {
+			t.Errorf("%s: read %+v, %v", engine, result.Items, err)
+		}
+	}
+}
+
 // Memory runs out in V8's heap, in bytes outside it, and in one allocation
 // too big for either. Each is the same named limit, and the next job runs.
 func TestANodeWorkerIsHeldToItsMemory(t *testing.T) {

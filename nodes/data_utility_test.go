@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -113,6 +114,51 @@ func TestRenameKeysKeepsBinaryAndProvenanceAndDoesNotMutateItsInput(t *testing.T
 	}
 }
 
+// renamePatterns is the `patterns` collection with these rows.
+func renamePatterns(rows ...any) map[string]any { return map[string]any{"pattern": rows} }
+
+func TestRenameKeysByPattern(t *testing.T) {
+	t.Parallel()
+
+	const item = `{"kota":"x","Kode":1,"k_k":{"kota":2},"rows":[{"kota":3,"in":{"kota":4}},5]}`
+	for name, test := range map[string]struct {
+		rows []any
+		want string
+	}{
+		"every level": {[]any{map[string]any{"pattern": "^k", "replacement": "K"}},
+			`{"Kota":"x","Kode":1,"K_k":{"Kota":2},"rows":[{"Kota":3,"in":{"Kota":4}},5]}`},
+		"the top level": {[]any{map[string]any{"pattern": "^k", "replacement": "K", "depth": 0.0}},
+			`{"Kota":"x","Kode":1,"K_k":{"kota":2},"rows":[{"kota":3,"in":{"kota":4}},5]}`},
+		"one level down": {[]any{map[string]any{"pattern": "^k", "replacement": "K", "depth": 1.0}},
+			`{"Kota":"x","Kode":1,"K_k":{"Kota":2},"rows":[{"Kota":3,"in":{"kota":4}},5]}`},
+		"any case":  {[]any{map[string]any{"pattern": "^k", "ignoreCase": true, "depth": 0.0}}, `{"ota":"x","ode":1,"_k":{"kota":2},"rows":[{"kota":3,"in":{"kota":4}},5]}`},
+		"a group":   {[]any{map[string]any{"pattern": "^(k)o(t)", "replacement": "$2.$1", "depth": 0.0}}, `{"t.ka":"x","Kode":1,"k_k":{"kota":2},"rows":[{"kota":3,"in":{"kota":4}},5]}`},
+		"in order":  {[]any{map[string]any{"pattern": "kota", "replacement": "a"}, map[string]any{"pattern": "^a$", "replacement": "b"}}, `{"b":"x","Kode":1,"k_k":{"b":2},"rows":[{"b":3,"in":{"b":4}},5]}`},
+		"same name": {[]any{map[string]any{"pattern": "^k.*", "replacement": "Kode", "depth": 0.0}}, `{"Kode":"x","rows":[{"kota":3,"in":{"kota":4}},5]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var given, want map[string]any
+			if json.Unmarshal([]byte(item), &given) != nil || json.Unmarshal([]byte(test.want), &want) != nil {
+				t.Fatal("the test has invalid JSON")
+			}
+			output, err := flowExecutor(t, nodes.RenameKeysExecutorID).Execute(context.Background(),
+				flowNode(t, nodes.RenameKeysNodeType, map[string]any{"patterns": renamePatterns(test.rows...)}),
+				workflow.NodeInput{"main": {{JSON: given}}}, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got := output[0][0].JSON; !reflect.DeepEqual(got, want) {
+				t.Errorf("item = %v, want %v", got, want)
+			}
+			if _, untouched := given["kota"]; !untouched {
+				t.Errorf("the input item was changed: %v", given)
+			}
+		})
+	}
+}
+
 func TestRenameKeysValidation(t *testing.T) {
 	t.Parallel()
 
@@ -135,6 +181,11 @@ func TestRenameKeysValidation(t *testing.T) {
 		{name: "no keys parameter", parameters: map[string]any{}, wantErr: "at least one key"},
 		{name: "empty new name", parameters: map[string]any{"keys": renameRows("a", "")}, wantErr: "both a current and a new key name"},
 		{name: "not a collection", parameters: map[string]any{"keys": "a=b"}, wantErr: "fixed collection"},
+		{name: "a pattern is enough", parameters: map[string]any{"patterns": renamePatterns(map[string]any{"pattern": "^a"})}},
+		{name: "a pattern without one", parameters: map[string]any{"patterns": renamePatterns(map[string]any{"replacement": "a"})}, wantErr: "pattern 1 needs a regular expression"},
+		{name: "a broken pattern", parameters: map[string]any{"patterns": renamePatterns(map[string]any{"pattern": "(a"})}, wantErr: "pattern 1: the regular expression /(a/"},
+		{name: "a depth in between", parameters: map[string]any{"patterns": renamePatterns(map[string]any{"pattern": "a", "depth": 1.5})}, wantErr: "whole number"},
+		{name: "a computed pattern", parameters: map[string]any{"patterns": renamePatterns(map[string]any{"pattern": map[string]any{"mode": "expression", "value": "{{ $json.a }}"}})}, wantErr: "written out"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

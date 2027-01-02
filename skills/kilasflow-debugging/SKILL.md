@@ -88,8 +88,9 @@ something is wrong
 |        (the triggers skill), not an execution problem
 |
 +-- the status is waiting
-|     -> the record carries resumeUrl, and approvalUrl for an approval, only
-|        while it waits, and never for a scoped key or an embed session;
+|     -> the record carries resumeUrl with resumeMethod, and approvalUrl
+|        for an approval, only while it waits, and never for a scoped key or
+|        an embed session;
 |        a parked run holding no worker is not a failed run
 |
 +-- the record has disappeared

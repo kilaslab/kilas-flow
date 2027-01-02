@@ -424,7 +424,7 @@ func (in *inspector) visit(node ast.Node, bodyThis bool, depth int) bool {
 	case *ast.ClassLiteral:
 		return false
 	case *ast.RegExpLiteral:
-		in.regexp(node.Pattern, node.Flags, node.Idx0())
+		in.regexp(node.Flags, node.Idx0())
 	case *ast.CallExpression:
 		in.call(node.Callee, node.ArgumentList, node.Idx0())
 	case *ast.NewExpression:
@@ -631,52 +631,22 @@ func (in *inspector) helper(name string, at file.Idx) {
 }
 
 func (in *inspector) regexpConstructor(arguments []ast.Expression, at file.Idx) {
-	if len(arguments) == 0 {
+	if len(arguments) < 2 {
 		return
 	}
-	pattern, ok := arguments[0].(*ast.StringLiteral)
-	if !ok {
-		return // Checked when it runs.
+	// Flags that are no literal are checked when it runs.
+	if flags, ok := arguments[1].(*ast.StringLiteral); ok {
+		in.regexp(string(flags.Value), at)
 	}
-	flags := ""
-	if len(arguments) > 1 {
-		literal, ok := arguments[1].(*ast.StringLiteral)
-		if !ok {
-			return
-		}
-		flags = string(literal.Value)
-	}
-	in.regexp(string(pattern.Value), flags, at)
 }
 
-// regexp refuses what goja's regular expressions cannot do faithfully. A
-// \p{…} property escape under the u flag is the dangerous one: goja accepts
-// it and matches nothing, so the code runs and computes something else.
-func (in *inspector) regexp(pattern, flags string, at file.Idx) {
+// regexp refuses what goja's regular expressions cannot do.
+func (in *inspector) regexp(flags string, at file.Idx) {
 	for _, flag := range "vd" {
 		if strings.ContainsRune(flags, flag) {
 			in.refuse(fmt.Sprintf("uses the regular-expression flag %q", flag), at)
 		}
 	}
-	if strings.ContainsRune(flags, 'u') && hasPropertyEscape(pattern) {
-		in.refuse(`uses a regular expression with \p{…} property escapes`, at)
-	}
-}
-
-// hasPropertyEscape finds \p{ or \P{ in a pattern, skipping escaped
-// backslashes, so /\\p{x}/ (a backslash, then "p{x}") is not a hit.
-func hasPropertyEscape(pattern string) bool {
-	for index := 0; index < len(pattern); index++ {
-		if pattern[index] != '\\' || index+1 >= len(pattern) {
-			continue
-		}
-		next := pattern[index+1]
-		if (next == 'p' || next == 'P') && index+2 < len(pattern) && pattern[index+2] == '{' {
-			return true
-		}
-		index++
-	}
-	return false
 }
 
 func (in *inspector) refuse(subject string, at file.Idx) {

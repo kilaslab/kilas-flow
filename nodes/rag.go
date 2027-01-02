@@ -53,6 +53,17 @@ const (
 	loaderEveryFile       = "allInputData"
 	loaderOneFile         = "specificField"
 	loaderFilePropertyKey = "binaryDataKey"
+	// LoaderFormatKey is how the files are read. An import from before it also holds
+	// n8n's loader, which nothing here reads.
+	LoaderFormatKey = "fileFormat"
+)
+
+// How a file's text is read.
+const (
+	fileFormatAuto = "auto"
+	fileFormatPDF  = ExtractOperationPDF
+	fileFormatWord = ExtractOperationDOCX
+	fileFormatText = ExtractOperationText
 )
 
 func documentLoaderNode() node.Definition {
@@ -78,7 +89,7 @@ func documentLoaderNode() node.Definition {
 					{Label: "Text", Value: loaderReadsText},
 					{Label: "Files", Value: LoaderReadsFiles},
 				},
-				Description: "Files reads the text of a PDF, a plain text, CSV, Markdown, HTML, XML or JSON file that an item carries.",
+				Description: "Files reads the text of a PDF, a Word document (.docx), a plain text, CSV, Markdown, HTML, XML or JSON file that an item carries.",
 			},
 			{
 				Key: loaderFileModeKey, Label: "Files to read", Kind: node.PropertyOptions, Default: loaderEveryFile,
@@ -96,6 +107,17 @@ func documentLoaderNode() node.Definition {
 				},
 			},
 			{
+				Key: LoaderFormatKey, Label: "File format", Kind: node.PropertyOptions, Default: fileFormatAuto,
+				Options: []node.PropertyOption{
+					{Label: "Detect per file", Value: fileFormatAuto},
+					{Label: "PDF", Value: fileFormatPDF},
+					{Label: "Word document (.docx)", Value: fileFormatWord},
+					{Label: "Text", Value: fileFormatText},
+				},
+				Description: "Detect per file goes by the file's type, and by its name and contents where it has none. Choose a format for files with a wrong type. Text is for plain text, CSV, Markdown, HTML, XML and JSON.",
+				VisibleWhen: []node.VisibilityCondition{{Key: LoaderSourceKey, Equals: LoaderReadsFiles}},
+			},
+			{
 				Key: "text", Label: "Text", Kind: node.PropertyString, VisibleWhen: readsText,
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				Description: "The document text for each item, such as {{ $json.body.text }}. An object or a list is written as JSON. Left empty, the text comes from Text field.",
@@ -103,7 +125,7 @@ func documentLoaderNode() node.Definition {
 			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text", VisibleWhen: readsText,
 				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
-				Description: "JSON field holding the document text. Also accepts pageContent and content.",
+				Description: "The name of the field that holds the document text, not an expression. Also accepts pageContent and content.",
 			},
 			{
 				Key: "metadata", Label: "Metadata", Kind: node.PropertyFixedCollection,
@@ -116,13 +138,27 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "metadataField", Label: "Metadata field", Kind: node.PropertyString, Default: "metadata",
-				Description: "JSON object copied onto every produced document as metadata.",
+				Description: "The name of a field that holds an object, not an expression. The object is stored beside every document.",
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DocumentLoaderExecutorID,
+		ValidateNew:    validateDocumentLoaderNames,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Document Loaders"}}},
 	}
+}
+
+// validateDocumentLoaderNames refuses an expression where the loader takes the name
+// of a field: an item has none that is called as the expression reads.
+func validateDocumentLoaderNames(n workflow.Node) error {
+	readsText := textValue(n.Parameters[LoaderSourceKey], loaderReadsText) == loaderReadsText && blankTemplate(n.Parameters["text"])
+	if readsText && refuseExpression("Text field", n.Parameters["textField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as body, or put the expression in %q", "Text field", "Text")
+	}
+	if refuseExpression("Metadata field", n.Parameters["metadataField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as details, or put the expression in a value under %q", "Metadata field", "Metadata")
+	}
+	return nil
 }
 
 func textSplitterNode() node.Definition {
@@ -167,7 +203,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		textField = "text"
 	}
 	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
-	splitter := splitterConfigOf(input["splitter"])
+	splitter, splitterReadsItem := splitterConfigOf(input["splitter"]), portsReadItem(input)
 	documents := make([]workflow.Item, 0, len(items))
 	// Only these two are evaluated: an imported node also keeps n8n options
 	// that nothing here reads, and one of those must not fail the run.
@@ -175,6 +211,9 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 	readsFiles := textValue(ir.Parameters[LoaderSourceKey], loaderReadsText) == LoaderReadsFiles
 	if readsFiles && textValue(ir.Parameters[loaderFileModeKey], loaderEveryFile) == loaderOneFile {
 		perItem[loaderFilePropertyKey] = ir.Parameters[loaderFilePropertyKey]
+	}
+	if format := ir.Parameters[LoaderFormatKey]; readsFiles && format != nil {
+		perItem[LoaderFormatKey] = format
 	}
 	var files engine.HeldFiles
 	defer files.Release(ctx)
@@ -197,7 +236,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		var texts []string
 		if readsFiles {
 			var err error
-			if texts, err = loaderFileTexts(ctx, &files, request, item, resolved); err != nil {
+			if texts, err = loaderFileTexts(ctx, &files, ir, request, item, resolved); err != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		} else if writtenText {
@@ -225,6 +264,11 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		if !readsFiles {
 			texts = []string{text}
 		}
+		if splitterReadsItem {
+			if splitter, err = splitterFor(ctx, input["splitter"], request, expressionContext(item, input, request, index)); err != nil {
+				return nil, err
+			}
+		}
 		for _, text := range texts {
 			for _, chunk := range splitter.split(text) {
 				meta, cloneErr := cloneItemJSON(metadata)
@@ -244,7 +288,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 
 // loaderFileTexts is the text of every file an item carries, or of the one in
 // the binary property that the node names.
-func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, request engine.Request, item workflow.Item, resolved map[string]any) ([]string, error) {
+func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, item workflow.Item, resolved map[string]any) ([]string, error) {
 	keys := slices.Sorted(maps.Keys(item.Binary))
 	if named, one := resolved[loaderFilePropertyKey]; one {
 		keys = []string{strings.TrimSpace(textValue(named, DefaultSummaryBinaryKey))}
@@ -252,13 +296,19 @@ func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, request engin
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("it carries no file: connect a step that gives one, such as a download, or set Type of data to Text")
 	}
+	format := textValue(resolved[LoaderFormatKey], fileFormatAuto)
+	switch format {
+	case fileFormatAuto, fileFormatPDF, fileFormatWord, fileFormatText:
+	default:
+		return nil, fmt.Errorf("File format must be %s, %s, %s or %s, not %q", fileFormatAuto, fileFormatPDF, fileFormatWord, fileFormatText, format)
+	}
 	texts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		ref, found := item.Binary[key]
 		if !found || ref.ID == "" {
 			return nil, fmt.Errorf("it has no file in binary property %q; set Binary property to the property that holds it", key)
 		}
-		text, asked, err := itemFileText(ctx, files, request, ref)
+		text, asked, err := itemFileText(ctx, files, ir, request, ref, format)
 		if err != nil {
 			return nil, err
 		}

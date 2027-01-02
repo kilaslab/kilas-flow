@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -76,7 +77,7 @@ func NewAirtableExecutor(policy safehttp.Policy) *AirtableExecutor {
 func newAirtableExecutor(policy safehttp.Policy, root string) *AirtableExecutor {
 	return &AirtableExecutor{
 		api:   newChatAPI("Airtable", root, policy),
-		sleep: sleepWithContext,
+		sleep: awaiting.Pause,
 		now:   time.Now,
 		// Airtable asks a client that went over its limit to wait thirty
 		// seconds, so the last wait is that long.
@@ -84,20 +85,6 @@ func newAirtableExecutor(policy safehttp.Policy, root string) *AirtableExecutor 
 		pace:       200 * time.Millisecond,
 		pacer:      airtableSharedPacer,
 		maxRecords: airtableMaxRecords,
-	}
-}
-
-func sleepWithContext(ctx context.Context, wait time.Duration) error {
-	if wait <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -168,6 +169,16 @@ type splitterConfig struct {
 	chunkSize    int
 	chunkOverlap int
 	separator    string
+}
+
+// splitterFor is splitterConfigOf for one item, whose values the splitter's
+// expressions read.
+func splitterFor(ctx context.Context, items []workflow.Item, request engine.Request, scope expression.Context) (splitterConfig, error) {
+	input, err := subNodeReader{request: request}.readPorts(ctx, workflow.NodeInput{"splitter": items}, scope)
+	if err != nil {
+		return splitterConfig{}, err
+	}
+	return splitterConfigOf(input["splitter"]), nil
 }
 
 func splitterConfigOf(items []workflow.Item) splitterConfig {

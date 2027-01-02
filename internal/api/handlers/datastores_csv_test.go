@@ -151,6 +151,25 @@ func TestCSVImportAcceptsNeutralisedNumericCells(t *testing.T) {
 	}
 }
 
+// An option may begin or end with a space, and its own export has to come back.
+func TestCSVImportTakesAnOptionWithASpaceAtItsEnd(t *testing.T) {
+	t.Parallel()
+
+	columns := []datastore.ColumnDef{{Name: "size", Type: datastore.ColumnOptions, Options: []string{"large ", " ", "small"}}}
+	decoded, _, failed, err := decodeCSV(csvTestBody(t, [][]string{{"size"}, {"large "}, {" "}, {" small "}, {"large"}}), columns, 1<<20, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failed) != 1 || failed[0].Line != 5 {
+		t.Errorf("failed = %v, want only the last, which is no option", failed)
+	}
+	for index, want := range []string{"large ", " ", "small"} {
+		if got := decoded[index].values["size"]; got != want {
+			t.Errorf("row %d = %q, want %q", index, got, want)
+		}
+	}
+}
+
 // decodedRow is a row of a file, with its line.
 type decodedRow struct {
 	line   int

@@ -166,8 +166,10 @@ func TestASheetsCredentialDefaultsToTheGoogleHosts(t *testing.T) {
 
 	record := credentials.Record{Type: credentials.GoogleSheetsOAuthType}
 	credentials.ApplyDefaultDomains(&record)
-	if !record.AllowsHost("sheets.googleapis.com") {
-		t.Fatal("sheets.googleapis.com must be inside the default scope of a Sheets credential")
+	for _, host := range []string{"sheets.googleapis.com", "docs.google.com"} {
+		if !record.AllowsHost(host) {
+			t.Fatalf("%s must be inside the default scope of a Sheets credential", host)
+		}
 	}
 	if record.AllowsHost("attacker.test") {
 		t.Fatal("a host outside Google must stay refused")

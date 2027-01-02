@@ -62,7 +62,9 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 	state.beginSteps(graph, request, steps)
 	state.transaction = node.ID
 	defer func() { state.transaction = "" }()
-	state.complete(graph, node, input, output, NodeRun{NodeID: node.ID, Input: input, Attempt: attempt, StartedAt: started}, request)
+	if err := state.complete(graph, node, input, output, NodeRun{NodeID: node.ID, Input: input, Attempt: attempt, StartedAt: started}, request); err != nil {
+		return err
+	}
 
 	limited, cancel := context.WithTimeout(transaction.Context(ctx), transaction.TimeLimit())
 	defer cancel()
@@ -102,8 +104,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 	}
 	output[0] = shareItems(returned)
 	state.stampProvenance(node, graph.incoming[node.ID], returnedInput, output)
-	state.complete(graph, node, returnedInput, output, NodeRun{NodeID: node.ID, Input: returnedInput, Attempt: attempt, StartedAt: settled}, request)
-	return nil
+	return state.complete(graph, node, returnedInput, output, NodeRun{NodeID: node.ID, Input: returnedInput, Attempt: attempt, StartedAt: settled}, request)
 }
 
 // runSteps runs an open transaction until nothing of it is left to do, and
@@ -195,7 +196,9 @@ func (state *runState) failTransaction(ctx context.Context, graph preparedGraph,
 	stop := !policy.goesOn(cause)
 	if !stop {
 		var err error
-		if output, err = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+		if output, err = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+			return failedItems(node, input[mainPortName], cause, withInput && policy.onError == errorBranch)
+		}, func(withInput bool) workflow.NodeOutput {
 			return toleratedOutput(node, input, cause, policy.onError, withInput)
 		}); err != nil {
 			run.Error, cause, stop = err, err, true
@@ -207,8 +210,7 @@ func (state *runState) failTransaction(ctx context.Context, graph preparedGraph,
 		return nodeFailure(node, cause)
 	}
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
-	state.complete(graph, node, input, output, run, request)
-	return nil
+	return state.complete(graph, node, input, output, run, request)
 }
 
 // withoutSteps is a partial run that replays no transaction and no step of one.

@@ -35,6 +35,7 @@ func TestARunThatIsOverLeavesNoCopyInItsLastWait(t *testing.T) {
 		clock          *waitClock
 		db             *database.DB
 		id, token      string
+		stop           context.CancelFunc
 	}
 	answer := func(t *testing.T, run *run) {
 		t.Helper()
@@ -90,6 +91,29 @@ func TestARunThatIsOverLeavesNoCopyInItsLastWait(t *testing.T) {
 				t.Fatalf("RunOnce() error = %v", err)
 			}
 		}, want: execution.StatusFailed},
+		"cut off by the end of its server": {how: func(t *testing.T, run *run) {
+			answer(t, run)
+			var ctx context.Context
+			ctx, run.stop = context.WithCancel(t.Context())
+			if _, err := run.service.RunOnce(ctx); err != nil {
+				t.Fatalf("RunOnce() error = %v", err)
+			}
+			time.Sleep(50 * time.Millisecond) // for whoever would empty it now
+			if state, _, err := run.store.ExecutionState(t.Context(), repository.TenantScope{ID: "tenant-wait"}, run.id); err != nil || state != execution.StatusQueued || wholeWaits(t, run.db, run.id) != 1 {
+				t.Fatalf("the run is %s (%v), and %d waits hold its data, want it queued and 1", state, err, wholeWaits(t, run.db, run.id))
+			}
+			run.stop = nil
+			if worked, err := run.other.RunOnce(t.Context()); err != nil || !worked {
+				t.Fatalf("RunOnce() elsewhere = (%v, %v), want (true, nil)", worked, err)
+			}
+		}, want: execution.StatusSucceeded, last: func(ctx context.Context, run *run) error {
+			if run.stop == nil {
+				return nil
+			}
+			run.stop()
+			<-ctx.Done()
+			return ctx.Err()
+		}},
 		"expired": {how: func(t *testing.T, run *run) {
 			run.clock.Advance(2 * time.Hour)
 			if settled, err := run.service.SweepWaits(t.Context()); err != nil || settled != 1 {

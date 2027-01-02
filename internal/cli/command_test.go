@@ -247,6 +247,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"credential create":            "create-credential",
 		"credential update":            "update-credential",
 		"credential delete":            "delete-credential",
+		"credential import-n8n":        "create-credential",
 		"datastore list":               "list-datastores",
 		"datastore get":                "get-datastore",
 		"datastore rows":               "list-datastore-rows",

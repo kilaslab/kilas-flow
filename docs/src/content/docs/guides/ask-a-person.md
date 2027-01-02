@@ -15,7 +15,7 @@ it holds no worker, and a restart of the server does not end the wait.
 | **Telegram**, *Operation* **sendAndWait** | A chat or a group. Anybody in it can press the button. | `data.approved` or `data.text`; no form |
 | **Form Page** after a **Form** trigger | The person who sent the form | That page's fields: `Phone` |
 | **Wait**, *Resume* **On form submitted** | Whoever you send its link to, `resumeFormUrl` | The fields. With no fields it is an approval page, linked as `approvalUrl`, and gives `approved` and `note`. |
-| **Wait**, *Resume* **On webhook call** | A program that posts to `resumeUrl` | The request: `body.answer` |
+| **Wait**, *Resume* **On webhook call** | A program that calls `resumeUrl`, with a `POST` unless you set *HTTP method* | The request: `body.answer` |
 | **Respond to Chat**, *Operation* **Send a message and wait for the reply** | The person who is [chatting](/concepts/chat-trigger/#respond-to-chat) | `chatInput` |
 | **Human Review** between an AI Agent and its tools | A person you choose | Nothing. The [tool runs](/guides/ai-agents/#ask-a-person-before-a-tool-runs), or the agent reads that it was refused. |
 | A node pack's [operation that waits](/guides/node-authoring/#an-operation-that-waits-for-the-answer) | Whoever the service asks | What the service sends back |
@@ -105,7 +105,9 @@ No wait can be longer than seven days. A run that fails this way has the error
 - **It works once.** A second answer gets `409`, and one after the time limit gets
   `410`.
 - **Opening the link decides nothing.** Only the button does, so a mail scanner cannot
-  approve an order.
+  approve an order. The exception is a Wait **On webhook call** with *HTTP method* **GET**:
+  whatever opens its link, a preview or a scanner too, ends the wait. Opening the approval
+  page still ends nothing.
 
 ## Where it does not work
 
@@ -132,4 +134,4 @@ page** when its form has no fields. End the run with **Stop waiting run**.
 
 Over the API, `GET /api/v1/executions?status=waiting` lists the runs.
 `GET /api/v1/executions/{id}` gives `waitingQuestion`, `resumeAt` when the wait has a
-limit, and `resumeUrl`, which a [scoped key](/operate/tenants/) does not get.
+limit, and `resumeUrl` with its `resumeMethod`, which a [scoped key](/operate/tenants/) does not get.

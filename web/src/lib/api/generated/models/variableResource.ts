@@ -13,6 +13,8 @@ export interface VariableResource {
   id: string;
   /** The name a workflow reads, as $vars.KEY. */
   key: string;
+  /** What a run on staging reads in its place. Absent when staging reads value. */
+  stagingValue?: string;
   updatedAt: string;
   /** Plain text, stored unencrypted. Never put a secret here: use a credential. */
   value: string;

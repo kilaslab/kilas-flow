@@ -286,7 +286,7 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback`<br>`exec delete`<br>`credential create`, `import-n8n`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant hosts remove`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -674,6 +674,10 @@ kilasflow credential update "$CREDENTIAL_ID" --file credential.json --yes
 # Test fields without storing them
 kilasflow credential test-payload httpHeaderAuth --file credential-fields.json
 
+# Bring the credentials of an n8n server along
+kilasflow credential import-n8n --file credentials.json --preview
+kilasflow credential import-n8n --file credentials.json --yes
+
 kilasflow credential delete "$CREDENTIAL_ID" --yes
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --yes   # exit 5: a workflow uses it
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
@@ -692,6 +696,9 @@ kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
 - `test-payload` reads `{fields, credentialId?, allowedDomains?}`. With `credentialId`, a
   placeholder stands for that credential's stored value.
 - `credential get` lists the workflows that use it under `usedBy`.
+- `import-n8n` takes [the decrypted export of n8n](/guides/n8n-migration/#bring-the-credentials). It
+  prints names and types, never a value, and leaves alone what is here under the same name and
+  type. There is no tool for it over MCP: a person runs it.
 - An OAuth credential is connected in the editor, where a person presses **Connect**.
 
 ## `kilasflow datastore`

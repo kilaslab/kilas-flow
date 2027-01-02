@@ -299,7 +299,7 @@ func setNode() node.Definition {
 			{
 				Key: "assignments", Label: "Fields to set", Kind: node.PropertyAssignments, Required: true,
 				Description: "The fields to add to every item, in order, each with its own type. " +
-					"A field set twice takes the value of the later row.",
+					"A field set twice takes the value of the later row. A name with {{ }} in it is an expression.",
 				Initial:     map[string]any{"assignments": []any{map[string]any{"id": "row-0", "name": "", "type": "string", "value": ""}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "manual"}},
 			},
@@ -344,7 +344,7 @@ func setNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
-						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. Off, it writes a field whose name contains a dot.",
+						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. `items[0].price` writes into a list. Off, it writes a field with that very name.",
 					},
 					{
 						Key: "ignoreConversionErrors", Label: "Ignore type conversion errors", Kind: node.PropertyBoolean, Default: false,
@@ -361,7 +361,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: settingsSince020("A switch set to a text counts as not set, and a field inside another one, such as address.city, is neither kept nor left out by its name."),
+		SharedSettings: settingsSince020("A switch set to a text counts as not set, a field inside another one, such as address.city, is neither kept nor left out by its name, and a field named items[0].price is written under that name, not into a list."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
@@ -395,6 +395,14 @@ func ifNode() node.Definition {
 }
 
 func mergeNode() node.Definition {
+	// Where items are made of several, and where that is by a match.
+	combining := []node.VisibilityCondition{
+		{Key: "mode", Equals: MergeByFields}, {Key: "mode", Equals: MergeByPosition}, {Key: "mode", Equals: MergeCombineAll},
+	}
+	paired := []node.VisibilityCondition{
+		{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepEverything"},
+		{Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+	}
 	return node.Definition{
 		Type:        "kilasflow.merge",
 		Group:       []node.NodeGroup{node.GroupTransform},
@@ -441,6 +449,11 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
+				Key: "fuzzyCompare", Label: "Compare loosely", Kind: node.PropertyBoolean, Default: false,
+				Description: "Take the number 1 and the text \"1\" for the same, and true and \"true\".",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
+			},
+			{
 				Key: "joinMode", Label: "Output type", Kind: node.PropertyOptions, Default: "keepMatches",
 				Options: []node.PropertyOption{
 					{Label: "Keep matches", Value: "keepMatches"},
@@ -465,16 +478,28 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
-				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: "all",
-				Options: []node.PropertyOption{
-					{Label: "Include all matches", Value: "all"},
-					{Label: "Include first match only", Value: MergeFirstMatch},
+				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: true,
+				Description: "Add a field _source to each item, with input1 or input2 in it.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepNonMatches"}, {Key: "outputDataFrom", Equals: "both"},
 				},
-				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first.",
+			},
+			{
+				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: MergeAllMatches,
+				Options: []node.PropertyOption{
+					{Label: "Include all matches", Value: MergeAllMatches},
+					{Label: "Include first match only", Value: MergeFirstMatch},
+					{Label: "Include last match only", Value: MergeLastMatch},
+				},
+				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first or the last.",
+				VisibleWhen: paired,
+			},
+			{
+				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: true,
+				Description: "Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "mode", Equals: MergeByFields},
-					{Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepEverything"},
-					{Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+					{Key: "joinMode", Equals: "keepEverything"}, {Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
 				},
 			},
 			{
@@ -483,12 +508,33 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByPosition}},
 			},
 			{
+				Key: "clash", Label: "When both have the same field", Kind: node.PropertyOptions, Default: MergeClashUsual,
+				Options: []node.PropertyOption{
+					{Label: "Usual", Value: MergeClashUsual},
+					{Label: "The first input's value stays", Value: MergeClashFirst},
+					{Label: "The last input's value stays", Value: MergeClashLast},
+					{Label: "Keep both, by the number of the input", Value: MergeClashSuffix},
+				},
+				Description: "Usual: the last input's value stays, and with Enrich Input 2 that of input 1. Keep both: every field gets the number of its input, such as name_1 and name_2.",
+				VisibleWhen: combining,
+			},
+			{
+				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: true,
+				Description: "Where both have an object in the same field, merge the two objects too. Off, one of them stays whole.",
+				VisibleWhen: combining,
+			},
+			{
+				Key: "skipEmpty", Label: "Fill empty fields", Kind: node.PropertyBoolean, Default: false,
+				Description: "Where the value that stays is null or an empty text, take the other input's.",
+				VisibleWhen: combining,
+			},
+			{
 				Key: "chooseBranch", Label: "Branch to keep", Kind: node.PropertyNumber, Default: 1,
 				Description: "Which input's items to pass on, counting from 1.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source. Output data from counts for nothing."),
 		ExecutorID:     "core.merge",
 		Validate:       validateMergeConfiguration,
 		ValidateNew: func(n workflow.Node) error {
@@ -535,6 +581,9 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 func settingsSince020(before string) []node.PropertyDefinition {
 	return append(sharedSettings(), node.OldResults(before))
 }
+
+// looseDates is what the steps that run JavaScript did before.
+const looseDates = `Date reads a text that is no date, such as "0812-3456-7890", as some day.`
 
 // nothingFound is what a search puts out without a result: nothing, which ends
 // the branch, or an empty item on a node that keeps its old results.

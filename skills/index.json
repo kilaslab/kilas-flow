@@ -70,6 +70,7 @@
         "kilasflow credential create",
         "kilasflow credential delete",
         "kilasflow credential get",
+        "kilasflow credential import-n8n",
         "kilasflow credential list",
         "kilasflow credential test",
         "kilasflow credential test-payload",
@@ -648,6 +649,7 @@
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
+        "kilasflow variable update",
         "kilasflow workflow activate",
         "kilasflow workflow contract",
         "kilasflow workflow create",
@@ -695,6 +697,7 @@
         "set-workflow-metadata",
         "stage-workflow",
         "unstage-workflow",
+        "update-variable",
         "update-workflow",
         "workflow-diagnostics"
       ],

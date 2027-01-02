@@ -4372,6 +4372,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "resumeMethod": {
+            "description": "The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person",
+            "enum": [
+              "POST",
+              "GET",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "ANY"
+            ],
+            "type": "string"
+          },
           "resumeUrl": {
             "description": "The link a call resumes a waiting run with. Absent for an embed session and a scoped API key",
             "type": "string"
@@ -6898,6 +6910,15 @@
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
+          "between": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "from": {
             "items": {
               "$ref": "#/components/schemas/ItemRef"
@@ -6920,6 +6941,9 @@
           "runIndex": {
             "format": "int64",
             "type": "integer"
+          },
+          "shared": {
+            "type": "boolean"
           },
           "sourceNodeId": {
             "type": "string"
@@ -9326,6 +9350,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "type": "string"
           },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.",
+            "maxLength": 4096,
+            "type": "string"
+          },
           "value": {
             "description": "Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.",
             "maxLength": 4096,
@@ -9359,6 +9388,10 @@
           },
           "key": {
             "description": "The name a workflow reads, as $vars.KEY.",
+            "type": "string"
+          },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place. Absent when staging reads value.",
             "type": "string"
           },
           "updatedAt": {
@@ -10234,6 +10267,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -10258,6 +10292,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -17207,7 +17242,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
+        "description": "Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
         "operationId": "update-variable",
         "parameters": [
           {
@@ -18638,7 +18673,7 @@
     },
     "/api/v1/workflows/{id}/triggers": {
       "get": {
-        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
+        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
         "operationId": "list-workflow-triggers",
         "parameters": [
           {

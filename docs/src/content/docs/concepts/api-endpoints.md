@@ -259,7 +259,7 @@ Most endpoints keep **Automatic**.
 | | Automatic | Durable | Fast |
 | --- | --- | --- | --- |
 | The server crashes | A run that may have changed something starts again. A run that had only read is lost. | The run starts again | Requests in flight are lost, and leave no record |
-| The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled | It ends, or starts again | As Automatic |
+| The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled. One that sent nothing yet and was answered with an acknowledgement starts again. | It ends, or starts again | It ends within that time, or is cancelled |
 | Records of runs that ended just before a crash: usually the last 0.2 seconds, more while the database falls behind | Lost, if they only read | Kept | Lost |
 | Too many requests | They wait for their turn. One whose turn is not near after a second goes to the queue | They wait in the queue | They wait up to a second, or 4 if their turn is near, then get a `503` with `Retry-After`. Send them again. |
 | Watching or cancelling a run | After its first second | Yes | No |
@@ -618,8 +618,11 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
 - **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
   Executions, and `{{ $execution.test }}` is `true` in it.
 - **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
-- A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
-  same on both sides.
+- **A [variable](/reference/expression-grammar/#variables) can have a staging value**, such as the
+  address of a test server. Set it in **Settings → Variables**. Without one staging reads the
+  production value, and putting the workflow on staging says so.
+- A URL written in full in an HTTP Request node is the same on both sides. Put its host in a
+  variable, `{{ $vars.API_BASE }}/orders`, to send staging elsewhere.
 - **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
 - Embed sessions and scoped keys cannot put a workflow on staging, promote it or roll it back.
 

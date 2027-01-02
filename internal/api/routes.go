@@ -62,7 +62,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithTriggerStatus(deps.TriggerStatus, deps.Config.Execution.MaxConsumersPerTenant).
 		WithWebhookListens(deps.WebhookListens, deps.CanListen)
 	workflows.Register(v1)
-	handlers.NewStaging(workflows, deps.Datastores).Register(v1)
+	handlers.NewStaging(workflows, deps.Datastores, deps.Variables).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
 		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
 		WithBinaries(deps.Binaries).Register(v1)

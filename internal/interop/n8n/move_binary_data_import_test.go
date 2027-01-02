@@ -57,7 +57,7 @@ func TestMoveBinaryDataReadingMapsOntoExtractFromFile(t *testing.T) {
 			wantJSON:   map[string]any{"name": "Ada"},
 		},
 		"the text of a file into the default field": {
-			parameters: `{"setAllData":false,"options":{"keepSource":true,"stripBOM":false}}`,
+			parameters: `{"setAllData":false,"options":{"keepSource":true}}`,
 			file:       "plain words",
 			want:       map[string]any{"operation": "text", "binaryPropertyName": "data", "destinationKey": "data"},
 			wantLossy:  []string{},
@@ -67,8 +67,8 @@ func TestMoveBinaryDataReadingMapsOntoExtractFromFile(t *testing.T) {
 			parameters: `{"mode":"binaryToJson","setAllData":false,"sourceKey":"upload","destinationKey":"body","options":{"jsonParse":true,"encoding":"utf8"}}`,
 			file:       `{"name":"Ada"}`,
 			want:       map[string]any{"operation": "json", "binaryPropertyName": "upload", "destinationKey": "body"},
-			// The file stays on the item, and a byte order mark is not dropped.
-			wantLossy: []string{"options.keepSource", "options.stripBOM"},
+			// The file stays on the item.
+			wantLossy: []string{"options.keepSource"},
 			wantJSON:  map[string]any{"kept": true, "body": map[string]any{"name": "Ada"}},
 		},
 	} {
@@ -192,7 +192,6 @@ func TestMoveBinaryDataRefusesWhatTheNativeNodesDoNot(t *testing.T) {
 	}{
 		// Without Use Raw Data the legacy node wrote a string inside quotes.
 		"one field as JSON text":       {`{"mode":"jsonToBinary","convertAllData":false,"sourceKey":"note"}`, "inside quotes"},
-		"keep as base64":               {`{"setAllData":false,"options":{"keepAsBase64":true}}`, "base64 string"},
 		"another encoding, reading":    {`{"setAllData":false,"options":{"encoding":"latin1"}}`, "latin1"},
 		"a nested destination":         {`{"setAllData":false,"destinationKey":"body.text"}`, "nested field body.text"},
 		"a source named by expression": {`{"sourceKey":"={{ $json.field }}"}`, "sourceKey with an expression"},

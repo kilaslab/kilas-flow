@@ -137,6 +137,7 @@ func (ir IR) Stranded() map[string]bool {
 
 // resolved is a document's graph as far as the catalogue knows its nodes.
 func resolved(document Document, catalog Catalog) ([]IRNode, []IREdge) {
+	document = ReadTexts(document, catalog)
 	nodes := make(map[string]Node, len(document.Nodes))
 	definitions := make(map[string]NodeDefinition, len(document.Nodes))
 	irNodes := make([]IRNode, 0, len(document.Nodes))
@@ -181,7 +182,6 @@ type Reach struct {
 // off what a run can never reach switches off exactly what Compile would
 // otherwise refuse as disconnected.
 func ReachOf(document Document, catalog Catalog) Reach {
-	document = ReadTexts(document, catalog)
 	irNodes, edges := resolved(document, catalog)
 	roots, reachable := reachFromRoots(irNodes, edges)
 	reach := Reach{Roots: roots, TakesItems: make(map[string]bool, len(irNodes))}

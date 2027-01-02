@@ -2,10 +2,13 @@ package poller
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -87,8 +90,9 @@ func (claim Claim) LeaveBacklog() {
 	}
 }
 
-// QueueFunc starts one polled execution.
-type QueueFunc func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error
+// QueueFunc starts one polled execution, under the given ID. One that was started with
+// it before is not started again, and that is no error.
+type QueueFunc func(ctx context.Context, executionID, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error
 
 // VersionLoader loads the published document a poll is pinned to.
 type VersionLoader interface {
@@ -227,6 +231,7 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 // startDue runs every due poll and returns when none is due. The slow ones may
 // still be running then, and running counts them.
 func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, queued *atomic.Int64) error {
+	began := service.clock()
 	for ctx.Err() == nil {
 		// The place comes before the claim, so that no lease runs while its poll
 		// waits for one.
@@ -250,7 +255,7 @@ func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, q
 			}()
 			var count int
 			err := panics.Catch(service.logger, "the poller", func() (err error) {
-				count, err = service.runOne(ctx, now, *due)
+				count, err = service.runOne(ctx, began, now, *due)
 				return err
 			})
 			if err != nil && ctx.Err() == nil {
@@ -334,8 +339,8 @@ type claimed struct {
 
 // runOne ends its fetch when ctx does, and gives the poll back then. What was
 // fetched is still stored: a batch cut off in its middle would start its first runs
-// again.
-func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) (int, error) {
+// again. began is when the look that found it did, and now when it was claimed.
+func (service *Service) runOne(ctx context.Context, began, now time.Time, due claimed) (int, error) {
 	handler, found := service.handlers[due.Cursor.NodeType]
 	interval := due.Cursor.Interval
 	if interval <= 0 {
@@ -359,7 +364,9 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 	// The rules are read from the version that polls, not from the cursor row,
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
-	next = nextPoll(service.pollTimes(due.DuePoll, version.Document, node), dueAt(due.DuePoll, now), now, 2*service.interval)
+	times, planned := service.pollTimes(due.DuePoll, version.Document, node), dueAt(due.DuePoll, now)
+	from := service.paceFrom(times.Interval(), planned, began, now)
+	next = times.NextFrom(from, planned, now)
 	// Asked before the poll and not for each of its items. Refused in the middle,
 	// the poll would be repeated, and those it queued already would run twice.
 	// What there is stays with the service until the next poll that may start
@@ -384,22 +391,28 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 		cursor = due.Cursor.Cursor
 	}
 	ctx = context.WithoutCancel(ctx)
-	if len(items) > 0 {
-		// The fetch may have taken long: the workflow can be deactivated by now, or
-		// the claim be another's.
-		if held, err := service.cursors.Extend(ctx, due.DuePoll, service.clock().Add(service.lease), due.owner); err != nil {
-			return 0, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
-		} else if !held {
-			return 0, nil
-		}
-	}
-	queued := 0
+	queued, name := 0, runNames(due.Cursor)
+	// The fetch may have taken long: the workflow can be deactivated by now, or the
+	// claim be another's. Starting a long batch takes long too.
+	var extend time.Time
 	for _, payloadItem := range items {
+		if at := service.clock(); !at.Before(extend) {
+			if held, err := service.cursors.Extend(ctx, due.DuePoll, at.Add(service.lease), due.owner); err != nil {
+				return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
+			} else if !held {
+				return queued, nil
+			}
+			extend = at.Add(service.lease / 3)
+		}
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
 			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), fmt.Errorf("encode poll item: %w", marshalErr))
 		}
-		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
+		executionID, err := name(body)
+		if err != nil {
+			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
+		}
+		if err := service.queue(ctx, executionID, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
 			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), queueProblem(err))
@@ -408,9 +421,27 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 	}
 	service.failed.Delete(due.Cursor.ID)
 	if backlog {
-		next = sooner(next, now.Add(backlogDelay))
+		next = sooner(next, from.Add(backlogDelay))
 	}
 	return queued, unlessGone(service.cursors.Complete(ctx, due.DuePoll, cursor, next, due.owner))
+}
+
+// runNames gives the items of a poll the IDs of their runs. An item that is fetched
+// again because its batch was not finished, as when the server was killed, gets the ID
+// it had, so its run is not started twice. The time of the last finished poll tells it
+// from an equal one that comes later. A trigger that never polled has no such time.
+func runNames(cursor repository.PollCursor) func(body []byte) (string, error) {
+	if cursor.LastPollAt == nil {
+		return func([]byte) (string, error) { return workflow.NewID("exec") }
+	}
+	poll := cursor.ID + "\x00" + cursor.Cursor + "\x00" + strconv.FormatInt(cursor.LastPollAt.UnixMicro(), 10) + "\x00"
+	equal := map[[sha256.Size]byte]int{}
+	return func(body []byte) (string, error) {
+		item := sha256.Sum256(body)
+		equal[item]++
+		id := sha256.Sum256(append([]byte(poll+strconv.Itoa(equal[item])+"\x00"), item[:]...))
+		return "exec_" + hex.EncodeToString(id[:16]), nil
+	}
 }
 
 // ask has the handler fetch what is new, within the budget of one poll.
@@ -479,19 +510,6 @@ func (service *Service) pollTimes(due repository.DuePoll, document workflow.Docu
 	return times
 }
 
-// nextPoll is when a trigger polls again. A poll begins a little after it was due,
-// as due polls are looked for only now and then, and counting from there would put
-// each later than the last: one a minute would take 75 seconds every other time. So
-// up to slack the next is counted from when this one was due.
-func nextPoll(times scheduler.PollTimes, due, now time.Time, slack time.Duration) time.Time {
-	if late := now.Sub(due); late > 0 && late <= slack {
-		if next := times.Next(due, due); next.After(now) {
-			return next
-		}
-	}
-	return times.Next(due, now)
-}
-
 // retryAt counts one more failure of a poll and answers when it is tried
 // again: never later than its poll times ask for.
 func (service *Service) retryAt(due repository.DuePoll, now, next time.Time) time.Time {
@@ -518,6 +536,26 @@ func (service *Service) failedAgain(due repository.DuePoll) time.Duration {
 	failed.count++
 	service.failed.Store(due.Cursor.ID, failed)
 	return delay
+}
+
+// paceFrom is the moment that a poll every so often counts its next one from.
+//
+// Counted from the poll itself, the next one is due a little after the look that
+// is to find it as often as a little before, and comes a whole look late then. So
+// it counts from shortly before the look began, and polls behind others in one
+// look keep their pace too. Two limits hold it back. Counting from no earlier than
+// the plan keeps the average right when several servers look, each at its own
+// moments. And however late in its look a poll came, most of the interval passes
+// before the next.
+func (service *Service) paceFrom(every time.Duration, planned, began, now time.Time) time.Time {
+	most := min(service.interval, every/4)
+	from := planned
+	for _, other := range []time.Time{began.Add(-min(service.interval/5, most)), now.Add(-most)} {
+		if other.After(from) {
+			from = other
+		}
+	}
+	return from
 }
 
 func dueAt(due repository.DuePoll, now time.Time) time.Time {

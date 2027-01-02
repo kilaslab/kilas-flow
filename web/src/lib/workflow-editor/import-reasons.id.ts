@@ -161,10 +161,6 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		"what this form's item says of a file is under fileName, mimeType and fileSize here, where n8n has filename, mimetype and size; change the expressions that read those. The files themselves are in the binary fields n8n puts them in",
 		'Keterangan file dari form ini bernama fileName, mimeType, dan fileSize di sini, sedangkan di n8n filename, mimetype, dan size. Ubah expression yang membacanya. File-nya sendiri ada di field binary yang sama seperti di n8n.'
 	],
-	[
-		"this Wait went on when its address was called with {*}, such as from a link in a mail; here only a POST resumes it. For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response",
-		'Di n8n Wait ini lanjut saat alamatnya dipanggil dengan {1}, misalnya dari link di email. Di sini hanya POST yang melanjutkannya. Untuk jawaban dari orang, pakai Wait yang menunggu form, atau node yang mengirim pesan lalu menunggu balasan.'
-	],
 	// The workflow as a whole.
 	[
 		'n8n workflow settings beyond the timezone, the execution timeout, the error workflow, the execution order and the four execution-saving settings — the caller policy and the rest — have no KilasFlow equivalent yet and were not carried',
@@ -197,43 +193,18 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		'Node versi {1} ini menulis hasil expression tanpa mengubah tipenya, dan di sini juga begitu. Editor menampilkannya sebagai teks: kalau field node ini diubah, pilih lagi tipe untuk setiap list, object, angka, atau boolean.'
 	],
 	[
-		"in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
-		"Di n8n, item yang mendapat file tetap menyimpan field lamanya. Di sini isinya hanya file. Kalau node berikutnya membaca field itu dari $json, ambil dari node sebelum ini, misalnya $('Nama').item.json.field."
-	],
-	[
-		'a text or a number in the list {q} lands in a field that n8n calls {q} and this node {q}. If the list holds such values and not objects, change what reads the field to {{ $json.{*} }}',
-		'Teks atau angka di list "{1}" masuk ke field yang di n8n bernama "{2}" dan di sini "{3}". Kalau isi list-nya memang teks atau angka, ubah yang membacanya menjadi {{ $json.{4} }}.'
-	],
-	[
-		"texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). Numbers and dates sort alike. For n8n's order, sort by a field that holds the text in lower case",
-		'Di sini teks berhuruf besar diurutkan lebih dulu (Zoe, adam), sedangkan n8n mengabaikan besar kecil huruf (adam, Zoe). Angka dan tanggal sama saja. Supaya sama dengan n8n, urutkan dengan field yang berisi teks huruf kecil.'
-	],
-	['a list with nothing in it is not an empty text here, and in n8n it is. If the value can be a list, compare it as an Array instead', 'Di sini list kosong tidak dianggap teks kosong, sedangkan di n8n iya. Kalau nilainya bisa berupa list, bandingkan sebagai Array.'],
-	["this node gathered only some of each item's fields, and this server's Aggregate gathers whole items; put an Edit Fields node before it to keep the fields you want", 'Di n8n node ini hanya mengumpulkan sebagian field dari tiap item. Aggregate di sini mengumpulkan seluruh item; taruh node Edit Fields sebelumnya untuk memilih field-nya.'],
-	['this Merge matched {q} against {q}; KilasFlow matches one field name across every input, so {q} was used', 'Merge ini mencocokkan "{1}" dengan "{2}". KilasFlow memakai satu nama field untuk semua input, jadi yang dipakai "{3}".'],
-	[
 		'this Merge declared {n} inputs and {n} are connected ({*}); it appends, so the unconnected inputs added nothing and were removed: it now has {n} inputs, in the same order, and exports that way',
 		'Merge ini punya {1} input, tapi yang tersambung hanya {2} ({3}). Input yang kosong dihapus karena tidak menambah apa-apa, jadi sekarang ada {4} input dengan urutan yang sama.'
 	],
 	// HTTP Request.
 	[
-		'n8n pauses between batches of requests; this server sends one request per item, one after another with no pause between them, so add a loop and a wait if the service limits how fast it is called',
-		'n8n memberi jeda di antara kelompok request. Di sini request dikirim satu per item tanpa jeda, jadi tambahkan loop dan Wait kalau layanannya membatasi kecepatan.'
-	],
-	["n8n's request pagination is not implemented here; the node sends one request and returns its response, so add a loop node for the remaining pages", 'Pagination dari n8n belum ada di sini: node ini mengirim satu request saja. Tambahkan node loop untuk halaman berikutnya.'],
-	[
 		'this node skipped TLS certificate checks; this server always verifies certificates, so the request goes out verified, and an endpoint with a self-signed or private certificate will fail until its certificate is trusted',
 		'Di n8n node ini melewati pengecekan sertifikat TLS. Di sini sertifikat selalu dicek, jadi alamat dengan sertifikat buatan sendiri akan gagal sampai sertifikatnya dipercaya server.'
 	],
-	['where a selector matches several elements, the text of all of them is joined here, and n8n takes the first. For the first alone, make the selector match one element, or turn on Return Array and use [0]', 'Kalau selector cocok dengan beberapa elemen, di sini semua teksnya digabung, sedangkan n8n mengambil yang pertama. Untuk yang pertama saja, buat selector-nya cocok dengan satu elemen, atau nyalakan Return Array lalu pakai [0].'],
 	// Files.
 	[
 		"this node reads and writes files only in the tenant's own folder under the server's files.root, and is off on a server whose operator has not set it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, so files the workflow expects (such as /data) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
 		'Node ini hanya membaca dan menulis file di folder milik ruang kerja ini, dan baru aktif kalau pengelola server mengisi KILASFLOW_FILES_ROOT. Path yang diawali / berarti folder itu, bukan root server, jadi file yang dibutuhkan otomasi (misalnya di /data) harus ditaruh di sana. fileSize berupa jumlah byte, sedangkan n8n menulis seperti 1.2 kB.'
-	],
-	[
-		"this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: where a later node reads $json.{*}, write $json.{*}.dataBase64",
-		'Extract From File ini menaruh file ke field sebagai teks base64. Di sini field itu berisi object: teksnya di dataBase64 dan tipe file di mimeType. Kalau node berikutnya membaca $json.{1}, tulis $json.{2}.dataBase64.'
 	],
 	[
 		'this Extract From File reads an Excel 97-2003 workbook (.xls, the binary BIFF format), which this server has no reader for: it reads XLSX, ODS and CSV. Save the file in one of those formats where it is made and choose that operation, or the run fails',
@@ -287,10 +258,6 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		'Model "{1}" dipakai untuk memperbaiki jawaban di Auto-fixing Output Parser. Di sini perbaikannya lewat model milik chain, jadi model terpisah itu tidak disambungkan.'
 	],
 	["this model only powered an Auto-fixing Output Parser's repair loop, which the parser it wrapped now runs through the chain's own model, so it was left out: it would have stood wired to nothing", 'Model ini hanya dipakai untuk memperbaiki jawaban di Auto-fixing Output Parser. Di sini itu dikerjakan model milik chain, jadi model ini tidak ikut diimpor.'],
-	[
-		'this extractor took its attributes from {*}, and {*}. The extractor here takes a list of texts, numbers and booleans: add the attributes on the node before activating, or use a Basic LLM Chain with a Structured Output Parser, which takes the example or schema as it is',
-		'Atribut extractor ini di n8n diambil dari contoh atau schema yang tidak bisa diubah menjadi daftar teks, angka, dan boolean. Tambahkan atributnya di node ini sebelum diaktifkan, atau pakai Basic LLM Chain dengan Structured Output Parser yang menerima contoh atau schema apa adanya.'
-	],
 	["n8n generates this tool's description from its operation when none is written; this server needs one written, so it was set to {q}. Describe when the model should call the tool.", 'n8n membuat deskripsi tool ini otomatis. Di sini deskripsi harus ditulis, jadi diisi "{1}". Jelaskan kapan model perlu memakai tool ini.'],
 	[
 		"this tool reached its MCP server over SSE; this server's client speaks the streamable HTTP transport, so point the Server URL at the server's streamable HTTP endpoint (usually /mcp)",
@@ -326,8 +293,8 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// Vector stores and their documents.
 	['the items {q} sends to {q} arrive on its data loader {q} instead: in KilasFlow an insert-mode vector store receives documents from its loader rather than items on main', 'Item dari "{1}" ke "{2}" sekarang masuk lewat data loader-nya, "{3}", karena di KilasFlow vector store yang menyimpan dokumen menerimanya dari loader.'],
 	[
-		"the loader here stores each file as one text. n8n's makes a document of each page of a PDF, each row of a CSV and each value of a JSON file, so the chunks are cut elsewhere. A Word or EPUB file fails the step",
-		'Loader di sini menyimpan setiap file sebagai satu teks. n8n memecah per halaman PDF, baris CSV, atau nilai JSON, jadi potongannya berbeda. File Word atau EPUB membuat langkah ini gagal.'
+		"the loader here stores each file as one text. n8n's makes a document of each page of a PDF, each row of a CSV and each value of a JSON file, so the chunks are cut elsewhere. An EPUB file fails the step",
+		'Loader di sini menyimpan setiap file sebagai satu teks. n8n memecah per halaman PDF, baris CSV, atau nilai JSON, jadi potongannya berbeda. File EPUB membuat langkah ini gagal.'
 	],
 	[
 		"n8n loads each whole item, its JSON written out as lines of text; here the document is the item's JSON as it is, so it holds the same values and is cut into other chunks. To store one field, such as {{ $json.text }}, set Text to it",

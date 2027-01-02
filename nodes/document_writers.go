@@ -3,6 +3,8 @@ package nodes
 import (
 	"context"
 	"sync"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 )
 
 // sheetsWriters and excelWriters let one run at a time write a spreadsheet. A
@@ -33,7 +35,10 @@ type documentWriter struct {
 
 // acquire waits for the document until ctx ends. A tenant waits for its own runs
 // alone: anybody may name a document that is not theirs.
-func (writers *documentWriters) acquire(ctx context.Context, tenant, document string) (release func(), err error) {
+//
+// The calls to the service are made with the context it returns, which has the run keep
+// its place among those that work: others with a place may wait for the document.
+func (writers *documentWriters) acquire(ctx context.Context, tenant, document string) (holds context.Context, release func(), err error) {
 	document = tenant + "/" + document
 	writers.mu.Lock()
 	writer := writers.held[document]
@@ -52,9 +57,9 @@ func (writers *documentWriters) acquire(ctx context.Context, tenant, document st
 	}
 	select {
 	case writer.place <- struct{}{}:
-		return func() { <-writer.place; leave() }, nil
+		return awaiting.Stay(ctx), func() { <-writer.place; leave() }, nil
 	case <-ctx.Done():
 		leave()
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 }

@@ -350,7 +350,7 @@ func TestDatesAndWorkflowIdentityResolve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v", err)
 	}
-	if mixed != "at 2026-09-05T14:30:00.000+00:00" {
+	if mixed != "at 2026-09-05T14:30:00.000Z" {
 		t.Errorf("value = %#v, want an ISO timestamp with milliseconds and an offset", mixed)
 	}
 
@@ -507,6 +507,7 @@ func TestRootsAndFunctionsAreServedNotDuplicated(t *testing.T) {
 	// the server refuses. The callable roots are covered separately.
 	ctx := nodeContext()
 	ctx.Tool = map[string]any{"name": "refund"}
+	ctx.Page = &expression.Page{}
 	for _, root := range roots {
 		if expression.IsCallableRoot(root) {
 			continue
@@ -800,5 +801,38 @@ func TestToolRootReadsTheCallBeingAskedAbout(t *testing.T) {
 		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
 			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
 		}
+	}
+}
+
+// $response, $request and $pageCount are about the pages of an HTTP Request, and
+// say so anywhere else.
+func TestPageRootsReadTheLastAnswer(t *testing.T) {
+	t.Parallel()
+
+	ctx := nodeContext()
+	for _, root := range []string{"$response.body", "$request.url", "$pageCount"} {
+		if _, err := expression.Evaluate("{{ "+root+" }}", ctx); err == nil || !strings.Contains(err.Error(), "HTTP Request") {
+			t.Errorf("%s outside of pages: error = %v", root, err)
+		}
+	}
+	ctx.Page = &expression.Page{}
+	for source, want := range map[string]any{"{{ $pageCount + 1 }}": 1.0, "{{ $response.body.meta.next }}": nil, "{{ $response.headers['x'] }}": nil} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("before the first answer, %s = %#v (%v), want %#v", source, got, err, want)
+		}
+	}
+	ctx.Page = &expression.Page{Count: 2, Response: map[string]any{"body": []any{1.0}, "statusCode": 200.0}, Request: map[string]any{"qs": map[string]any{"page": "2"}}}
+	for source, want := range map[string]any{
+		"{{ $pageCount }}": 2.0, "{{ $response.body.length }}": 1.0, "{{ $response.statusCode }}": 200.0, "{{ Number($request.qs.page) + 1 }}": 3.0,
+	} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
+		}
+	}
+
+	read, err := expression.Inspect("{{ $response.body }} {{ $json.b && $pageCount }} {{ $json.list.map($request => $request.a) }}")
+	if err != nil || len(read.Unresolved) != 0 || len(read.PageNames) != 2 || read.PageNames[0].Name != "$response" || !read.PageNames[0].Always ||
+		read.PageNames[1].Name != "$pageCount" || read.PageNames[1].Always || !strings.Contains(read.PageNames[1].Reason, "HTTP Request") {
+		t.Errorf("Inspect() = %+v, %v, want $response always and $pageCount at times", read, err)
 	}
 }

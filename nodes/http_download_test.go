@@ -142,3 +142,27 @@ func TestHTTPRequestLeavesNoPartOfAFileBehind(t *testing.T) {
 		}
 	}
 }
+
+// The steps after a download need to know whose file it is, and the item came
+// out empty.
+func TestHTTPRequestKeepsTheItemBesideItsFile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("png"))
+	}))
+	defer server.Close()
+	store, _ := downloads(t)
+	given := map[string]any{"name": "Ada"}
+	output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(),
+		httpNode(map[string]any{"method": "GET", "url": server.URL + "/a.png", "responseFormat": "file"}),
+		workflow.NodeInput{"main": {{JSON: given}}}, engine.Request{Binaries: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item := output[0][0]; item.JSON["name"] != "Ada" || item.Binary["data"].ID == "" {
+		t.Errorf("item = %+v, want the name and the file", item)
+	}
+	if len(given) != 1 {
+		t.Errorf("the item before the step changed: %v", given)
+	}
+}

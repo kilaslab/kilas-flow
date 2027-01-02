@@ -15,7 +15,7 @@ and are read as statements about today's behaviour, so a stale one is a bug.
 **Work is tracked in tickets, and the tickets are in the repository.** KilasFlow
 uses [Pine](https://github.com/underworld14/pine), which keeps tickets in
 `.pine/tickets/` as Markdown committed with the code. The reasoning, the rejected
-alternatives and the file-change evidence behind any change in the tree can be
+alternatives and the commits behind any change in the tree can be
 read from a clone, without an account. A maintainer opens the ticket; you do not
 need one to open an issue or a pull request.
 

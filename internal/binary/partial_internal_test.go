@@ -56,6 +56,16 @@ func TestAHalfWrittenFileOfAProcessThatDiedGoes(t *testing.T) {
 		}
 	}
 	for _, path := range old {
+		// What the pipe took is on its way to the file, and writing it makes the file
+		// new again.
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+			if info, err := os.Stat(path); err == nil && info.Size() == int64(len("half")) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s never got what was written", path)
+			}
+		}
 		yesterday := time.Now().Add(-PartialGrace - time.Minute)
 		if err := os.Chtimes(path, yesterday, yesterday); err != nil {
 			t.Fatal(err)

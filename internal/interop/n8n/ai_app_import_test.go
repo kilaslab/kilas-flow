@@ -210,8 +210,8 @@ func TestTheRootChainsImportOntoTheirNodes(t *testing.T) {
 				}
 				first, _ := rows[0].(map[string]any)
 				second, _ := rows[1].(map[string]any)
-				if second["type"] != "string" {
-					t.Errorf("date attribute = %#v, want it read as a string", second)
+				if second["type"] != "date" {
+					t.Errorf("date attribute = %#v, want it kept a date", second)
 				}
 				if first["required"] != false || second["required"] != false {
 					t.Errorf("attributes = %#v, want both optional: off is n8n's default and not in its file", rows)

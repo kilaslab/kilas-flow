@@ -165,10 +165,11 @@
   }
 
   function normalise(result, eachItem, index, count) {
+    // In n8n null is no items: `return $json.ok ? $json : null` leaves an item
+    // out, and code over the whole list ends the branch with it. Returning
+    // nothing at all is still a mistake.
+    if (result === null) return [];
     if (eachItem) {
-      // n8n drops an item whose code returns null: `return $json.ok ? $json :
-      // null` filters. Returning nothing at all is still a mistake.
-      if (result === null) return [];
       if (result === undefined) {
         throw new InvalidReturn('the code returned ' + kindOf(result) + '; when it runs once for each item it must return one object');
       }
@@ -1335,18 +1336,6 @@
     return "this node's code " + subject + ', which this server does not run. ' + advice;
   }
 
-  // hasPropertyEscape finds \p{ or \P{ in a pattern, skipping escaped
-  // backslashes; it is the analyser's check, for patterns built at run time.
-  function hasPropertyEscape(pattern) {
-    for (var index = 0; index < pattern.length; index++) {
-      if (pattern.charCodeAt(index) !== 92 || index + 1 >= pattern.length) continue;
-      var next = pattern.charAt(index + 1);
-      if ((next === 'p' || next === 'P') && pattern.charAt(index + 2) === '{') return true;
-      index++;
-    }
-    return false;
-  }
-
   function define(name, value) {
     defineProperty(global, name, { value: value, writable: true, configurable: true, enumerable: false });
   }
@@ -1439,9 +1428,8 @@
       last: function () { return input[input.length - 1]; },
     };
     defineProperty(inputRoot, 'item', { get: function () { return input[current]; }, enumerable: true });
-    // Both describe the node before this one, which the runner cannot name,
-    // as with $prevNode: its settings, and whether a Loop Over Items node has
-    // items left. They refuse by name rather than read as undefined.
+    // Both describe the node before this one: its settings, and whether a Loop
+    // Over Items node has items left. They refuse by name rather than read as undefined.
     ['params', 'context'].forEach(function (name) {
       defineProperty(inputRoot, name, {
         get: function () { throw new Error(refusal('uses $input.' + name, snapshot.advice)); },
@@ -1452,10 +1440,12 @@
     // Other nodes are fetched from the host when the code first names them,
     // so a body that never reads another node never pays for its data.
     var views = new Map();
+    // fewItems is how many items of a node are fetched one by one before all are.
+    var fewItems = 8;
     // readers read one output of a node's latest run, by name, for .all()
     // and $items.
     var readers = new Map();
-    // joined is every output's items of a node, one after another, by name,
+    // joined reads every output's items of a node, one after another, by name,
     // which is what a pairing position counts through.
     var joined = new Map();
     function nodeView(name) {
@@ -1464,12 +1454,37 @@
       if (cached) return cached;
       var raw = host.node(name);
       var data = raw === null || raw === undefined ? null : parseJSON(raw);
-      var items = [];
-      if (data) {
-        for (var position = 0; position < data.items.length; position++) {
-          items.push({ json: data.items[position] });
+      // items are all the node's items, once they were fetched. Before, a few are
+      // fetched one by one, into single: in a loop a turn often needs one of thousands.
+      var count = data ? data.count : 0;
+      var items = count === 0 ? [] : null;
+      var single = new Map();
+      function fetch(index) {
+        var text = host.items(name, index);
+        if (text === null || text === undefined) throw new Error('the items of node "' + name + '" cannot be handed to the code');
+        var answer = parseJSON(text), items = [];
+        for (var position = 0; position < answer.items.length; position++) items.push({ json: answer.items[position] });
+        if (apply(hasOwnProperty, answer, ['files'])) shareFiles(items, answer.files, answer.filesOf);
+        return items;
+      }
+      function all() {
+        if (items === null) {
+          items = fetch(-1);
+          // The code may have changed those it has.
+          single.forEach(function (item, position) { items[position] = item; });
         }
-        if (apply(hasOwnProperty, data, ['files'])) shareFiles(items, data.files, data.filesOf);
+        return items;
+      }
+      function at(index) {
+        if (items === null && !(index >= 0 && index < count)) return undefined;
+        if (items !== null || count <= fewItems) return all()[index];
+        var known = single.get(index);
+        if (known === undefined) {
+          if (single.size >= fewItems) return all()[index];
+          known = fetch(index)[0];
+          single.set(index, known);
+        }
+        return known;
       }
       function executed() {
         if (!data) throw new Error('node "' + name + '" has not run in this execution, or there is no node by that name');
@@ -1477,7 +1492,8 @@
       function paired(itemIndex) {
         executed();
         var answer = host.pair(name, itemIndex);
-        if (typeof answer === 'number') return items[answer];
+        // Below 0, it counts from -1 and is of the loop's round before.
+        if (typeof answer === 'number') return at(answer < 0 ? -1 - answer : answer);
         throw new Error('$("' + name + '").item: ' + answer);
       }
       // The node's items are its outputs' items one after another; outputs
@@ -1490,12 +1506,12 @@
       // read whole, as an expression reads it.
       var branch = data && typeof data.branch === 'number' ? data.branch : 0;
       var outputs = [];
-      // read is one output of the node's latest run, the only run kept, as
+      // range is where the items of one output of the node's latest run are, the only run kept, as
       // a read of output and run asks for it: the latest run is read when
       // it is named by its number or as n8n's -1, and an earlier one is
       // refused rather than answered with the latest. The expression
       // engine's $items says the same, in the same words.
-      function read(label, output, run) {
+      function range(label, output, run) {
         executed();
         if (output !== undefined && (typeof output !== 'number' || output < 0 || output % 1 !== 0)) {
           throw new Error(label + ' names output ' + StringType(output) + ' of node "' + name + '", which has no such output');
@@ -1507,40 +1523,54 @@
           throw new Error(label + ' names run ' + StringType(run) + ' of node "' + name + '", which has no such run');
         }
         if (output === undefined) {
-          if (lengths === null || branch >= lengths.length) return items;
+          if (lengths === null || branch >= lengths.length) return { start: 0, length: count };
           output = branch;
         }
         if (lengths === null ? output !== 0 : output >= lengths.length) {
           throw new Error(label + ' names output ' + output + ' of node "' + name + '", which has no such output');
         }
-        if (lengths === null) return items;
-        if (outputs[output] === undefined) {
-          var start = 0;
-          for (var before = 0; before < output; before++) start += lengths[before];
-          outputs[output] = apply(arraySlice, items, [start, start + lengths[output]]);
+        if (lengths === null) return { start: 0, length: count };
+        var start = 0;
+        for (var before = 0; before < output; before++) start += lengths[before];
+        return { start: start, length: lengths[output], output: output };
+      }
+      function read(label, output, run) {
+        var part = range(label, output, run);
+        if (part.output === undefined) return all();
+        if (outputs[part.output] === undefined) {
+          outputs[part.output] = apply(arraySlice, all(), [part.start, part.start + part.length]);
         }
-        return outputs[output];
+        return outputs[part.output];
+      }
+      // one is the item at a place of what read returns, unless the code has that and may have
+      // changed it.
+      function one(label, output, run, last) {
+        var part = range(label, output, run);
+        var list = part.output === undefined ? items : outputs[part.output];
+        if (list !== null && list !== undefined) return list[last ? list.length - 1 : 0];
+        return part.length > 0 ? at(last ? part.start + part.length - 1 : part.start) : undefined;
       }
       readers.set(name, read);
-      joined.set(name, items);
+      joined.set(name, at);
       var view = {
         // With no branch, the output this node is connected to is read.
         all: function (branchIndex, runIndex) {
           return read('$("' + name + '").all()', branchIndex === null ? undefined : branchIndex, runIndex);
         },
         first: function (branchIndex, runIndex) {
-          var list = read('$("' + name + '").first()', branchIndex === null ? undefined : branchIndex, runIndex);
-          return list[0];
+          return one('$("' + name + '").first()', branchIndex === null ? undefined : branchIndex, runIndex, false);
         },
         last: function (branchIndex, runIndex) {
-          var list = read('$("' + name + '").last()', branchIndex === null ? undefined : branchIndex, runIndex);
-          return list[list.length - 1];
+          return one('$("' + name + '").last()', branchIndex === null ? undefined : branchIndex, runIndex, true);
         },
-        itemMatching: function (itemIndex) { return paired(itemIndex); },
+        // $itemIndex counts from firstItem. An item before it is at a negative place.
+        itemMatching: function (itemIndex) { return paired(itemIndex - snapshot.firstItem); },
         params: data ? data.params : undefined,
         isExecuted: !!data,
       };
       defineProperty(view, 'item', { get: function () { return paired(current); }, enumerable: true });
+      var context = data && data.context ? data.context : {};
+      defineProperty(view, 'context', { get: function () { executed(); return context; }, enumerable: true });
       views.set(name, view);
       return view;
     }
@@ -1569,9 +1599,9 @@
         // The pairing answers with a position among every output's items,
         // so it is read against all of them, not the connected branch.
         var answer = host.pair(name, current);
-        var all = joined.get(String(name));
-        chosen = typeof answer === 'number' ? all[answer] : (all[current] || all[0]);
-        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        var at = joined.get(String(name));
+        chosen = typeof answer === 'number' && answer >= 0 ? at(answer) : (at(current) || at(0));
+        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, context: view.context, isExecuted: true };
         defineProperty(item, 'binary', { get: function () { return chosen ? binaryOf(chosen) : {}; }, enumerable: true });
         return item;
       },
@@ -1595,41 +1625,55 @@
     define('$vars', snapshot.vars);
     define('$runIndex', snapshot.runIndex);
     define('$nodeVersion', snapshot.nodeVersion);
+    // Asked of the host once an item, when the code first reads it.
+    var previous;
+    var previousOf = -1;
     defineProperty(global, '$prevNode', {
-      get: function () { throw new Error(refusal('uses $prevNode', snapshot.advice)); },
+      get: function () {
+        if (previousOf !== current) {
+          previous = parseJSON(host.previous(current));
+          previousOf = current;
+        }
+        return previous;
+      },
       configurable: true, enumerable: false,
     });
-    [
-      ['$jmespath', 'uses $jmespath'],
-      ['$evaluateExpression', 'uses $evaluateExpression'],
-    ].forEach(function (entry) {
-      define(entry[0], function () { throw new Error(refusal(entry[1], snapshot.advice)); });
+    // $jmespath is the expression engine's, asked for with the data as JSON.
+    // n8n has both spellings.
+    ['$jmespath', '$jmesPath'].forEach(function (name) {
+      define(name, function (data, query) {
+        if (arguments.length !== 2 || typeof query !== 'string') {
+          throw new ErrorType(name + "() needs the data and then a query as text: " + name + "($json, 'rows[*].name')");
+        }
+        var written;
+        try {
+          written = stringify(data, snapshot.caps.query);
+        } catch (error) {
+          if (error !== outputLimit) throw error;
+          throw new ErrorType('$jmespath(): the data is more than ' + snapshot.caps.query / 1048576 + ' MiB as JSON; query a part of it');
+        }
+        return parseJSON(host.query(written === undefined ? 'null' : written, query));
+      });
     });
+    define('$evaluateExpression', function () { throw new Error(refusal('uses $evaluateExpression', snapshot.advice)); });
     define('$secrets', new ProxyType({}, {
       get: function () { throw new Error(refusal('uses $secrets', snapshot.advice)); },
     }));
 
-    // A pattern the analyser could not see, because the code builds it at run
-    // time, is checked here: goja accepts \p{…} under the u flag and matches
-    // nothing, and a script must never run on with that wrong answer. Regular
-    // expression literals were checked before the code ran.
+    // The analyser refuses these flags in a literal. Here are the ones the code
+    // puts together at run time.
     var construct = Reflect.construct;
-    function checkPattern(pattern, flags) {
-      var isRegExp = pattern instanceof RegExpType;
-      var text = typeof pattern === 'string' ? pattern : isRegExp ? pattern.source : String(pattern);
-      var mode = flags === undefined ? (isRegExp ? pattern.flags : '') : String(flags);
+    function checkFlags(pattern, flags) {
+      var mode = flags === undefined ? (pattern instanceof RegExpType ? pattern.flags : '') : String(flags);
       ['v', 'd'].forEach(function (flag) {
         if (mode.indexOf(flag) >= 0) throw new Error(refusal("uses the regular-expression flag '" + flag + "'", snapshot.advice));
       });
-      if (mode.indexOf('u') >= 0 && hasPropertyEscape(text)) {
-        throw new Error(refusal('uses a regular expression with \\p{…} property escapes', snapshot.advice));
-      }
     }
     // A plain function standing in for the constructor, sharing its
     // prototype, so `x instanceof RegExp` still holds; goja cannot use a
     // Proxy on the right of instanceof.
     function RegExpGuard(pattern, flags) {
-      checkPattern(pattern, flags);
+      checkFlags(pattern, flags);
       if (!constructing(this, new.target)) return RegExpType(pattern, flags);
       return construct(RegExpType, [pattern, flags], new.target === RegExpGuard ? RegExpType : new.target);
     }
@@ -1739,9 +1783,10 @@
         codeBody = body;
         var item = input[itemIndex];
         var json = item === undefined ? undefined : item.json;
+        var place = snapshot.firstItem + itemIndex;
         var args = eachItem ?
-          [json, binaryOf(item), itemIndex, itemIndex, inputRoot, item, reword] :
-          [input, inputRoot, json, binaryOf(item), itemIndex, itemIndex, reword];
+          [json, binaryOf(item), place, place, inputRoot, item, reword] :
+          [input, inputRoot, json, binaryOf(item), place, place, reword];
         return apply(body, self, args);
       },
       // sort runs a Sort node's comparator: the wrapper hands it back, and

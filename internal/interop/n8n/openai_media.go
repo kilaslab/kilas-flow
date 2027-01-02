@@ -26,6 +26,8 @@ const (
 	openAiImageModelFrom22   = "gpt-image-1-mini"
 	openAiSpeechModel        = "tts-1"
 	openAiWhisperModel       = "whisper-1"
+	openAiVisionModel        = "gpt-4o"
+	openAiImageQuestion      = "Describe what is in this image."
 	// openAiDalleSuccessor is what a DALL·E step is pointed at instead. OpenAI
 	// shut the DALL·E models down on 12 May 2026, so a step left on one would
 	// import cleanly and then fail on its first run.
@@ -81,6 +83,17 @@ func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
 		converted, issues = openAiSpeechRecognitionToKilas(node)
 	case "image/analyze":
 		converted, issues = appModelToKilas(node, false)
+		if strings.TrimSpace(textOf(node.Parameters["text"])) == "" {
+			// n8n asks what is in the picture, and leaves that out of the file.
+			converted["text"] = openAiImageQuestion
+		}
+		if node.Parameters["modelId"] == nil {
+			// The first versions of the node had no choice of model: they asked
+			// a vision preview that OpenAI has since retired.
+			converted["modelId"] = modelLocator(nil, openAiVisionModel)
+			issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "modelId",
+				Reason: "this step names no model, and the one n8n asked for it is retired; it asks " + openAiVisionModel + " here"})
+		}
 		if input := stringParameter(node.Parameters, "inputType"); input == "" || input == "url" {
 			// n8n leaves its default, which is the address, out of the file.
 			if addresses := node.Parameters["imageUrls"]; strings.TrimSpace(textOf(addresses)) != "" {

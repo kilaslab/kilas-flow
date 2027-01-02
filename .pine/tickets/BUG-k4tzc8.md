@@ -38,9 +38,3 @@ Closed by `pine close --evidence` on 2026-10-09.
 - Base: `ccf8eebd` (last commit at or before ticket created 2026-10-09)
 - Commits (1):
   - `ccf8eebd` — chore(pine): BUG-k4tzc8 records the editor-filter WHERE bug Track C fixed
-- Files changed (base → working tree):
-
-```
- .pine/tickets/BUG-f8b8gh.md | 21 +++++++++++++++++++--
- 1 file changed, 19 insertions(+), 2 deletions(-)
-```

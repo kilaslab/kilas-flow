@@ -34,6 +34,21 @@ func TestAKeyWithoutItsValueIsRefused(t *testing.T) {
 		{"{{ $json.shop }}:{{ $json.customer }}", map[string]any{"customer": "7"}, false},
 		{"{{ $json.shop }}:{{ $json.customer }}", map[string]any{}, true},
 		{"{{ 'cart:' + $json.customer }}", map[string]any{"customer": "7"}, false},
+		{"{{ 'cart:' + $json.customer }}", map[string]any{}, true},
+		{"{{ $json.shop + ':' + $json.customer }}", map[string]any{"shop": "a"}, false},
+		{"{{ ('cart:' + $json.customer).toLowerCase() }}", map[string]any{"customer": "A"}, false},
+		{"{{ ('cart:' + $json.customer).toLowerCase() }}", map[string]any{}, true},
+		{"{{ `cart:${$json.customer}`.trim() }}", map[string]any{}, true},
+		{"{{ 'cart:'.concat($json.customer) }}", map[string]any{}, true},
+		{"{{ ['cart', $json.customer].join(':') }}", map[string]any{}, true},
+		{"{{ ['cart', $json.shop, $json.customer].join(':') }}", map[string]any{"shop": "a"}, false},
+		{"cart:{{ String($json.customer) }}", map[string]any{}, true},
+		{"cart:{{ $json.phone.replace('-', '') }}", map[string]any{"phone": "-"}, true},
+		{"{{ $json.customer ? 'cart:' + $json.customer : 'guest:' + $json.visit }}", map[string]any{"visit": 1}, false},
+		{"{{ $json.customer ? 'cart:' + $json.customer : 'guest:' + $json.visit }}", map[string]any{}, true},
+		{"{{ 'cart:' + ($json.customer || '') }}", map[string]any{}, false},
+		{"carts{{ $json.draft ? ':draft' : '' }}", map[string]any{}, false},
+		{"{{ 'carts' }}", map[string]any{}, false},
 	} {
 		for _, parameters := range []map[string]any{
 			{"operation": "get", "key": asExpression(test.key)}, {"operation": "set", "key": asExpression(test.key), "value": "x"},
@@ -73,8 +88,9 @@ func TestASessionKeyWithoutItsValueIsRefused(t *testing.T) {
 		{nodes.MemoryRedisChatNodeType, nodes.MemoryRedisChatExecutorID, nodes.RedisCredentialType},
 		{nodes.MemoryPostgresChatNodeType, nodes.MemoryPostgresChatExecutorID, "postgres"},
 	} {
+		key := "wa-{{ $json.phone }}"
 		ask := func(settings, item map[string]any) error {
-			ir := flowNode(t, memory.nodeType, map[string]any{"sessionIdType": "customKey", "sessionKey": asExpression("wa-{{ $json.phone }}")})
+			ir := flowNode(t, memory.nodeType, map[string]any{"sessionIdType": "customKey", "sessionKey": asExpression(key)})
 			ir.Settings, ir.Credentials = settings, map[string]string{memory.credential: "cred-redis"}
 			described, err := flowExecutor(t, memory.executor).Execute(t.Context(), ir, nil, engine.Request{})
 			if err != nil {
@@ -95,6 +111,17 @@ func TestASessionKeyWithoutItsValueIsRefused(t *testing.T) {
 			// No PostgreSQL answers here, which comes after the key.
 			if err := ask(settings, item); err != nil && (memory.credential != "postgres" || strings.Contains(err.Error(), "came to nothing")) {
 				t.Errorf("%s with %v and %v = %v", memory.nodeType, settings, item, err)
+			}
+		}
+		for written, item := range map[string]map[string]any{
+			"{{ ('wa-' + $json.phone).toLowerCase() }}": {}, "wa-{{ String($json.phone) }}": {},
+			"{{ $json.phone ? 'wa-' + $json.phone : 'wa-' + $json.mobile }}": {},
+			"{{ $json.channel + ':' + $json.thread }}":                       {"channel": "C1"},
+			"{{ $json.phone || 'none' }}":                                    {"channel": "C1"},
+		} {
+			key = written
+			if err := ask(nil, item); (err != nil && strings.Contains(err.Error(), "came to nothing")) != (len(item) == 0) {
+				t.Errorf("%s with the key %s and %v = %v", memory.nodeType, key, item, err)
 			}
 		}
 	}
@@ -124,6 +151,12 @@ func TestAFileWithoutItsNameIsRefused(t *testing.T) {
 		{"/{{ $json.year }}/march.pdf", map[string]any{}, "march.pdf"},
 		{"/out/{{ $json.name }}-{{ $json.year }}.pdf", map[string]any{"year": 2027}, "out/-2027.pdf"},
 		{"{{ $json.name }}", map[string]any{"name": ".env"}, ".env"},
+		{"/out/invoice-{{ $json.name }}.pdf", map[string]any{}, ""},
+		{"/{{ $json.year }}/{{ ('Invoice-' + $json.name).toLowerCase() }}.pdf", map[string]any{"year": 2027}, ""},
+		{"{{ '/out/invoice-' + $json.name + '.pdf' }}", map[string]any{}, ""},
+		{"{{ '/out/invoice-' + $json.name + '.pdf' }}", map[string]any{"name": "may"}, "out/invoice-may.pdf"},
+		{"/out/invoice-{{ $json.name || 'none' }}.pdf", map[string]any{}, "out/invoice-none.pdf"},
+		{"/out/invoices{{ $json.draft ? '-draft' : '' }}.pdf", map[string]any{}, "out/invoices.pdf"},
 	} {
 		item := workflow.Item{JSON: test.json, Binary: map[string]workflow.BinaryRef{"data": file}}
 		_, err := fixture.run(t, "acme", map[string]any{"operation": "write", "fileName": asExpression(test.path)}, item)

@@ -63,6 +63,14 @@ func newFakeDrive(t *testing.T, routes map[string]string) *fakeDrive {
 
 func (fake *fakeDrive) run(t *testing.T, parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) workflow.NodeOutput {
 	t.Helper()
+	output, err := fake.try(parameters, item, binaries)
+	if err != nil {
+		t.Fatalf("Execute(%v) error = %v", parameters, err)
+	}
+	return output
+}
+
+func (fake *fakeDrive) try(parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) (workflow.NodeOutput, error) {
 	executor := nodes.NewGoogleDriveExecutor(allowing(fake.server))
 	ir := workflow.IRNode{
 		ID: "drive", Name: "Drive", Type: nodes.GoogleDriveNodeType, TypeVersion: workflow.V(1),
@@ -70,11 +78,7 @@ func (fake *fakeDrive) run(t *testing.T, parameters map[string]any, item workflo
 	}
 	request := secretRequest(fake.server, nodes.GoogleDriveCredentialType)
 	request.Binaries = binaries
-	output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, request)
-	if err != nil {
-		t.Fatalf("Execute(%v) error = %v", parameters, err)
-	}
-	return output
+	return executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, request)
 }
 
 func (fake *fakeDrive) poll(t *testing.T, parameters map[string]any, cursor string) ([]workflow.Item, string) {
