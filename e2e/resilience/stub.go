@@ -204,14 +204,6 @@ func (stub *Stub) Arrived(name, key string) time.Time {
 	return stub.arrived[name+"/"+key]
 }
 
-// Forget drops every counted call, for a run too long to keep them all.
-func (stub *Stub) Forget(name, key string) {
-	stub.mu.Lock()
-	defer stub.mu.Unlock()
-	delete(stub.calls, name+"/"+key)
-	delete(stub.arrived, name+"/"+key)
-}
-
 // Webhooks returns the webhook entries registered on a WAHA session.
 func (stub *Stub) Webhooks(session string) []any {
 	stub.mu.Lock()

@@ -5,15 +5,15 @@
 // about the same path shapes, so the table below is one table. An embed session
 // is confined to a single subject — one workflow, one datastore, or one
 // workspace folder, which answers to a table of its own (workspacePermits) —
-// and is minted by a host page. A scoped API key (§3 of the agent-surface design) is
+// and is minted by a host page. A scoped API key is
 // the tenant's own key with a scope list, optionally bound to one workflow. The
 // difference between them is where the subject comes from and the handful of
 // arms where the answer genuinely differs, each marked with the kind it asks.
 //
-// Design §3.2 is the contract: the refusals below apply to scoped keys and
+// The refusals below apply to scoped keys and
 // leave a legacy tenant-wide key untouched, because that is what keeps an
-// operator's existing automation working. Design §3.3 is why this is a
-// middleware arm rather than a check in each handler: the rule is about what
+// operator's existing automation working. This is a
+// middleware arm rather than a check in each handler because the rule is about what
 // the request targets, and a route added later is refused by the default arm
 // rather than by an author remembering to add a check.
 package middleware
@@ -222,7 +222,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// Reading one credential is the other half of the same need, and it
 		// returns the public half only. Everything else under this prefix —
 		// create, update, delete, and the test that spends a stored secret —
-		// is credential mutation and stays with a human (§3.2). Only a scoped
+		// is credential mutation and stays with a human. Only a scoped
 		// key reaches this arm: an embed session is refused the whole prefix by
 		// the kind check, the way the default arm refused it before scopes
 		// existed.
@@ -238,7 +238,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 
 	case path == "/workflows/import", path == "/workflows/import-all":
 		// Importing creates a *new* workflow, which is outside any session's
-		// single-workflow authority and outside a scoped key's list (§3.2).
+		// single-workflow authority and outside a scoped key's list.
 		return http.StatusForbidden, subject.Denial("cannot import workflows")
 
 	case path == "/workflows/convert":
@@ -279,7 +279,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 				// A bound token is told the workflow does not exist rather
 				// than that it may not read it: a 403 would confirm the id is
 				// real, which is exactly what a token confined to one workflow
-				// must not be able to ask (§3.2, criterion 4).
+				// must not be able to ask.
 				return http.StatusNotFound, "Workflow not found."
 			}
 			return http.StatusForbidden, subject.Denial("is scoped to a different workflow")
@@ -558,7 +558,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// Endpoint keys open every endpoint of the tenant that takes one: a
 		// tenant-level credential that outlives whoever minted it. Minting
 		// and revoking are credential mutation and stay with a human or the
-		// tenant-wide key (§3.2), as management keys do: a write-scoped agent
+		// tenant-wide key, as management keys do: a write-scoped agent
 		// key with an expiry must not leave behind a key without one. An
 		// unbound scoped key may list them with read; an embed session and a
 		// workflow-bound key may not even do that.

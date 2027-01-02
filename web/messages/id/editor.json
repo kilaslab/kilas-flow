@@ -3,7 +3,6 @@
 	"editor_add_step": "Tambah langkah",
 	"editor_undo": "Undo",
 	"editor_redo": "Redo",
-	"editor_tidy_up": "Rapikan",
 	"editor_saving": "Menyimpan…",
 	"editor_running": "Menjalankan…",
 	"editor_test_runs": "Mode uji coba",
@@ -193,7 +192,6 @@
 	"editor_activation_trigger_failed": "Trigger tidak dapat mendaftar ke layanannya, sehingga otomasi dibiarkan nonaktif — {error}",
 	"editor_chat_thinking": "Berpikir…",
 	"editor_chat_using_tool": "Memakai {tool}…",
-	"editor_chat_tools_used": "Langkah",
 	"editor_chat_tool_input": "Input",
 	"editor_chat_tool_output": "Hasil",
 	"editor_chat_tool_failed": "mengembalikan error",
@@ -440,7 +438,6 @@
 	"trigger_show": "Lihat",
 	"trigger_show_aria": "Lihat {name}",
 	"trigger_dismiss_aria": "Tutup catatan tentang {name}",
-	"trigger_status_label": "Trigger",
 	"trigger_state_failing": "Tidak memulai run",
 	"trigger_state_warning": "Hanya berjalan sebagian",
 	"trigger_active_failing": "Aktif, tetapi ada trigger yang tidak memulai run"

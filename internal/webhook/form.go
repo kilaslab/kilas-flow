@@ -377,16 +377,6 @@ func sendButton(language, label string) string {
 		"</span><span aria-hidden=\"true\">" + html.EscapeString(pageWord(language, "Sending…")) + "</span></button>"
 }
 
-// RenderFormMessage builds the page a submission is answered with.
-//
-// A form is filled in by a person in a browser, so an immediate acknowledgement
-// is a page and not a JSON body: n8n renders a thank-you page for the same
-// reason, and a caller staring at `{"message":"Workflow was started"}` has no
-// way to tell whether their submission was received.
-func RenderFormMessage(title, message string, attribution bool) []byte {
-	return renderMessage(pageEnglish, title, message, attribution)
-}
-
 // RenderFormEnding builds a form's last screen. A redirect ending is answered
 // with a Location header by the caller instead; one whose address is not
 // followable (see RedirectTarget) falls back to this page, so the person

@@ -33,21 +33,6 @@ const UnsupportedNodeType = "kilasflow.unsupported"
 // the import falls back to the largest member and reports the truncation.
 var UnsupportedArities = []int{1, 2, 4, 8}
 
-// UnsupportedArityFor is the smallest registered arity that covers a node with
-// the given number of input and output slots.
-func UnsupportedArityFor(inputs, outputs int) int {
-	needed := inputs
-	if outputs > needed {
-		needed = outputs
-	}
-	for _, arity := range UnsupportedArities {
-		if arity >= needed {
-			return arity
-		}
-	}
-	return UnsupportedArities[len(UnsupportedArities)-1]
-}
-
 // unsupportedAIPorts are the typed attachment ports every placeholder declares,
 // in both directions, regardless of arity.
 //

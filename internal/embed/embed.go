@@ -802,8 +802,7 @@ func NormalizeScopes(scopes []Scope) ([]Scope, error) {
 
 // NormalizeKeyScopes is NormalizeScopes for a scoped API key.
 //
-// Publishing a named revision stays with the tenant-wide key (§3.2 of the
-// agent-surface design): the key's arm of the authority gate refuses it
+// Publishing a named revision stays with the tenant-wide key: the key's arm of the authority gate refuses it
 // whatever the key holds. Minting a key with that scope is therefore refused by
 // name, rather than stored as an authority the gate would never honour.
 func NormalizeKeyScopes(scopes []Scope) ([]Scope, error) {

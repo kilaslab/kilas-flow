@@ -1,7 +1,7 @@
 // The --yes guard: the one place a verb's own metadata can stop an invocation
 // before it does anything.
 //
-// Design §4.7 is the contract: a guarded verb refuses without --yes, exits 3
+// A guarded verb refuses without --yes, exits 3
 // with error.code "confirmation_required", and never infers consent from
 // --json, from --quiet, or from stdout not being a terminal. Automation that
 // means it says so.

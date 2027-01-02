@@ -15,8 +15,8 @@ import (
 //
 // Three of them drive one operation: `node list` prints the catalogue,
 // `node describe` picks one entry out of it and `node search` finds entries by
-// what they do (verbs_node_search.go). That is the reverse of design
-// §4.2's one-verb-per-operation rule, and it is deliberate — the catalogue
+// what they do (verbs_node_search.go). That is the reverse of the
+// CLI's one-verb-per-operation rule, and it is deliberate — the catalogue
 // endpoint is the only source of a node's parameter shape, so a second
 // operation would have to be invented before a second verb could be written,
 // and `node describe` exists precisely because reading a 90-entry catalogue to

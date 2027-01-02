@@ -35,7 +35,7 @@ func testBundle(t *testing.T) []Skill {
 	return loaded
 }
 
-// The frontmatter contract of design §5.2 is exactly these eight keys. The
+// The frontmatter contract is exactly these eight keys. The
 // literal set is asserted against the parser's own key list so a key cannot be
 // dropped from the parser without this failing.
 func TestFrontmatterKeysAreTheDesignSet(t *testing.T) {
@@ -170,7 +170,7 @@ func TestBundleChecksPass(t *testing.T) {
 	}
 }
 
-// §5.8 made mechanical: a skill declaring a capability as not shipped must say
+// A skill declaring a capability as not shipped must say
 // so in the body, naming the entry verbatim, or the claim is invisible to the
 // agent that loads it.
 func TestNotShippedSectionsNameEveryEntry(t *testing.T) {

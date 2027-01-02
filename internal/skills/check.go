@@ -11,10 +11,10 @@ import (
 // The rules Check applies. Each has its own name so a finding says which
 // convention was broken, and each has a planted fixture proving it fires.
 const (
-	// RuleSectionOrder is §5.3: the same four sections, in that order, with
+	// RuleSectionOrder is the body convention: the same four sections, in that order, with
 	// nothing else at the second level.
 	RuleSectionOrder = "section-order"
-	// RuleNotShipped is §5.8 made mechanical: a declared capability that is not
+	// RuleNotShipped is the denial rule: a declared capability that is not
 	// shipped must be named in the body, or the agent that loads the skill
 	// never sees the denial.
 	RuleNotShipped = "not-shipped"
@@ -53,7 +53,7 @@ var credentialsRulePhrases = []string{
 	"chat",
 }
 
-// sectionTitles are the §5.3 sections, in the order every skill uses them.
+// sectionTitles are the sections of a skill, in the order every skill uses them.
 //
 // The order is checked over whichever of them a skill has; presence is checked
 // only for the four unconditional ones, because the two conditional sections
@@ -68,7 +68,7 @@ var sectionTitles = []string{
 	"Reference files",
 }
 
-// unconditionalSections are the §5.3 sections every skill must carry.
+// unconditionalSections are the sections every skill must carry.
 var unconditionalSections = []string{
 	"Non-negotiables",
 	"Strong defaults",
@@ -113,7 +113,7 @@ func Check(skills []Skill) []Finding {
 	return findings
 }
 
-// checkSectionOrder enforces §5.3 over the second-level headings.
+// checkSectionOrder enforces that order over the second-level headings.
 //
 // Headings are read at line start and outside nothing: a section title inside a
 // fenced example would be one, which is the same reading a markdown renderer
@@ -139,7 +139,7 @@ func checkSectionOrder(skill Skill) []Finding {
 	for _, heading := range unknown {
 		findings = append(findings, Finding{
 			Skill: skill.Name, Rule: RuleSectionOrder,
-			Message: fmt.Sprintf("the body has a '## %s' section; §5.3 allows only %s", heading, strings.Join(sectionTitles, ", ")),
+			Message: fmt.Sprintf("the body has a '## %s' section; a skill has only %s", heading, strings.Join(sectionTitles, ", ")),
 		})
 	}
 
@@ -152,7 +152,7 @@ func checkSectionOrder(skill Skill) []Finding {
 		}
 	}
 
-	// Every section present must appear in §5.3 order.
+	// Every section present must appear in order.
 	position := 0
 	for _, heading := range present {
 		index := indexOf(sectionTitles, heading)
@@ -162,7 +162,7 @@ func checkSectionOrder(skill Skill) []Finding {
 		if index < position {
 			findings = append(findings, Finding{
 				Skill: skill.Name, Rule: RuleSectionOrder,
-				Message: fmt.Sprintf("the '## %s' section is out of order; §5.3 fixes the order as %s", heading, strings.Join(sectionTitles, ", ")),
+				Message: fmt.Sprintf("the '## %s' section is out of order; the order is %s", heading, strings.Join(sectionTitles, ", ")),
 			})
 
 			continue
@@ -173,7 +173,7 @@ func checkSectionOrder(skill Skill) []Finding {
 	return findings
 }
 
-// checkNotShipped enforces §5.8: the declaration and the body agree.
+// checkNotShipped enforces the denial rule: the declaration and the body agree.
 func checkNotShipped(skill Skill) []Finding {
 	section, found := sectionOf(skill.Body, "Not shipped yet")
 	if len(skill.NotShipped) == 0 {
@@ -366,7 +366,7 @@ func checkSecretHygiene(skill Skill) []Finding {
 //
 // That section exists to name capabilities that do not exist yet, so a command
 // written there is either a verb that does not resolve or a fence a drift gate
-// cannot verify — the two failure modes §5.8 was written after.
+// cannot verify — the two failure modes the section exists to avoid.
 func checkNotShippedCommands(skill Skill) []Finding {
 	section, found := sectionOf(skill.Body, "Not shipped yet")
 	if !found {

@@ -216,7 +216,7 @@ func splice(document, section string) (string, error) {
 // rendered from, so a verb that leaves the tree fails here instead of writing a
 // reference and a declaration that teach it anyway. The operations are not
 // resolved here: an operation id is a product fact the spec owns, and the drift
-// gate (design §5.7 G2) is the surface that owns comparing them with
+// gate G2 (internal/skills/skills_test.go) is the surface that owns comparing them with
 // internal/api/handlers.
 func validate(document string, tree []verb) error {
 	parsed, err := skills.Parse(skillName, []byte(document))

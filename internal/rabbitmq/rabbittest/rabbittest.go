@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"io"
 	"net"
 	"net/url"
 	"os"
@@ -184,7 +183,6 @@ type Proxy struct {
 	target     string
 	listener   net.Listener
 	accepted   atomic.Int64
-	deaf       atomic.Bool
 
 	mu   sync.Mutex
 	open map[net.Conn]net.Conn
@@ -232,10 +230,6 @@ func (proxy *Proxy) pass(key, from, to net.Conn, fromClient bool) {
 			proxy.mu.Lock()
 			proxy.sent.Write(buffer[:count])
 			proxy.mu.Unlock()
-			if proxy.deaf.Load() {
-				_, _ = io.Copy(io.Discard, from)
-				return
-			}
 		}
 		if _, writeErr := to.Write(buffer[:count]); err != nil || writeErr != nil {
 			return
@@ -269,9 +263,6 @@ func (proxy *Proxy) Cut() {
 		proxy.close(key)
 	}
 }
-
-// Deafen keeps what clients send from now on from the server, or no longer.
-func (proxy *Proxy) Deafen(deaf bool) { proxy.deaf.Store(deaf) }
 
 // Inject sends bytes to every client as if the server had.
 func (proxy *Proxy) Inject(payload []byte) {

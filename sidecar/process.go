@@ -225,20 +225,6 @@ func NewProcessSpawn(spec ProcessSpec) SpawnFunc {
 	}
 }
 
-// DefaultSpawn starts `node script tenant socketPath` with the fixture's
-// positional arguments. It is NewProcessSpawn with the script as its only
-// read path and no RSS cap, which is what the packaged echo fixture uses.
-func DefaultSpawn(script string, heapMB int, diagLog interface {
-	Write([]byte) (int, error)
-}) SpawnFunc {
-	return NewProcessSpawn(ProcessSpec{
-		Script: script,
-		HeapMB: heapMB,
-		Diag:   diagLog,
-		Args:   func(tenant, socketPath string) []string { return []string{tenant, socketPath} },
-	})
-}
-
 // spawnFailure is the error a child that never dialled back produces. It
 // carries the exit status when the wait status is known — the only honest
 // signal a package that dies at load leaves behind — and points the operator

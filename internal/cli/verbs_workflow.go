@@ -23,7 +23,7 @@ import (
 // hatch's flexibility on every call. `kilasflow api <operation-id>` remains the
 // verb that resolves against the running server.
 //
-// activate, deactivate, delete and import are the design's guarded verbs: each
+// activate, deactivate, delete and import are guarded verbs: each
 // refuses without --yes, and each refuses a scoped agent token outright (see
 // requireAuthority), because publishing an endpoint, destroying a workflow and
 // creating one from an outside document are the tenant's own decisions rather

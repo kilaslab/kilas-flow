@@ -42,7 +42,7 @@ import (
 //   - A scoped key is held to the credential rule alone. It has no minted
 //     confinement: it is the tenant's own automation, narrowed in which
 //     endpoints it may call, and choosing which of the tenant's credentials a
-//     workflow uses is inside that authority (§3 of the agent-surface design).
+//     workflow uses is inside that authority.
 //     What is not inside it is reading a secret, which no endpoint of the
 //     tenant's own does either.
 //   - Both are held to the KilasFlow node's rule (nodes.ConfinedWorkspaceIssues).

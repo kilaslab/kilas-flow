@@ -11,7 +11,7 @@ import (
 // credential down rather than reading one.
 //
 // `auth login` and `auth logout` carry no operation id, and that is a
-// deliberate reading of the design's one-verb-per-operation rule: the `login`
+// deliberate reading of the CLI's one-verb-per-operation rule: the `login`
 // and `logout` operations mint and clear a *browser cookie*, which is not what
 // this stores. What this verb does is local — validate a token against
 // `get-me` and write it to the caller's own configuration file at 0600 — so it

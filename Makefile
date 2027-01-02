@@ -543,7 +543,7 @@ generate-docs-facts: ## Regenerate the docs' exit-code tables, catalogue size, c
 generate-docs-facts-check: ## Fail if the docs' exit-code tables, catalogue size or credential-type and API-operation counts are stale
 	$(GO) run ./scripts/docs-facts --check
 
-# The bundle's own gate, and the design's G5. Two halves, because the drift it
+# The bundle's own gate, the fifth after G1 to G4. Two halves, because the drift it
 # guards has two shapes.
 #
 # The round trip is the half only a real binary can prove: an installation is
@@ -554,7 +554,7 @@ generate-docs-facts-check: ## Fail if the docs' exit-code tables, catalogue size
 # would report whatever a developer's last install left there.
 #
 # The test half is G1–G4, which are ordinary tests so they cannot be skipped by
-# forgetting a target (design §5.7). They run here as well as in `go test ./...`
+# forgetting a target. They run here as well as in `go test ./...`
 # because this target is the one command a review and a session run: a skill
 # naming a verb the binary does not implement has to fail `make skills-check`,
 # and `skills check` alone cannot see that — it compares bytes, and bytes that

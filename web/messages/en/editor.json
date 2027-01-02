@@ -3,7 +3,6 @@
 	"editor_add_step": "Add step",
 	"editor_undo": "Undo",
 	"editor_redo": "Redo",
-	"editor_tidy_up": "Tidy up",
 	"editor_saving": "Saving…",
 	"editor_running": "Running…",
 	"editor_test_runs": "Test mode",
@@ -193,7 +192,6 @@
 	"editor_activation_trigger_failed": "A trigger could not register with its service, so the workflow was left inactive — {error}",
 	"editor_chat_thinking": "Thinking…",
 	"editor_chat_using_tool": "Using {tool}…",
-	"editor_chat_tools_used": "Steps",
 	"editor_chat_tool_input": "Input",
 	"editor_chat_tool_output": "Result",
 	"editor_chat_tool_failed": "returned an error",
@@ -440,7 +438,6 @@
 	"trigger_show": "Show",
 	"trigger_show_aria": "Show {name}",
 	"trigger_dismiss_aria": "Dismiss the note about {name}",
-	"trigger_status_label": "Trigger",
 	"trigger_state_failing": "Not starting runs",
 	"trigger_state_warning": "Works only in part",
 	"trigger_active_failing": "Active, but a trigger isn't starting runs"

@@ -14,8 +14,8 @@ import (
 // scheduleVerbs are the cron schedule verbs.
 //
 // create, update and delete are guarded: a schedule runs a workflow with nobody
-// there, again and again, so when one runs is the user's decision (design
-// §4.7). They ask for consent only: the server lets a scoped token that holds
+// there, again and again, so when one runs is the user's decision.
+// They ask for consent only: the server lets a scoped token that holds
 // workflow:write make them.
 // preview answers from the expression alone and stores nothing, so an agent can
 // show the user when a schedule would fire before asking for that decision.

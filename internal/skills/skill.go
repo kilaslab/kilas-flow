@@ -1,10 +1,10 @@
 // Package skills reads the agent skills bundle at skills/ in the repository
-// root: the frontmatter contract of design §5.2, the body conventions of §5.3,
+// root: the frontmatter contract, the body conventions,
 // and the generated index a harness reads without parsing markdown.
 //
 // The bundle is prose, so what can be checked is checked: Parse refuses a
 // frontmatter that is unknown, incomplete or misspelled, Check walks the rules
-// the design states about the body, and Index renders skills/index.json so a
+// about the body, and Index renders skills/index.json so a
 // harness reads one file instead of every SKILL.md.
 //
 // Nothing here resolves a CLI verb, an operation id, a node type or an
@@ -35,7 +35,7 @@ import (
 const SkillsVersion = 1
 
 // frontmatterKeys is every key the frontmatter contract allows, in the order
-// design §5.2 lists them.
+// a skill lists them.
 //
 // Parse decodes against this list and nothing else. An unknown key is a typo
 // that a lenient parser would silently ignore — leaving the skill declaring
@@ -69,7 +69,7 @@ type Skill struct {
 	Operations      []string
 	Nodes           []string
 	ExpressionRoots []string
-	// NotShipped is what the skill must deny; §5.8 makes it a body section.
+	// NotShipped is what the skill must deny; check.go makes it a body section.
 	NotShipped []string
 	// References are repository-relative: references/FILTERS.md, in name order,
 	// taken from the directory listing rather than from the frontmatter, so a
@@ -435,7 +435,7 @@ func stringListField(path string, decoded map[string]any, key string) ([]string,
 	return values, nil
 }
 
-// validateDescription enforces the §5.2 description convention: it begins with
+// validateDescription enforces the description convention: it begins with
 // the situation the skill is for and names the words that trigger it, which is
 // what lets a router pick a skill from the index alone.
 func validateDescription(path, description string) error {

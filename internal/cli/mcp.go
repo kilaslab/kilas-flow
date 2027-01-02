@@ -1,7 +1,7 @@
 // The MCP adapter: `kilasflow mcp serve` publishes this binary's command tree
 // as Model Context Protocol tools over stdio.
 //
-// Design §6 is the contract, and it is short: tools map to CLI verbs, a tool's
+// The contract is short: tools map to CLI verbs, a tool's
 // description comes from the verb's own summary and from the skills bundle, and
 // a guarded verb becomes a tool that needs `confirm: true` where the CLI needs
 // `--yes`. The escape hatch (`api`) is the one exception that proves it: it is
@@ -26,7 +26,7 @@
 //     reads one output contract whether it drove the CLI or the protocol.
 //
 // It is a verb of this binary rather than a second executable, so the shipped
-// image carries one command (design §4.1 and §6).
+// image carries one command.
 //
 // What the schema says beyond the flags (FEAT-0hdfzd): every tool carries the
 // MCP annotations — readOnlyHint, destructiveHint, idempotentHint — derived from

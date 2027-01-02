@@ -73,18 +73,6 @@ func GitHubSupports(authentication, resource, operation string) bool {
 	return false
 }
 
-// gitHubListings are the operations that page through a list, and so take
-// Return All and Limit.
-var gitHubListings = map[string]bool{
-	"repository:getIssues": true, "repository:getPullRequests": true, "release:getAll": true,
-	"review:getAll": true, "user:getRepositories": true, "organization:getRepositories": true,
-}
-
-// GitHubIsListing reports whether resource:operation pages through a list.
-func GitHubIsListing(resource, operation string) bool {
-	return gitHubListings[resource+":"+operation]
-}
-
 // GitHubDefaultLimit is n8n's limit for a listing whose node leaves it out.
 const GitHubDefaultLimit = 50
 

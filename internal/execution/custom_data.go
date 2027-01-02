@@ -76,23 +76,6 @@ func TruncateCustomDataValue(value string) string {
 	return value
 }
 
-// ValidateCustomData checks a whole map against the limits, as a store checks
-// what it is about to hold.
-func ValidateCustomData(data map[string]string) error {
-	if len(data) > MaxCustomDataEntries {
-		return fmt.Errorf("%w: %d keys, at most %d", ErrCustomDataLimit, len(data), MaxCustomDataEntries)
-	}
-	for _, key := range SortedCustomDataKeys(data) {
-		if problem := CustomDataKeyProblem(key); problem != "" {
-			return errors.New(problem)
-		}
-		if utf8.RuneCountInString(data[key]) > MaxCustomDataValueLength {
-			return fmt.Errorf("the value of %q is longer than %d characters", key, MaxCustomDataValueLength)
-		}
-	}
-	return nil
-}
-
 // SortedCustomDataKeys returns a map's keys in order, so everything built from
 // one reads the same way every time.
 func SortedCustomDataKeys(data map[string]string) []string {

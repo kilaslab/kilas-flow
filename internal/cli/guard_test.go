@@ -236,7 +236,7 @@ type guardedInvocation struct {
 	path      string
 }
 
-// guardedInvocations is the design's §4.2 guarded set — every operation whose
+// guardedInvocations is the guarded set — every operation whose
 // verb exists today — written out rather than derived from the registry, because
 // it is what checks the registry: a verb that gained Guarded, lost the mark, or
 // was registered with the wrong operation fails against this table. It is also
@@ -481,7 +481,7 @@ func guardedRegistryVerbs(t *testing.T, want map[string]guardedInvocation) map[s
 		}
 		guarded[verb.Path] = verb
 		if _, expected := want[verb.Path]; !expected {
-			t.Errorf("verb %q is marked guarded but is not in the design's guarded set", verb.Path)
+			t.Errorf("verb %q is marked guarded but is not in the guarded set", verb.Path)
 		}
 	}
 	for path := range want {
@@ -518,7 +518,7 @@ const openAPIWithSecurity = `{"paths":{"/api/v1/health":{"get":{"operationId":"g
 	`"security":[{"apiKey":[]}]}`
 
 // TestGuardedVerbSetMatchesTheRegistryAndTheServer is the registry-level gate:
-// each guarded verb carries the operation the design's tree names, and the
+// each guarded verb carries the operation that set names, and the
 // running server serves that operation — the same check TestPhaseOneCommandTree
 // makes for the unguarded tree, applied to the guarded one.
 func TestGuardedVerbSetMatchesTheRegistryAndTheServer(t *testing.T) {
@@ -533,7 +533,7 @@ func TestGuardedVerbSetMatchesTheRegistryAndTheServer(t *testing.T) {
 		t.Fatalf("read the served operation index: %v", err)
 	}
 	if len(guarded) != len(want) {
-		t.Fatalf("the registry marks %d verbs guarded, the design names %d", len(guarded), len(want))
+		t.Fatalf("the registry marks %d verbs guarded, the guarded set names %d", len(guarded), len(want))
 	}
 
 	for path, invocation := range want {
