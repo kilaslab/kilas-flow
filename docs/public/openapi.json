@@ -9350,6 +9350,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "type": "string"
           },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.",
+            "maxLength": 4096,
+            "type": "string"
+          },
           "value": {
             "description": "Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.",
             "maxLength": 4096,
@@ -9383,6 +9388,10 @@
           },
           "key": {
             "description": "The name a workflow reads, as $vars.KEY.",
+            "type": "string"
+          },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place. Absent when staging reads value.",
             "type": "string"
           },
           "updatedAt": {
@@ -17233,7 +17242,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
+        "description": "Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
         "operationId": "update-variable",
         "parameters": [
           {

@@ -649,6 +649,7 @@
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
+        "kilasflow variable update",
         "kilasflow workflow activate",
         "kilasflow workflow contract",
         "kilasflow workflow create",
@@ -696,6 +697,7 @@
         "set-workflow-metadata",
         "stage-workflow",
         "unstage-workflow",
+        "update-variable",
         "update-workflow",
         "workflow-diagnostics"
       ],

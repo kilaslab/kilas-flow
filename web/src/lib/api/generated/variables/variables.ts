@@ -418,7 +418,7 @@ export const getUpdateVariableUrl = (id: string,) => {
 }
 
 /**
- * Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
+ * Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
  * @summary Update a variable
  */
 export const updateVariable = async (id: string,
@@ -472,7 +472,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateVariableMutationVariables = {id: string;data: NonReadonly<VariableBody>}
 
     /**
- * Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
+ * Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
  * @summary Update a variable
  */
 export const createUpdateVariable = <TError = ErrorType<ErrorModel>,
