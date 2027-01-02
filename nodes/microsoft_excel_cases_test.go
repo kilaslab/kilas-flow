@@ -153,6 +153,20 @@ func TestExcelReadRowsFindsTheHeader(t *testing.T) {
 	}
 }
 
+// Graph answers a range of whole rows with null in place of its cells.
+func TestExcelReadRowsOfWholeRowsSaysWhatToWrite(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(outlookCall, string) (int, any) {
+		return http.StatusOK, map[string]any{"address": "Sheet1!2:9", "cellCount": 131072, "values": nil}
+	})
+	_, err := runExcel(t, fake, map[string]any{
+		"resource": "worksheet", "operation": "readRows", "workbook": "WB1", "worksheet": "Sheet1", "useRange": true, "range": "2:9",
+	}, nil, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "the first and the last cell, such as A2:D9") {
+		t.Fatalf("Execute() error = %v, want the cells to name", err)
+	}
+}
+
 // Rows for a table go in one request, without an index when none is set, which Graph
 // takes as the end of the table.
 func TestExcelTableAppendGoesToTheEnd(t *testing.T) {
