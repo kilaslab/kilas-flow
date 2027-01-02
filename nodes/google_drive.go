@@ -49,7 +49,7 @@ func googleDriveNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    googleCredentials(GoogleDriveCredentialType),
 		Parameters:     googleDriveParameters(),
-		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
+		SharedSettings: settingsSince020("A search that finds nothing gives one empty item, and a download puts the file's id, name, type and size in place of the item's own."),
 		ExecutorID:     GoogleDriveExecutorID,
 	}
 }
@@ -439,8 +439,13 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	// another branch reads.
 	out := item
 	out.JSON = make(map[string]any, len(item.JSON)+len(meta))
-	maps.Copy(out.JSON, item.JSON)
-	maps.Copy(out.JSON, meta)
+	// What came in stays as it was: an order's id and name are not the file's.
+	first, last := meta, item.JSON
+	if workflow.KeepsOldResults(ir.Settings) {
+		first, last = last, first
+	}
+	maps.Copy(out.JSON, first)
+	maps.Copy(out.JSON, last)
 	out.Binary = workflow.WithFile(item.Binary, property, reference)
 	return []workflow.Item{out}, nil
 }
