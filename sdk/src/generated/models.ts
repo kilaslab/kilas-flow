@@ -629,8 +629,7 @@ export interface ItemRef {
 }
 
 export interface PairedItem {
-  /** @nullable */
-  between?: string[] | null;
+  between?: string[];
   /** @nullable */
   from?: ItemRef[] | null;
   itemIndex: number;
