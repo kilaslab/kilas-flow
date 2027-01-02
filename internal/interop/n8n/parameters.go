@@ -6003,9 +6003,19 @@ func embeddingsOpenAiToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if kept, ok := converted["options"].(map[string]any); ok && kept["dimensions"] != nil && kept["dimensions"] != "" {
+	kept, _ := converted["options"].(map[string]any)
+	if kept["dimensions"] != nil && kept["dimensions"] != "" {
 		converted[nodes.EmbeddingsDimensionsKey] = kept["dimensions"]
 		delete(kept, "dimensions")
+	}
+	if size := kept["batchSize"]; size != nil && size != 512.0 {
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: "options.batchSize",
+			Reason: fmt.Sprintf("this node sent %v texts in a request, and the size of a request is the server's own choice here; "+
+				"a provider that takes fewer at a time refuses it", size)})
+	}
+	if limit := kept["timeout"]; limit != nil && limit != -1.0 {
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: "options.timeout",
+			Reason: "this node limited the time of a request, which is not carried; set Timeout (ms) on it if 60 seconds are not right"})
 	}
 	return converted, issues
 }
@@ -8645,7 +8655,16 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	if base := stringParameter(options, "baseURL"); base != "" {
 		parameters["baseUrl"] = constantOrMarker(base)
 	}
-	switch format := stringParameter(options, nodes.ModelOptionResponseFormat); format {
+	format, readText := stringParameter(options, nodes.ModelOptionResponseFormat), false
+	// From version 1.3 the format is in a group, beside how long an answer is.
+	if group, _ := options["textFormat"].(map[string]any); group != nil {
+		asked := onlyRow(group["textOptions"])
+		kind, verbosity := stringParameter(asked, "type"), stringParameter(asked, "verbosity")
+		if kind != "json_schema" {
+			format, readText = kind, verbosity == "" || verbosity == "medium"
+		}
+	}
+	switch format {
 	case "", "text":
 	case nodes.ModelFormatJSON:
 		carried[nodes.ModelOptionResponseFormat] = format
@@ -8670,7 +8689,7 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	leftovers := make([]string, 0)
 	for key := range options {
 		if !slices.Contains(n8nChatModelOptionKeys, key) && key != "baseURL" && key != "responseFormat" &&
-			key != n8nReasoningEffortOption {
+			key != n8nReasoningEffortOption && (key != "textFormat" || !readText) {
 			leftovers = append(leftovers, key)
 		}
 	}

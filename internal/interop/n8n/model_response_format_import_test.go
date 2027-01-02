@@ -1,6 +1,7 @@
 package n8n_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
@@ -41,5 +42,26 @@ func TestTheToolsOpenAIRunsAreNamedOnImport(t *testing.T) {
 		`{"model":{"__rl":true,"mode":"list","value":"gpt-5-mini"},"builtInTools":{"webSearch":{"searchContextSize":"medium"}},"options":{}}`)
 	if len(own.Unsupported) != 1 || own.Unsupported[0].Field != "builtInTools" || own.Unsupported[0].Severity != n8n.SeverityDropped {
 		t.Errorf("issues = %+v, want the built-in tools named", own.Unsupported)
+	}
+}
+
+// The newest version of n8n's OpenAI model keeps the format in a group.
+func TestTheNewestOpenAIModelsFormatIsRead(t *testing.T) {
+	t.Parallel()
+	for asked, want := range map[string]struct {
+		format any
+		report []string
+	}{
+		`{"type":"json_object","verbosity":"medium"}`: {"json_object", []string{}},
+		`{"type":"json_object","verbosity":"low"}`:    {"json_object", []string{"dropped options.textFormat"}},
+		`{"type":"text"}`:                                {nil, []string{}},
+		`{"type":"text","verbosity":"low"}`:              {nil, []string{"dropped options.textFormat"}},
+		`{"type":"json_schema","schema":"{\"type\":1}"}`: {nil, []string{"dropped options.textFormat"}},
+	} {
+		model, own := importOne(t, "@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.3, `{"model":{"__rl":true,"mode":"list","value":"gpt-5-mini"},"options":{"textFormat":{"textOptions":`+asked+`}}}`)
+		options, _ := model.Parameters["options"].(map[string]any)
+		if options["responseFormat"] != want.format || !slices.Equal(namedFields(own), want.report) {
+			t.Errorf("%s: options %v, report %v, want %v and %v", asked, options, namedFields(own), want.format, want.report)
+		}
 	}
 }
