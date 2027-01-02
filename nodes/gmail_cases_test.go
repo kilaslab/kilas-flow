@@ -79,3 +79,39 @@ func TestGmailReplyToRecipientsOnlyNeedsOne(t *testing.T) {
 		t.Errorf("error = %v, want it to say which setting to change", err)
 	}
 }
+
+// What an expression gives is often no text.
+func TestGmailSendsWhatAnExpressionGives(t *testing.T) {
+	store := binaryStore(t)
+	file, err := store.Put("nota.txt", "text/plain", strings.NewReader("lunas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"s1"}`})
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       []string
+	}{
+		"a list of addresses": {map[string]any{"to": "={{ $json.to }}", "message": "x"}, []string{"To: a@toko.test, b@toko.test\r\n"}},
+		"a number as message": {map[string]any{"to": "a@toko.test", "message": "={{ $json.total }}"}, []string{"\r\n\r\n125000"}},
+		"a file named by a number": {map[string]any{"to": "a@toko.test", "message": "x", "options": map[string]any{
+			"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": float64(7)}}}}}, []string{"filename=nota.txt"}},
+		// The row as the form shows it, with its default, which a workflow
+		// written by hand or by n8n leaves out.
+		"a file row left as it comes": {map[string]any{"to": "a@toko.test", "message": "x", "options": map[string]any{
+			"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{}}}}}, []string{"filename=nota.txt"}},
+	} {
+		parameters := map[string]any{"operation": "send", "subject": "Nota", "emailType": "text"}
+		for key, value := range test.parameters {
+			parameters[key] = value
+		}
+		fake.run(t, parameters, workflow.Item{JSON: map[string]any{"to": []any{"a@toko.test", "b@toko.test"}, "total": float64(125000)},
+			Binary: map[string]workflow.BinaryRef{"data": file, "7": file}}, store)
+		raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+		for _, want := range test.want {
+			if !strings.Contains(raw, want) {
+				t.Errorf("%s: the mail lacks %q:\n%s", name, want, raw)
+			}
+		}
+	}
+}

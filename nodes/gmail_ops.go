@@ -46,6 +46,8 @@ const (
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
+	// gmailAttachmentDefault is the file a row of Attachments names by itself.
+	gmailAttachmentDefault = "data"
 )
 
 // gmailMessageID is the message (or draft) the operation acts on: the
@@ -635,7 +637,12 @@ func gmailAttachmentProperties(options map[string]any) []string {
 	properties := []string{}
 	for _, entry := range entries {
 		row, _ := entry.(map[string]any)
-		properties = append(properties, splitBinaryList(textValue(row["property"], ""))...)
+		name, set := row["property"]
+		if !set {
+			// The form shows the default, which a file of n8n's leaves out.
+			name = gmailAttachmentDefault
+		}
+		properties = append(properties, splitBinaryList(textValue(name, ""))...)
 	}
 	return properties
 }

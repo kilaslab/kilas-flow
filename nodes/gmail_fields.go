@@ -174,7 +174,7 @@ func gmailOptionFields() []node.PropertyDefinition {
 		{Key: "attachmentsUi", Label: "Attachments", Kind: node.PropertyFixedCollection, VisibleWhen: written,
 			TypeOptions: &node.TypeOptions{MultipleValues: true},
 			Groups: []node.PropertyGroup{{Key: "attachmentsBinary", Label: "Attachment", Fields: []node.PropertyDefinition{
-				{Key: "property", Label: "Binary property", Kind: node.PropertyString, Default: "data",
+				{Key: "property", Label: "Binary property", Kind: node.PropertyString, Default: gmailAttachmentDefault,
 					Description: "The name of the item's file to attach. Separate several with commas."},
 			}}}},
 		{Key: "ccList", Label: "CC", Kind: node.PropertyString, Description: "Copies go to these addresses, separated by commas.", VisibleWhen: written},
