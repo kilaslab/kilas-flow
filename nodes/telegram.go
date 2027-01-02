@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -162,6 +163,7 @@ func telegramTrigger() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		Validate:       validateTelegramTrigger,
+		ValidateNew:    validateTelegramRestrictions,
 	}
 }
 
@@ -267,19 +269,15 @@ func TelegramFilter(delivery webhook.Delivery) (bool, string) {
 	if !ok {
 		return true, ""
 	}
-	chats := telegramIDSet(delivery.Binding.Parameters, "chatIds")
-	users := telegramIDSet(delivery.Binding.Parameters, "userIds")
-	if len(chats) == 0 && len(users) == 0 {
-		return true, ""
-	}
-
-	if len(chats) > 0 {
+	chats, someChats := telegramIDSet(delivery.Binding.Parameters, "chatIds")
+	users, someUsers := telegramIDSet(delivery.Binding.Parameters, "userIds")
+	if someChats {
 		id, found := telegramChatID(update)
 		if !found || !chats[id] {
 			return false, fmt.Sprintf("chat %s is not in this trigger's allowed chat ids", telegramOrUnknown(id, found))
 		}
 	}
-	if len(users) > 0 {
+	if someUsers {
 		id, found := telegramUserID(update)
 		if !found || !users[id] {
 			return false, fmt.Sprintf("user %s is not in this trigger's allowed user ids", telegramOrUnknown(id, found))
@@ -295,17 +293,45 @@ func telegramOrUnknown(id string, found bool) string {
 	return id
 }
 
-// telegramIDSet reads a comma-separated restriction list from the collection.
-func telegramIDSet(parameters map[string]any, key string) map[string]bool {
+// telegramIDSet reads a restriction from the collection: IDs separated by
+// commas, one ID as a number, or a list. restricted is false only when none is
+// set; one that cannot be read lets nobody in.
+func telegramIDSet(parameters map[string]any, key string) (ids map[string]bool, restricted bool) {
 	additional, _ := parameters["additionalFields"].(map[string]any)
-	raw, _ := additional[key].(string)
-	ids := map[string]bool{}
-	for _, entry := range strings.Split(raw, ",") {
-		if trimmed := strings.TrimSpace(entry); trimmed != "" {
-			ids[trimmed] = true
+	ids = map[string]bool{}
+	var entries []any
+	switch typed := additional[key].(type) {
+	case nil:
+		return ids, false
+	case []any:
+		entries = typed
+	case string, float64, int64, json.Number:
+		entries = []any{typed}
+	default:
+		return ids, true
+	}
+	for _, entry := range entries {
+		for _, id := range strings.Split(textValue(entry, ""), ",") {
+			if trimmed := strings.TrimSpace(id); trimmed != "" {
+				ids[trimmed] = true
+			}
 		}
 	}
-	return ids
+	return ids, len(ids) > 0
+}
+
+// validateTelegramRestrictions refuses a restriction that nobody would pass.
+func validateTelegramRestrictions(n workflow.Node) error {
+	additional, _ := n.Parameters["additionalFields"].(map[string]any)
+	for key, label := range map[string]string{"chatIds": "Restrict to chat IDs", "userIds": "Restrict to user IDs"} {
+		value := additional[key]
+		text, _ := value.(string)
+		ids, restricted := telegramIDSet(n.Parameters, key)
+		if strings.Contains(text, "{{") || restricted && len(ids) == 0 {
+			return fmt.Errorf("%s cannot be an expression: the trigger reads it before there is a run. Write the IDs out, separated by commas", label)
+		}
+	}
+	return nil
 }
 
 // telegramChatID finds the chat an update belongs to.
