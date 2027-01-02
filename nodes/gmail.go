@@ -986,8 +986,8 @@ func gmailLeftOut(ir workflow.IRNode, raw map[string]any) bool {
 	return slices.Contains(labels, "SPAM") || slices.Contains(labels, "TRASH")
 }
 
-// gmailOwnMail is true for a draft, and for a message this mailbox sent, unless
-// the trigger's filters ask for them. A new message is one of these as much as one
+// gmailOwnMail is true for a draft, for mail set to go out later, and for a message
+// this mailbox sent, unless the trigger's filters ask for them. A new message is one of these as much as one
 // that arrives: a workflow that answers every new mail would answer its own answer
 // at the next poll, and that one at the next. Mail somebody sends to themselves is
 // in the inbox as well, and counts as arrived.
@@ -997,6 +997,9 @@ func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	labels, search := stringList(raw["labelIds"]), gmailQuery(ir, time.UTC)
 	ids, _ := gmailFilterLabels(filters)
+	if slices.Contains(labels, "SCHEDULED") {
+		return !gmailAsksForScheduled.MatchString(search)
+	}
 	if slices.Contains(labels, "DRAFT") {
 		return !slices.Contains(ids, "DRAFT") && !boolValue(filters["includeDrafts"]) && !gmailAsksForDrafts.MatchString(search)
 	}
@@ -1030,6 +1033,8 @@ const (
 var (
 	gmailAsksForSent   = regexp.MustCompile(gmailTerm + `((in|is|label):["(]*sent|from:["(]*me)` + gmailTermEnd)
 	gmailAsksForDrafts = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*drafts?` + gmailTermEnd)
+	// Mail set to go out later: a search finds it by this name.
+	gmailAsksForScheduled = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*scheduled` + gmailTermEnd)
 )
 
 type gmailListedMessage struct {
@@ -1049,6 +1054,9 @@ func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller
 	if from > 0 {
 		// The bound comes first, where nothing the user wrote can reach it.
 		after := fmt.Sprintf("after:%d", from)
+		if !gmailAsksForScheduled.MatchString(q) {
+			after += " -in:scheduled"
+		}
 		if q != "" {
 			after += " (" + q + ")"
 		}

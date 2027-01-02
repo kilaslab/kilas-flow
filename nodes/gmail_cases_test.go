@@ -1,11 +1,14 @@
 package nodes_test
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // sentHeader is one header of a mail as sent, on one line.
@@ -113,5 +116,43 @@ func TestGmailSendsWhatAnExpressionGives(t *testing.T) {
 				t.Errorf("%s: the mail lacks %q:\n%s", name, want, raw)
 			}
 		}
+	}
+}
+
+// Mail that somebody set to go out later is in the mailbox already. It has not
+// arrived, and nothing to answer.
+func TestGmailTriggerLeavesScheduledMailOut(t *testing.T) {
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       []string
+	}{
+		"every new mail":       {nil, []string{"customer"}},
+		"a search":             {map[string]any{"q": "pesanan"}, []string{"customer"}},
+		"scheduled, asked for": {map[string]any{"q": "in:scheduled"}, []string{"later", "customer"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mailbox := newGmailMailbox(t)
+			mailbox.add("old", "INBOX")
+			claim := gmailTriggerClaim(&fakeGmail{t: t, server: mailbox.server}, test.parameters)
+			claim.Cursor.Cursor = ""
+			var started []string
+			for round := range 2 {
+				items, next, err := nodes.NewGmailPoller(allowing(mailbox.server)).Poll(context.Background(), claim)
+				if err != nil {
+					t.Fatalf("poll %d: %v", round, err)
+				}
+				claim.Cursor.Cursor = next
+				for _, item := range items {
+					started = append(started, item.JSON["id"].(string))
+				}
+				if round == 0 {
+					mailbox.add("later", "SCHEDULED")
+					mailbox.add("customer", "INBOX", "UNREAD")
+				}
+			}
+			if !slices.Equal(started, test.want) {
+				t.Errorf("the workflow ran for %v, want %v", started, test.want)
+			}
+		})
 	}
 }
