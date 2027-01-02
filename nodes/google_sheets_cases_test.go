@@ -239,3 +239,304 @@ func TestSheetsTakesTheLinksThatBrowsersGive(t *testing.T) {
 		}
 	}
 }
+
+// --- What was right already -----------------------------------------------------
+
+func TestSheetsReadKeepsZeroAndFalseAndNamesWhatHasNoHeading(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5,
+		sheetsRow("item", "sisa", "aktif"),
+		sheetsRow("kopi", 0.0, false, "rak 3"),
+		sheetsRow("teh"),
+	)
+	wantJSON(t, "rows", jsonOf(setup.run(t, sheetsParams("read", nil), nil)), []any{
+		map[string]any{"row_number": 2, "item": "kopi", "sisa": 0, "aktif": false, "col_4": "rak 3"},
+		map[string]any{"row_number": 3, "item": "teh", "sisa": "", "aktif": "", "col_4": ""},
+	})
+}
+
+func TestSheetsFiltersOfWhichOneMayFitGiveARowOnce(t *testing.T) {
+	for name, test := range map[string]struct {
+		first bool
+		want  []any
+	}{
+		"every match":    {false, []any{"TK-2", "TK-1"}},
+		"the first only": {true, []any{"TK-2"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := newSheetsSetup(t)
+			setup.shopTab()
+			output := setup.run(t, sheetsParams("read", map[string]any{
+				"filtersUI":      sheetsFilters("total", 0.0, "paid", "FALSE", "order", "TK-1"),
+				"combineFilters": "OR", "options": map[string]any{"returnFirstMatch": test.first},
+			}), nil)
+			wantJSON(t, "orders", sheetsOrders(jsonOf(output)), test.want)
+		})
+	}
+}
+
+func TestSheetsReadNamesAHeaderRowThatCannotBe(t *testing.T) {
+	for name, test := range map[string]struct {
+		header, data any
+		want         string
+	}{
+		"below the last row": {9.0, 10.0, "header row 9"},
+		"below the data":     {3.0, 2.0, "first data row 2 comes before the header row 3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := newSheetsSetup(t)
+			setup.shopTab()
+			_, err := setup.runErr(sheetsParams("read", map[string]any{"options": map[string]any{"dataLocationOnSheet": map[string]any{"values": map[string]any{
+				"rangeDefinition": "specifyRange", "headerRow": test.header, "firstDataRow": test.data,
+			}}}}), nil)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+// A title is part of an address: each of these characters would end it or start another
+// part of it.
+func TestSheetsReachesATabWhoseTitleHoldsAnything(t *testing.T) {
+	for _, title := range []string{"Q3/Pesanan", "50% off?", "A#1 & B+C", "Budi's 'toko'!", "注文 – été", "A1:B2", "../Arsip"} {
+		t.Run(title, func(t *testing.T) {
+			setup := newSheetsSetup(t)
+			setup.fake.addTab(4, title, 5, sheetsRow("order", "status"), sheetsRow("TK-1", "baru"))
+			sheet := func(extra map[string]any) map[string]any {
+				extra["sheetName"] = sheetsLocator("name", title)
+				return extra
+			}
+			columns := columnsParam("defineBelow", map[string]any{"order": sheetsExpr("{{ $json.order }}"), "status": "kirim"}, "order")
+			setup.run(t, sheetsParams("appendOrUpdate", sheet(map[string]any{"columns": columns})), sheetItems(map[string]any{"order": "TK-1"}, map[string]any{"order": "TK-2"}))
+			output := setup.run(t, sheetsParams("read", sheet(map[string]any{})), nil)
+			wantJSON(t, "rows", jsonOf(output), []any{
+				map[string]any{"row_number": 2, "order": "TK-1", "status": "kirim"}, map[string]any{"row_number": 3, "order": "TK-2", "status": "kirim"},
+			})
+			setup.run(t, sheetsParams("clear", sheet(map[string]any{})), nil)
+			if rows := setup.fake.snapshot(title); len(rows) != 0 {
+				t.Errorf("the sheet holds %v after a clear", rows)
+			}
+		})
+	}
+}
+
+func TestSheetsWritesManyRowsAtOnceAndNoneForNone(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 3, sheetsRow("order"))
+	params := sheetsParams("append", map[string]any{"columns": columnsParam("defineBelow", map[string]any{"order": sheetsExpr("TK-{{ $json.n }}")})})
+	if output := setup.run(t, params, []workflow.Item{}); len(output) != 0 || len(setup.fake.calls) != 0 {
+		t.Fatalf("no items gave %v with the calls\n%s", output, setup.fake.callLog())
+	}
+	items := []map[string]any{}
+	for index := range 250 {
+		items = append(items, map[string]any{"n": float64(index)})
+	}
+	output := setup.run(t, params, sheetItems(items...))
+	rows := setup.fake.snapshot("Sheet1")
+	if len(output) != 250 || len(rows) != 251 || rows[250][0] != "TK-249" {
+		t.Errorf("%d items out and %d rows, the last %v", len(output), len(rows), rows[len(rows)-1])
+	}
+	// The tabs, the values, the rows that the sheet lacks, and the rows.
+	if len(setup.fake.calls) != 4 {
+		t.Errorf("calls:\n%s\nwant four", setup.fake.callLog())
+	}
+}
+
+// What the first item holds names the columns of an empty sheet, whatever was mapped, and
+// the row number that a read put into it is no column.
+func TestSheetsAnEmptySheetTakesItsColumnsFromTheItem(t *testing.T) {
+	for _, operation := range []string{"append", "appendOrUpdate"} {
+		for _, mode := range []string{"defineBelow", "autoMapInputData"} {
+			t.Run(operation+" "+mode, func(t *testing.T) {
+				setup := newSheetsSetup(t)
+				setup.fake.addTab(0, "Sheet1", 0)
+				input := sheetItems(map[string]any{"row_number": 3.0, "item": "kopi", "sisa": 4.0})
+				output := setup.run(t, sheetsParams(operation, map[string]any{"columns": columnsParam(mode, map[string]any{"item": "x"}, "item")}), input)
+				expectGrid(t, setup, sheetsRow("item", "sisa"), sheetsRow("kopi", 4.0))
+				expectJSON(t, output, input[0].JSON)
+			})
+		}
+	}
+}
+
+func TestSheetsAppendOrUpdateOptions(t *testing.T) {
+	auto := columnsParam("autoMapInputData", map[string]any{}, "item")
+	stock := func() *sheetsSetup {
+		setup := newSheetsSetup(t)
+		setup.fake.addTab(0, "Sheet1", 1, sheetsRow("item", "sisa"), sheetsRow("kopi", 4.0))
+		return setup
+	}
+	items := func() []workflow.Item {
+		return sheetItems(map[string]any{"item": "kopi", "sisa": 3.0, "rak": "B"}, map[string]any{"item": "teh", "sisa": 9.0, "rak": "C"})
+	}
+	t.Run("a field without a column makes one", func(t *testing.T) {
+		setup := stock()
+		setup.run(t, sheetsParams("appendOrUpdate", map[string]any{"columns": auto}), items())
+		expectGrid(t, setup, sheetsRow("item", "sisa", "rak"), sheetsRow("kopi", 3.0, "B"), sheetsRow("teh", 9.0, "C"))
+	})
+	t.Run("or is left out", func(t *testing.T) {
+		setup := stock()
+		setup.run(t, sheetsParams("appendOrUpdate", map[string]any{"columns": auto, "options": map[string]any{"handlingExtraData": "ignoreIt"}}), items())
+		expectGrid(t, setup, sheetsRow("item", "sisa"), sheetsRow("kopi", 3.0), sheetsRow("teh", 9.0))
+	})
+	t.Run("or is an error before anything is written", func(t *testing.T) {
+		setup := stock()
+		_, err := setup.runErr(sheetsParams("appendOrUpdate", map[string]any{"columns": auto, "options": map[string]any{"handlingExtraData": "error"}}), items())
+		if err == nil || !strings.Contains(err.Error(), "rak") || len(setup.fake.callsMatching(`^(PUT|POST) `)) != 0 {
+			t.Errorf("error = %v, want the field named and no write\n%s", err, setup.fake.callLog())
+		}
+	})
+	t.Run("Google's own append, without making room first", func(t *testing.T) {
+		setup := stock()
+		setup.run(t, sheetsParams("appendOrUpdate", map[string]any{"columns": auto, "options": map[string]any{"handlingExtraData": "ignoreIt", "useAppend": true}}), items())
+		expectGrid(t, setup, sheetsRow("item", "sisa"), sheetsRow("kopi", 3.0), sheetsRow("teh", 9.0))
+		if len(setup.fake.callsMatching(`:append$`)) != 1 || len(setup.fake.callsMatching(`doc-1:batchUpdate$`)) != 0 {
+			t.Errorf("calls:\n%s\nwant one append and no rows added for it", setup.fake.callLog())
+		}
+	})
+	t.Run("rows above the first data row match nothing", func(t *testing.T) {
+		setup := newSheetsSetup(t)
+		setup.fake.addTab(0, "Sheet1", 5, sheetsRow("Stok"), sheetsRow(), sheetsRow("item", "sisa"), sheetsRow("kopi", "contoh"), sheetsRow("kopi", 4.0))
+		setup.run(t, sheetsParams("appendOrUpdate", map[string]any{
+			"columns": columnsParam("defineBelow", map[string]any{"item": "kopi", "sisa": 2.0}, "item"),
+			"options": map[string]any{"locationDefine": map[string]any{"values": map[string]any{"headerRow": "3", "firstDataRow": "5"}}},
+		}), nil)
+		expectGrid(t, setup, sheetsRow("Stok"), sheetsRow(), sheetsRow("item", "sisa"), sheetsRow("kopi", "contoh"), sheetsRow("kopi", 2.0))
+	})
+}
+
+func TestSheetsUpdateWritesTheCellsThatAreMapped(t *testing.T) {
+	// 28 columns, so that the last are AA and AB.
+	header, row := []any{"id"}, []any{"7"}
+	for index := 1; index < 26; index++ {
+		header, row = append(header, fmt.Sprintf("kolom %d", index)), append(row, "-")
+	}
+	header, row = append(header, `Harga "Rp" [net].1`, "catatan"), append(row, "9", "lama")
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, header, row)
+	setup.fake.tab("Sheet1").colCount = 28
+	output := setup.run(t, sheetsParams("update", map[string]any{"columns": columnsParam("defineBelow", map[string]any{
+		"id": sheetsExpr("{{ $json.id }}"), `Harga "Rp" [net].1`: map[string]any{"jumlah": 5.0}, "kolom 1": sheetsExpr("{{ $json.none }}"), "kolom 2": "",
+	}, "id")}), sheetItems(map[string]any{"id": "7"}))
+	// What has no value empties its cell; what isn't mapped stays.
+	wantJSON(t, "cells sent", setup.fake.callsMatching(`values:batchUpdate$`)[0].Body["data"], []any{
+		map[string]any{"range": "'Sheet1'!B2", "values": []any{[]any{""}}},
+		map[string]any{"range": "'Sheet1'!C2", "values": []any{[]any{""}}},
+		map[string]any{"range": "'Sheet1'!AA2", "values": []any{[]any{`{"jumlah":5}`}}},
+	})
+	if kept := setup.fake.snapshot("Sheet1")[1][27]; kept != "lama" {
+		t.Errorf("the cell that isn't mapped holds %v", kept)
+	}
+	wantJSON(t, "output", jsonOf(output), []any{map[string]any{"id": "7", "kolom 1": "", "kolom 2": "", `Harga "Rp" [net].1`: map[string]any{"jumlah": 5}}})
+}
+
+func TestSheetsCountsColumnsPastZ(t *testing.T) {
+	for letter, want := range map[string][2]float64{"Z": {25, 27}, "AZ": {51, 53}, "zz": {701, 703}, "AAA": {702, 704}} {
+		fake := newStructureGoogle(t)
+		fake.answer("GET /v4/spreadsheets/doc-1", http.StatusOK, twoTabs)
+		fake.answer("POST /v4/spreadsheets/doc-1:batchUpdate", http.StatusOK, `{"replies":[{}]}`)
+		fake.answer("POST /v4/spreadsheets/doc-1/values/'Sheet1'!"+map[string]string{"Z": "Z:AA", "AZ": "AZ:BA", "zz": "ZZ:AAA", "AAA": "AAA:AAB"}[letter]+":clear", http.StatusOK, `{}`)
+		if _, err := runStructure(t, fake, sheetsParams("delete", map[string]any{"toDelete": "columns", "startIndex": letter, "numberToDelete": 2.0})); err != nil {
+			t.Fatal(err)
+		}
+		wantJSON(t, letter, fake.sent()[1].Body, map[string]any{"requests": []any{map[string]any{"deleteDimension": map[string]any{"range": map[string]any{
+			"sheetId": 0, "dimension": "COLUMNS", "startIndex": want[0], "endIndex": want[1],
+		}}}}})
+		if _, err := runStructure(t, fake, sheetsParams("clear", map[string]any{"clear": "specificColumns", "startIndex": letter, "columnsToDelete": 2.0})); err != nil {
+			t.Errorf("clear from %s: %v", letter, err)
+		}
+	}
+}
+
+func TestSheetsDeletesASpreadsheetForEachItem(t *testing.T) {
+	fake := newStructureGoogle(t)
+	for _, id := range []string{"lama-1", "lama-2", "lama-3"} {
+		fake.answer("DELETE /drive/v3/files/"+id, http.StatusNoContent, "")
+	}
+	output, err := runStructure(t, fake, map[string]any{"resource": "spreadsheet", "operation": "deleteSpreadsheet", "documentId": sheetsLocator("id", sheetsExpr("{{ $json.id }}"))},
+		map[string]any{"id": "lama-1"}, map[string]any{"id": "lama-2"}, map[string]any{"id": "lama-3"})
+	if err != nil || len(output) != 3 || output[2].Paired.ItemIndex != 2 {
+		t.Fatalf("output = %+v, error = %v, want an answer for each", output, err)
+	}
+	for index, call := range fake.sent() {
+		if want := fmt.Sprintf("/drive/v3/files/lama-%d", index+1); call.Path != want {
+			t.Errorf("call %d = %s, want %s", index, call.Path, want)
+		}
+	}
+}
+
+// --- The trigger ----------------------------------------------------------------
+
+func TestSheetsTriggerStartsBelowTheHeaderRow(t *testing.T) {
+	for name, test := range map[string]struct {
+		firstDataRow any
+		want         []any
+	}{
+		"where the settings say":                    {7.0, []any{"c", "d"}},
+		"or right below it, when they say above it": {4.0, []any{"b", "c", "d"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := newTriggerSetup(t)
+			tab := setup.fake.addTab(0, "Sheet1", 100, sheetsRow("Pesanan"), sheetsRow(), sheetsRow(), sheetsRow(), sheetsRow("order"))
+			node := triggerNode("rowAdded", map[string]any{"dataLocationOnSheet": map[string]any{"values": map[string]any{
+				"rangeDefinition": "specifyRange", "headerRow": 5.0, "firstDataRow": test.firstDataRow,
+			}}})
+			setup.poll(t, node)
+			tab.rows = append(tab.rows, sheetsRow("b"), sheetsRow("c"), sheetsRow("d"))
+			wantJSON(t, "new orders", sheetsOrders(setup.poll(t, node)), test.want)
+		})
+	}
+}
+
+func TestSheetsTriggerReadsAnEmptyRowThatIsFilledInAsAdded(t *testing.T) {
+	for event, want := range map[string][]any{
+		"rowUpdate": {},
+		"anyUpdate": {map[string]any{"row_number": 3, "change_type": "added", "order": "TK-2"}},
+	} {
+		t.Run(event, func(t *testing.T) {
+			setup := newTriggerSetup(t)
+			tab := setup.fake.addTab(0, "Sheet1", 100, sheetsRow("order"), sheetsRow("TK-1"), sheetsRow(""), sheetsRow("TK-3"))
+			setup.poll(t, triggerNode(event, nil))
+			tab.rows[2] = sheetsRow("TK-2")
+			wantJSON(t, "rows", setup.poll(t, triggerNode(event, nil)), want)
+		})
+	}
+}
+
+func TestSheetsTriggerReportsARowThatGetsACellInANewColumn(t *testing.T) {
+	setup := newTriggerSetup(t)
+	tab := setup.fake.addTab(0, "Sheet1", 100, sheetsRow("order"), sheetsRow("TK-1"), sheetsRow("TK-2"))
+	setup.poll(t, triggerNode("anyUpdate", nil))
+	tab.rows[0], tab.rows[2] = sheetsRow("order", "kurir"), sheetsRow("TK-2", "JNE")
+	wantJSON(t, "rows", setup.poll(t, triggerNode("anyUpdate", nil)), []any{
+		map[string]any{"row_number": 3, "change_type": "updated", "order": "TK-2", "kurir": "JNE"},
+	})
+}
+
+// By name, what an item lacks or has as null is left as it is in the sheet, and a column
+// without a heading takes nothing.
+func TestSheetsAutomaticColumnsLeaveWhatTheItemDoesNotSay(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, sheetsRow("", "item", "sisa", "rak"), sheetsRow("*", "kopi", 4.0, "B"))
+	setup.run(t, sheetsParams("update", map[string]any{"columns": columnsParam("autoMapInputData", map[string]any{}, "item")}),
+		sheetItems(map[string]any{"item": "kopi", "sisa": 0.0, "rak": nil}))
+	expectGrid(t, setup, sheetsRow("", "item", "sisa", "rak"), sheetsRow("*", "kopi", 0.0, "B"))
+}
+
+func TestSheetsReadsAShortColorAndRefusesATextAsATabsNumber(t *testing.T) {
+	fake := newStructureGoogle(t)
+	fake.answer("POST /v4/spreadsheets/doc-1:batchUpdate", http.StatusOK, `{"replies":[{"addSheet":{"properties":{"sheetId":7}}}]}`)
+	if _, err := runStructure(t, fake, map[string]any{"operation": "create", "documentId": sheetsLocator("id", "doc-1"), "options": map[string]any{"tabColor": "f0c"}}); err != nil {
+		t.Fatal(err)
+	}
+	wantJSON(t, "the tab", fake.sent()[0].Body, map[string]any{"requests": []any{map[string]any{"addSheet": map[string]any{
+		"properties": map[string]any{"tabColor": map[string]any{"red": 1, "green": 0, "blue": 0.8}},
+	}}}})
+	for _, value := range []string{"abc", "gid=abc"} {
+		_, err := runStructure(t, fake, map[string]any{"operation": "read", "documentId": sheetsLocator("id", "doc-1"), "sheetName": sheetsLocator("id", value)})
+		if err == nil || !strings.Contains(err.Error(), "is not a tab id") || len(fake.sent()) != 1 {
+			t.Errorf("%s: error = %v, want it refused before a call", value, err)
+		}
+	}
+}
