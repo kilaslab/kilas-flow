@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3, 4, 5, 6]
+        before: ['true', 'true ', 'true  ', 'true   ', 'sync; sleep 40', 'sync; sleep 40 ', 'sync; sleep 40  ', 'python3 -c "b=bytearray(3<<30)"', 'python3 -c "b=bytearray(3<<30)" ', 'python3 -c "b=bytearray(3<<30)"  ']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -20,6 +20,11 @@ jobs:
       - run: make resilience-build
       - run: |
           lscpu | grep "Model name"
-          for i in 1 2 3; do
-            bin/resilience faults -bin bin/kilasflow-resilience -only memory-silent -pg-bin /usr/lib/postgresql/16/bin -work-dir /tmp/work$i | grep "SLOW\|DISK\|CPU\|ALL\|at most\|FAIL\|want" || true
-          done
+          ${{ matrix.before }}
+          grep "Dirty\|Writeback:" /proc/meminfo
+          ( for i in $(seq 1 60); do
+              p=$(pgrep -f "kilasflow-resilience --config" | head -1)
+              [ -n "$p" ] && echo "STAT $(date +%M:%S.%1N) io $(awk 'NR==1{print $5}' /proc/pressure/io) mem $(awk 'NR==1{print $5}' /proc/pressure/memory) cpu $(awk 'NR==1{print $5}' /proc/pressure/cpu) srv $(awk '{print "min",$10,"maj",$12,"u",$14,"s",$15}' /proc/$p/stat) $(grep 'write_bytes' /proc/$p/io | head -1) disk $(awk '$3=="sda"||$3=="nvme0n1"{print $3,$8,$11,$13}' /proc/diskstats | tr '\n' ' ')"
+              sleep 0.5
+            done ) &
+          bin/resilience faults -bin bin/kilasflow-resilience -only memory-silent -pg-bin /usr/lib/postgresql/16/bin -work-dir /tmp/work1 | grep "SLOW\|DISK\|CPU\|ALL\|at most\|FAIL\|want" || true
