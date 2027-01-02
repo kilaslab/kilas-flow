@@ -7,8 +7,9 @@ The **Code (Python)** node (`kilasflow.pyCode`) runs Python that you write, with
 standard library.
 
 :::caution[Experiment]
-Python is off until you switch it on, and what it can do may still change. For a step you
-depend on, [JavaScript](/guides/code-javascript/) is the safer choice.
+Python is off until you switch it on. Nobody independent has reviewed its security yet, so
+switch it on only where you trust everyone who can edit workflows. What it can do may still
+change. For a step you depend on, [JavaScript](/guides/code-javascript/) is the safer choice.
 :::
 
 This code groups orders by customer:
@@ -87,8 +88,9 @@ node](/guides/code-javascript/#when-the-code-fails).
   variables, as in n8n's own Python. Of n8n's older names, `_input`, `_json` and
   `item.json.name` work.
 
-It is CPython 3.14.6, built into the server. The version changes when the
-[library](https://github.com/goccy/go-python) we build on has a newer one.
+It is CPython 3.14.6, built into the server, without the security fixes of later 3.14
+releases. The version changes when the [library](https://github.com/goccy/go-python) we build
+on has a newer one.
 
 Most code takes about as long as the same code in the JavaScript node. Long loops over numbers
 take several times as long.

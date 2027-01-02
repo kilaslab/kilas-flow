@@ -1544,7 +1544,9 @@ type Code struct {
 	JavaScriptWorkerGID int `koanf:"javascript_worker_gid"`
 
 	// PythonEnabled runs Python Code nodes, including the ones imported from
-	// n8n. It is an experiment: what it can do may still change. Python has its
+	// n8n. It is an experiment: what it can do may still change, and nobody
+	// independent has reviewed its security yet, so switch it on only where you
+	// trust everyone who can edit workflows. Python has its
 	// standard library, and no pip, network, files or threads. It is there for the
 	// server's own workspace alone, never for another tenant or an embed
 	// session. It runs on Linux only, and only where the kernel grants a worker

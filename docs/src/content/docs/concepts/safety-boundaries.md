@@ -235,6 +235,9 @@ worker user with PID, network and IPC namespaces. Without them Python does not r
 says so. Each run starts from a clean copy of the interpreter, and a worker never runs two tenants'
 code.
 
+It is an experiment, and nobody independent has reviewed its security yet. Switch it on only where
+you trust everyone who can edit workflows.
+
 ## Coding Agent and Execute Command
 
 [Coding Agent](/guides/coding-agent/#what-keeps-an-agent-in-its-place) runs Claude Code or
