@@ -337,6 +337,9 @@ func (e *evaluator) inScope(names []string, run func(here *scope) error) error {
 func (e *evaluator) apart(body apartNode) (value any, err error) {
 	args := e.vars
 	err = e.inScope(body.names, func(here *scope) error {
+		if e.ctx.tracer != nil {
+			here.origins = args.origins
+		}
 		for index, pattern := range body.patterns {
 			if pattern == nil {
 				continue
@@ -485,6 +488,9 @@ func (e *evaluator) statement(statement node, here *scope) (value any, returned 
 	case declareNode:
 		if value, err = e.eval(typed.value); err != nil {
 			return nil, false, err
+		}
+		if e.ctx.tracer != nil {
+			e.ctx.tracer.note(here, typed.to.names(nil))
 		}
 		return nil, false, e.bind(typed.to, value, here)
 	case returnNode:

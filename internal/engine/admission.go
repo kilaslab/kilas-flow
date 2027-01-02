@@ -110,10 +110,15 @@ func (shortage *shortage) add(record execution.Record, need int64, since time.Ti
 	return run
 }
 
-// tell notes that there is room for a run.
-func (shortage *shortage) tell(run *putBackRun) {
+// tell notes that there is room for a run, if it still waits. It may have begun and have
+// been put back once more since the caller noted it, and what is known of it then counts.
+func (shortage *shortage) tell(id string) {
 	shortage.mu.Lock()
 	defer shortage.mu.Unlock()
+	run := shortage.runs[id]
+	if run == nil {
+		return
+	}
 	run.told = time.Now()
 	select {
 	case run.room <- struct{}{}:
@@ -350,7 +355,7 @@ func (service *Service) putBack(ctx context.Context, record execution.Record, ne
 	service.awaited.putBack(record.TenantID, record.ID)
 	run := service.shortage.add(record, need, service.turnedAway.of(record.ID).first)
 	service.memory.WhenRoom(run.id, need, run.since, func() {
-		service.shortage.tell(run)
+		service.shortage.tell(run.id)
 		service.Wake()
 	})
 	return queuedAgain, nil

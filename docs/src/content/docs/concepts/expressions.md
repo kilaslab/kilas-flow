@@ -41,6 +41,7 @@ through the items.
 | `$env.KEY` | An [environment variable](#environment-variables) the operator allows |
 | `$fromAI('name')` | A value the AI agent fills in, in a field of a tool |
 | `$tool.name`, `$tool.parameters` | The tool an agent wants to use, in a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs) |
+| `$response`, `$request`, `$pageCount` | The last answer, the last request and the pages so far, in an HTTP Request that [gets more pages](/guides/lists-in-pages/) |
 
 The [expression grammar](/reference/expression-grammar/) lists every name and function.
 
@@ -66,10 +67,24 @@ value fails the node:
 ```
 {{ $json.missing }}                →  null
 name: {{ $json.missing }}!         →  "name: !"
+name: {{ $json.emptied }}!         →  "name: !"     a field that is null
 {{ $json.missing.trim() }}         →  cannot read trim() of undefined
 {{ $json.missing?.trim() }}        →  null
 {{ ($json.missing ?? '').trim() }} →  ""
 ```
+
+A text that is JSON needs its `null`, such as the body of a request. A text counts as JSON if
+it begins with `{` or `[` and ends with `}` or `]`. There a field that is null stays `null`, but
+not between quotes. A field that does not exist is nothing there too, so write `?? null`:
+
+```
+{"note": {{ $json.emptied }}}          →  {"note": null}
+{"note": "{{ $json.emptied }}"}        →  {"note": ""}
+{"note": {{ $json.missing ?? null }}}  →  {"note": null}
+```
+
+A workflow saved before 0.2.0 writes the word `null` in any text, until you switch that off in its
+settings.
 
 So write `?.` or `??` before a function on a field that may be absent.
 
@@ -131,8 +146,10 @@ with an object:
 { "parameters": { "chatId": { "mode": "expression", "value": "{{ $json.from.id }}" } } }
 ```
 
-Without the mark, `{{ }}` is plain text. n8n marks an expression with a leading `=`
-instead, and import and export translate between the two:
+Without the mark, `{{ }}` is plain text: an If compares the braces and matches nothing.
+The editor points such a text out, and so do `workflow validate` and the answer of a save.
+n8n marks an expression with a leading `=` instead, and import and export translate
+between the two:
 
 ```json
 { "parameters": { "chatId": "={{ $json.from.id }}" } }

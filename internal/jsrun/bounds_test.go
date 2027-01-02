@@ -170,8 +170,8 @@ func TestTheUncheckedConstructorsAreOutOfReach(t *testing.T) {
 	} {
 		refusedQuickly(t, source, "one call may handle here")
 	}
-	_, err := runAll(t, newRunner(), "return [{ json: { n: new (/a/.constructor)('\\\\p{L}', 'u').test('é') } }]", nil)
-	if err == nil || !strings.Contains(err.Error(), "property escapes") {
+	_, err := runAll(t, newRunner(), "return [{ json: { n: new (/a/.constructor)('a', 'v').test('a') } }]", nil)
+	if err == nil || !strings.Contains(err.Error(), "the regular-expression flag") {
 		t.Errorf("Run() error = %v, want a regular expression built through /a/.constructor checked too", err)
 	}
 	expectJSON(t, strings.Join([]string{

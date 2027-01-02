@@ -104,6 +104,19 @@ When a batch does not come back, because a Filter dropped its items for example,
 there. `done` does not run, and neither does a Merge that waits for it. Turn on *Always output
 data* on that step to keep the loop going.
 
+Any step can read how far a Loop Over Items is, in an expression or in code, as
+`{{ $('Loop Over Items').context.noItemsLeft }}`:
+
+| `.context` | What it says |
+| --- | --- |
+| `currentRunIndex` | The batch it is on, from 0 |
+| `maxRunIndex` | How many batches there are |
+| `noItemsLeft` | `true` from the last batch on |
+| `done` | `true` once it gave its items to `done` |
+
+With a batch size of 1, `{{ $('Answer').item.json.text }}` reads what the step *Answer* of the loop gave
+in the round before.
+
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
 
@@ -120,7 +133,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
-| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0 whose results changed since. Its text says what the step still does. Switch it off for the results of a new step. |
 
 | On error | What happens |
 | --- | --- |
@@ -133,7 +146,8 @@ When a node continues, one failing item does not stop the others, and the run en
 message and the line.
 
 Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-workflow and Code
-in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
+in **Run Once for All Items** mode. There a failure is one for the whole call. On the **Error** output its item has
+the fields of the first input item, whichever of them was the cause. A Code node in
 that mode is not tried again when its own code failed.
 
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
@@ -178,10 +192,11 @@ reads its own settings at start.
 A sub-workflow that another one waits for ends at its own limit, or with the workflow that
 called it, whichever comes first.
 
-A run with little data that waits for an HTTP Request step or an AI model leaves its place to the next
-one after a moment, so slow services do not hold up other workflows. One server process has several
-hundred such runs under way at most, and fewer with little memory. Other steps keep the place of their
-run, and so does everything inside a transaction. If you set `execution.max_concurrent` yourself, runs
+A run with little data that waits for a service leaves its place to the next one after a moment, so
+slow services do not hold up other workflows. That goes for HTTP Request, AI models, mail and the app
+steps. One server process has several hundred such runs under way at most, and fewer with little
+memory. These keep their place: databases, scripts, everything inside a transaction, and a step that
+writes to a Google Sheets or Excel file, which one run does at a time. If you set `execution.max_concurrent` yourself, runs
 that wait count as well. Set it if a service of yours cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
@@ -203,7 +218,7 @@ Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
 | Wait node, *Resume* | It goes on when | Its output |
 | --- | --- | --- |
 | **After a time interval**, **At a specified time** | the time comes | The items it got |
-| **On webhook call** | something posts to `$execution.resumeUrl` | `{headers, params, query, body}` |
+| **On webhook call** | something calls `$execution.resumeUrl` with the *HTTP method* you chose, `POST` by default | `{headers, params, query, body}` |
 | **On form submitted**, with fields | somebody submits the form at `$execution.resumeFormUrl` | The fields |
 | **On form submitted**, without fields | somebody decides at `$execution.approvalUrl` | `{approved, respondedAt, decidedBy, note}` |
 
@@ -215,8 +230,13 @@ no host.
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
 - **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
-  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
-  embed session gets `403`. **Whoever has the link can answer.**
+  second link between the two pauses. A second call gets `409`, as does a call
+  after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
+- **A link for a click** needs *HTTP method* **GET**. Mail programs, chat apps and virus scanners
+  open links to preview them, and that ends the wait too. Whoever clicks it reads a short page that
+  says it was received; a program gets JSON. A person's answer is safer on a form
+  (`resumeFormUrl`) or the approval page, where only the button counts. Another method than the
+  one you chose gets `405`, and the run waits on. `HEAD` and `OPTIONS` never end a wait.
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
 - **After a restart** a wait that ended meanwhile is picked up within 10 seconds
@@ -224,9 +244,10 @@ no host.
 - **A workflow that another one waits for** cannot wait. [Start it in the
   background](#sub-workflows) instead.
 
-`GET /api/v1/executions/{id}` shows `resumeUrl` and `approvalUrl` while the run waits, but not
+`GET /api/v1/executions/{id}` shows `resumeUrl` with its `resumeMethod`, and `approvalUrl`, while the run waits, but not
 to an embed session or a [scoped key](/operate/tenants/#scoped-api-keys). `resumeAt` has the
 time a timer or your limit ends. `waitingQuestion` and `waitingChatMessage` have the open question.
+`GET` on `resumeUrl` with `/info` after it shows the kind of wait and when it expires, and never ends the wait.
 
 ## Sub-workflows
 
@@ -264,7 +285,8 @@ The API and the editor show credentials as `[redacted]`. **The database and its 
 what a caller sent to a trigger as it arrived**, headers included. See
 [Security](/operate/security/).
 
-**Runs are kept for good by default.** Set
+**Runs are kept for good by default**, except that a new server on SQLite [deletes the oldest ones
+when its disk runs low](/operate/deployment/#logs-and-stored-runs). Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
 with their files, once they have been finished that long, or
 [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep
@@ -365,6 +387,9 @@ results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 Events can be missed, and one with more than 1 KB of data can come without it. It then has
 `dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
+
+For a run that waits, a stream opened after a restart of the server starts with
+`execution.waiting`, without an event id.
 
 ### The AI call log
 

@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -108,6 +109,7 @@ func (executor *TelegramTriggerExecutor) download(ctx context.Context, ir workfl
 	if err != nil {
 		return fmt.Errorf("node %q: store the downloaded file: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -reference.Size)
 	item.Binary = workflow.WithFile(item.Binary, "data", reference)
 	return nil
 }
@@ -170,7 +172,7 @@ func (client *TelegramFileClient) get(ctx context.Context, target *url.URL) ([]b
 	if err != nil {
 		return nil, err
 	}
-	response, err := client.client.Do(request)
+	response, err := awaiting.Do(client.client, request)
 	if err != nil {
 		// A Bot API URL carries the bot token in its path, and the transport
 		// error prints the URL: only the scheme and host go on.

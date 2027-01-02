@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
@@ -161,6 +162,7 @@ func valueBytes(value any) (int, bool) {
 
 // checkValues refuses a value the database cannot take, before any SQL is
 // composed: one past the byte bound, and text PostgreSQL has no way to store.
+// A date for PostgreSQL is cut to its column's milliseconds here.
 func (e *Engine) checkValues(values map[string]any) error {
 	if err := checkValueSizes(values, e.limits.MaxValueBytes); err != nil {
 		return err
@@ -172,8 +174,18 @@ func (e *Engine) checkValues(values map[string]any) error {
 		if err := checkPostgresText(name, values[name]); err != nil {
 			return err
 		}
+		values[name] = postgresDate(values[name])
 	}
 	return nil
+}
+
+// postgresDate cuts a date to the milliseconds of a TIMESTAMPTZ(3). PostgreSQL rounds,
+// so the last microsecond of a day became the next day.
+func postgresDate(value any) any {
+	if at, ok := value.(time.Time); ok {
+		return at.Truncate(time.Millisecond)
+	}
+	return value
 }
 
 // checkPostgresText refuses text PostgreSQL does not store: with a NUL
@@ -249,6 +261,17 @@ func (e *Engine) checkRowRoom(tx *gorm.DB, table string, maximum, count int) err
 		return fmt.Errorf("datastore: %d more rows would take the table past the maximum %d", count, maximum)
 	}
 	return nil
+}
+
+// rowRoom is how many more rows the table takes until it holds maximum.
+func (e *Engine) rowRoom(tx *gorm.DB, table string, maximum int) (int, error) {
+	statement := "SELECT COUNT(*) FROM (SELECT 1 FROM " + quoteIdent(e.dialect(), table) + " LIMIT ?) AS held"
+	e.emit(statement)
+	var held int
+	if err := tx.Raw(statement, maximum).Scan(&held).Error; err != nil {
+		return 0, fmt.Errorf("datastore: count rows: %w", err)
+	}
+	return maximum - held, nil
 }
 
 // Usage is the observable size of one datastore: the exact row count and,

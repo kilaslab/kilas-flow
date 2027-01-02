@@ -177,9 +177,17 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("tools")
 	case ChainSummarizationType + " options.binaryDataKey":
 		return text("operationMode") != "nodeInputBinary"
-	case nodes.PostgresNodeType + " jsonColumns", "kilasflow.postgresTool jsonColumns", "kilasflow.mysql jsonColumns":
-		// n8n's node has one way, and the setting of an import is that one.
-		return text(field) == nodes.SQLJSONColumnsValues
+	case SummarizeNodeType + " separator":
+		// Nothing is joined.
+		return !slices.ContainsFunc(groupedRows(exported.Parameters["fieldsToSummarize"]), func(row any) bool {
+			column, _ := row.(map[string]any)
+			return column["aggregation"] == "concatenate"
+		})
+	case SummarizeNodeType + " emptyGroups":
+		return text(field) == nodes.SummarizeEmptyApart
+	case DateTimeToolNodeType + " includeInputFields":
+		// A tool answers with the result alone.
+		return true
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":

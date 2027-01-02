@@ -156,7 +156,23 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(unstopped)
 
 	var handle, path string
-	if onHost {
+	if onHost && found {
+		// A staging address has the same path on a workspace's host. It never falls
+		// through to the workspace's production endpoints: written like one, it
+		// is answered as one or not at all.
+		handle, path, _ = strings.Cut(rest, "/")
+		found = repository.IsStagingHandle(handle)
+	}
+	switch {
+	case onHost && found:
+		if tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle); err != nil || tenantID != hostTenant {
+			if err == nil {
+				err = errNotFound
+			}
+			router.refuse(w, err, "resolve staging handle")
+			return
+		}
+	case onHost:
 		// The host serves one workspace at its root: the whole path is the
 		// endpoint's, and the handle is that workspace's own, so no path on
 		// it reaches another workspace.
@@ -166,7 +182,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		handle, path = minted, strings.TrimPrefix(r.URL.EscapedPath(), "/")
-	} else {
+	default:
 		handle, path, _ = strings.Cut(rest, "/")
 	}
 	method := strings.ToUpper(r.Method)
@@ -184,27 +200,28 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	match, err := router.Resolve(r.Context(), tenantID, lookup, path)
+	side := sideOf(tenantID, handle)
+	match, err := router.Resolve(r.Context(), side, lookup, path)
 	var notAllowed *errMethod
 	switch {
 	case err == nil:
 	case errors.As(err, &notAllowed):
 		if method == http.MethodOptions {
-			router.preflight(w, r, tenantID, path, notAllowed.allowed)
+			router.preflight(w, r, side, path, notAllowed.allowed)
 			return
 		}
 		w.Header().Set("Allow", strings.Join(notAllowed.allowed, ", "))
 		problem(w, http.StatusMethodNotAllowed, "This endpoint does not answer "+method+".")
 		return
 	default:
-		if errors.Is(err, errNotFound) && router.serveDocs(w, r, tenantID, handle, method, path) {
+		if errors.Is(err, errNotFound) && !side.Staging && router.serveDocs(w, r, tenantID, handle, method, path) {
 			return
 		}
 		router.refuse(w, err, "match endpoint")
 		return
 	}
 	if router.remembers(match.Binding.Parameters) {
-		if routes, err := router.routesOf(r.Context(), tenantID); err == nil {
+		if routes, err := router.routesOf(r.Context(), side); err == nil {
 			router.fast.Put(handle, routes)
 		}
 	}
@@ -219,8 +236,19 @@ func (router *Router) serve(w http.ResponseWriter, r *http.Request, match Match)
 	router.pipeline.ServeEndpoint(w, r, match.Binding, params)
 }
 
+// Side is what one handle serves: a tenant's production endpoints, or the ones
+// it has on staging. No handle serves both.
+type Side struct {
+	TenantID string
+	Staging  bool
+}
+
+func sideOf(tenantID, handle string) Side {
+	return Side{TenantID: tenantID, Staging: repository.IsStagingHandle(handle)}
+}
+
 // Resolve matches a method and an escaped path (after the handle) to one of
-// the tenant's endpoints.
+// the endpoints of a side.
 //
 // Among the endpoints whose pattern matches and whose method is the one asked
 // for, the most specific wins: a literal segment beats a parameter at the
@@ -228,12 +256,12 @@ func (router *Router) serve(w http.ResponseWriter, r *http.Request, match Match)
 // than /users/:id. When patterns match but none on this method, the error
 // carries the methods that would have been answered, for a 405 and a
 // preflight.
-func (router *Router) Resolve(ctx context.Context, tenantID, method, path string) (Match, error) {
+func (router *Router) Resolve(ctx context.Context, side Side, method, path string) (Match, error) {
 	parts, ok := apiroute.SplitPath(path)
 	if !ok {
 		return Match{}, errNotFound
 	}
-	routes, err := router.routesOf(ctx, tenantID)
+	routes, err := router.routesOf(ctx, side)
 	if err != nil {
 		return Match{}, err
 	}
@@ -246,14 +274,18 @@ type route struct {
 	pattern apiroute.Pattern
 }
 
-func (router *Router) routesOf(ctx context.Context, tenantID string) ([]route, error) {
-	bindings, err := router.store.Endpoints(ctx, repository.TenantScope{ID: tenantID})
+func (router *Router) routesOf(ctx context.Context, side Side) ([]route, error) {
+	list := router.store.Endpoints
+	if side.Staging {
+		list = router.store.StagingEndpoints
+	}
+	bindings, err := list(ctx, repository.TenantScope{ID: side.TenantID})
 	if err != nil {
 		return nil, err
 	}
 	routes := make([]route, 0, len(bindings))
 	for _, binding := range bindings {
-		if binding.Endpoint == nil || binding.TenantID != tenantID {
+		if binding.Endpoint == nil || binding.TenantID != side.TenantID || binding.Staging != side.Staging {
 			continue
 		}
 		pattern, err := apiroute.ParseDisplay(binding.Endpoint.Version, binding.Endpoint.Pattern)
@@ -318,13 +350,13 @@ func allowHeader(methods map[string]bool) []string {
 // will use, so each endpoint's own allow-list decides for its own method. A
 // method no endpoint answers gets the methods and no origin, which the browser
 // reports as a refusal before it sends anything.
-func (router *Router) preflight(w http.ResponseWriter, r *http.Request, tenantID, path string, allowed []string) {
+func (router *Router) preflight(w http.ResponseWriter, r *http.Request, side Side, path string, allowed []string) {
 	requested := strings.ToUpper(strings.TrimSpace(r.Header.Get("Access-Control-Request-Method")))
 	if requested == http.MethodHead {
 		requested = http.MethodGet
 	}
 	if requested != "" && router.cors != nil {
-		if match, err := router.Resolve(r.Context(), tenantID, requested, path); err == nil {
+		if match, err := router.Resolve(r.Context(), side, requested, path); err == nil {
 			router.cors(w, r, match.Binding)
 		}
 	}

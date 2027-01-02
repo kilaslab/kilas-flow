@@ -47,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"runtime"
 	"runtime/metrics"
 	"slices"
@@ -78,6 +79,8 @@ var (
 // Pool is the memory that large runs share. A nil Pool has no end.
 type Pool struct {
 	limit int64
+	// container is what the whole server may take (see In).
+	container int64
 	// apart is set where a large row's input and output are saved one after
 	// the other (see Saving).
 	apart bool
@@ -117,6 +120,15 @@ func New(limit int64, apart bool) *Pool {
 		return nil
 	}
 	return &Pool{limit: limit, apart: apart, large: map[*Account]struct{}{}}
+}
+
+// In tells the pool what the whole server may take, or 0 where nothing ends it for taking
+// more. Call it before the pool is used.
+func (pool *Pool) In(container int64) *Pool {
+	if pool != nil {
+		pool.container = container
+	}
+	return pool
 }
 
 // Account is what one run holds, its sub-workflows included. A nil Account
@@ -159,6 +171,9 @@ type Ask struct {
 	Data, Back int64
 	// Save is what the largest save will take that this leads to.
 	Save int64
+	// Spare is set for what a run cannot do without, though it may be more than runs may
+	// take: it gets that as well where the server has it and so much more.
+	Spare int64
 	// loan is set for what a step only borrows (see Borrow). A run that is alone
 	// always gets that: where it has too little room for it, less is counted.
 	loan bool
@@ -227,9 +242,17 @@ func (account *Account) Keep(bytes int64) {
 }
 
 // TooMuch is a run that needs more memory than there is for runs.
-type TooMuch struct{ Need, Limit int64 }
+type TooMuch struct {
+	Need, Limit int64
+	// server is set where Limit is what the server has, and not what runs may take.
+	server bool
+}
 
 func (err *TooMuch) Error() string {
+	if err.server {
+		return fmt.Sprintf("the run holds too much data for this server: to keep and save it takes about %d MB of memory, and the server has %d MB. "+
+			"Let a sub-workflow do a part of the work, since its data is let go when it ends, or give the server more memory", megabytes(err.Need), megabytes(err.Limit))
+	}
 	return fmt.Sprintf("the run holds too much data for this server: to keep and save it takes about %d MB of memory, and runs may take %d MB. "+
 		"Let a sub-workflow do a part of the work, since its data is let go when it ends, give the server more memory, or raise %s",
 		max(megabytes(err.Need), megabytes(err.Limit)+1), megabytes(err.Limit), Setting)
@@ -392,8 +415,11 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 		pool.mu.Unlock()
 		return ask.Data, nil
 	}
-	if need := after - account.loan + ask.Save; need > pool.limit && !ask.loan {
+	if need := after - account.loan + ask.Save; need > pool.most(ask) && !ask.loan {
 		pool.mu.Unlock()
+		if ask.Spare > 0 {
+			return 0, &TooMuch{Need: need, Limit: pool.container, server: true}
+		}
 		return 0, &TooMuch{Need: need, Limit: pool.limit}
 	}
 	waiting := &waiter{account: account, ask: ask, answer: make(chan error, 1)}
@@ -682,7 +708,7 @@ func (pool *Pool) settle() {
 		if !account.counted() {
 			data += account.data
 		}
-		if data+max(saves, pool.saving, ask.Save) > pool.limit {
+		if data+max(saves, pool.saving, ask.Save) > pool.most(ask) {
 			return false
 		}
 		account.set(account.data+ask.Data-ask.Back, account.saves(ask))
@@ -764,9 +790,11 @@ func (account *Account) giveWay(ask Ask, saves int64) {
 }
 
 // saves is the run's largest save once it has what it asked for. A loan leads to
-// none, and a small run is small again after it.
+// none, and a small run is small again after it. Nor is one counted that may take more than
+// runs may have: no other run would be given anything beside it. It goes ahead like one that
+// nobody foresaw.
 func (account *Account) saves(ask Ask) int64 {
-	if ask.loan {
+	if ask.loan || ask.Spare > 0 {
 		return account.save
 	}
 	return max(account.save, ask.Save)
@@ -934,6 +962,31 @@ func (account *Account) TooMuch(save int64) error {
 		return nil
 	}
 	return &TooMuch{Need: account.Data() + save, Limit: account.pool.limit}
+}
+
+// BesideSave is what a server needs beside the data and the save of its only large run. What
+// is counted for those comes close to what they use: with 256 MB, 216 went through and 232
+// ended the server now and then, with 512 MB it was 485 and 511, with 1 GB 914 and 1,084.
+const BesideSave = 26 << 20
+
+// Container is what the whole server may take, or 0 (see In).
+func (account *Account) Container() int64 {
+	if account == nil {
+		return 0
+	}
+	return account.pool.container
+}
+
+// most is what runs may hold, with a save beside it, once one of them was given ask.
+func (pool *Pool) most(ask Ask) int64 {
+	switch {
+	case ask.Spare == 0:
+		return pool.limit
+	case pool.container <= 0:
+		return math.MaxInt64
+	default:
+		return max(pool.limit, pool.container-ask.Spare)
+	}
 }
 
 // elsewhere counts what SQLite takes of a save, which is not Go's. PostgreSQL is
@@ -1114,15 +1167,19 @@ func (reader *gatheredReader) Read(into []byte) (int, error) {
 
 // Gather is called by a step that is about to keep bytes more. The error is the
 // step's.
-func Gather(ctx context.Context, bytes int64) error {
+func Gather(ctx context.Context, bytes int64) error { return GatherFor(ctx, Ask{Data: bytes}) }
+
+// GatherFor is Gather for who knows more about it: a step that says what its output will
+// take to be saved waits before it takes anything, and not in the middle.
+func GatherFor(ctx context.Context, ask Ask) error {
 	step, _ := ctx.Value(stepKey{}).(*Step)
 	if step == nil {
 		return nil
 	}
-	if err := step.account.Need(ctx, Ask{Data: bytes}); err != nil {
+	if err := step.account.Need(ctx, ask); err != nil {
 		return err
 	}
-	step.add(bytes)
+	step.add(ask.Data)
 	return nil
 }
 

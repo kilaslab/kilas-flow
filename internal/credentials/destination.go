@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -285,6 +286,52 @@ func scopeAdmits(scope []string, entry string) bool {
 		}
 	}
 	return false
+}
+
+// ReadableFields is what is left of a record whose sealed half does not open: the
+// fields that were stored in the clear, without what a finished Connect recorded beside
+// the tokens, which are gone.
+func ReadableFields(record Record) map[string]string {
+	fields := maps.Clone(record.Fields)
+	if fields == nil {
+		fields = map[string]string{}
+	}
+	if IsOAuth2(record.Type) || IsConnectOAuth(record.Type) {
+		for _, key := range connectedFields {
+			delete(fields, key)
+		}
+	}
+	return fields
+}
+
+// connectedFields is what Connect writes, which nobody types.
+var connectedFields = []string{"access_token", "refresh_token", "expiry", GoogleAccountField}
+
+// RequireEverySecret refuses an update of a credential whose stored secrets cannot be
+// read unless it brings each of them, typed again or cleared with an empty string: what
+// it left out could not be kept, and would be gone without a word. The tokens of a
+// finished Connect are not asked for, since nobody can type them; the credential has to
+// be connected again. A row from before the store recorded which secrets are set is
+// asked for all that its type has.
+func RequireEverySecret(stored Record, sent map[string]string) error {
+	credentialType, found := Default().Get(stored.Type)
+	if !found {
+		return nil
+	}
+	labels := fieldLabels(credentialType)
+	connects := IsOAuth2(stored.Type) || IsConnectOAuth(stored.Type)
+	var failures []*fielderr.Error
+	for _, key := range credentialType.Secrets {
+		if stored.SetSecrets != nil && !slices.Contains(stored.SetSecrets, key) || connects && slices.Contains(connectedFields, key) {
+			continue
+		}
+		if value, present := sent[key]; present && value != RedactedValue {
+			continue
+		}
+		failures = append(failures, fielderr.New(FieldPath(key),
+			"%s must be entered again: this server cannot read the stored one, which was saved with another encryption key.", labels[key]))
+	}
+	return fielderr.Of(failures)
 }
 
 // forgetConnectedTokens clears the tokens Connect or a token request wrote,

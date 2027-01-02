@@ -82,6 +82,11 @@ No scope opens these.
 | [`PUT /api/v1/workflows/{id}/metadata`](/reference/api/workflows/) | `403` This embed session cannot set host metadata. |
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | `403` This embed session cannot delete a workflow. |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | `403` This embed session cannot duplicate workflows. |
+| [`GET /api/v1/workflows/{id}/staging`](/reference/api/workflows/) | `403` This embed session cannot use staging. |
+| [`PUT /api/v1/workflows/{id}/staging`](/reference/api/workflows/) | `403` This embed session cannot use staging. |
+| [`DELETE /api/v1/workflows/{id}/staging`](/reference/api/workflows/) | `403` This embed session cannot use staging. |
+| [`POST /api/v1/workflows/{id}/staging/promote`](/reference/api/workflows/) | `403` This embed session cannot use staging. |
+| [`POST /api/v1/workflows/{id}/rollback`](/reference/api/workflows/) | `403` This embed session cannot use staging. |
 | [`DELETE /api/v1/executions/{id}`](/reference/api/executions/) | `403` This embed session cannot delete an execution. |
 | [`POST /api/v1/credential-types/{type}/test`](/reference/api/credentials/) | `403` This embed session cannot use this endpoint. |
 | [`POST /api/v1/credentials`](/reference/api/credentials/) | `403` This embed session cannot manage credentials. |

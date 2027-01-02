@@ -78,6 +78,7 @@ export interface FrameIdentity {
 	locale?: string;
 	title?: string;
 	className?: string;
+	allowPopups?: boolean;
 	filters?: ExecutionListFilters;
 	handshakeTimeoutMs?: number;
 	commandTimeoutMs?: number;
@@ -127,6 +128,7 @@ export function frameKey(identity: FrameIdentity, session: EmbedSessionHandle | 
 		identity.locale ?? null,
 		identity.title ?? null,
 		identity.className ?? null,
+		identity.allowPopups === true,
 		identity.filters?.status ?? null,
 		identity.filters?.trigger ?? null,
 		identity.handshakeTimeoutMs ?? null,
@@ -256,6 +258,7 @@ export function createController(options: ControllerOptions): Controller {
 		locale: options.locale,
 		title: options.title,
 		className: options.className,
+		allowPopups: options.allowPopups,
 		handshakeTimeoutMs: options.handshakeTimeoutMs,
 		onEvent: keeper.onEvent,
 		onError: keeper.fail
@@ -336,6 +339,7 @@ export interface DatastoreFrameIdentity {
 	locale?: string;
 	title?: string;
 	className?: string;
+	allowPopups?: boolean;
 	handshakeTimeoutMs?: number;
 	commandTimeoutMs?: number;
 }
@@ -360,6 +364,7 @@ export function datastoreFrameKey(identity: DatastoreFrameIdentity, session: Emb
 		identity.locale ?? null,
 		identity.title ?? null,
 		identity.className ?? null,
+		identity.allowPopups === true,
 		identity.handshakeTimeoutMs ?? null,
 		identity.commandTimeoutMs ?? null
 	]);
@@ -402,6 +407,7 @@ export function createDatastoreController(options: DatastoreControllerOptions): 
 			locale: options.locale,
 			title: options.title,
 			className: options.className,
+			allowPopups: options.allowPopups,
 			handshakeTimeoutMs: options.handshakeTimeoutMs,
 			commandTimeoutMs: options.commandTimeoutMs,
 			onEvent: keeper.onEvent,

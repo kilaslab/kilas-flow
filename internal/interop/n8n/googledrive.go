@@ -4,6 +4,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -31,6 +32,7 @@ func googleDriveToKilas(node Node) (map[string]any, []Unsupported) {
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
+	googleSignInToKilas(parameters, node, credentials.GoogleDriveOAuthType, atVersionOne)
 	resource, computed := chatSelector(node, "resource", "file")
 	if computed {
 		return parameters, issues

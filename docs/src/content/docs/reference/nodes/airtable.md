@@ -33,7 +33,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Output layout<br />`outputLayout` | options, default `nested`<br />Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. One of `nested` or `flattened`. |
 | Options<br />`options` | collection |
 | Typecast<br />`options.typecast` | boolean, default `false`<br />Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
-| Ignore fields from input<br />`options.ignoreFields` | string<br />Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
+| Ignore fields from input<br />`options.ignoreFields` | string<br />Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. `address.city` leaves out one inside another. |
 | Update all matches<br />`options.updateAllMatches` | boolean, default `false`<br />Update every record the matching columns find, not only the first. |
 | Output fields<br />`options.fields` | multiOptions<br />Only these fields in each record. Empty returns every field. |
 | View<br />`options.view` | resourceLocator<br />Return the records in this view, filtered and sorted as it is. Modes: `id` and `url`. |

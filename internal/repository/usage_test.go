@@ -11,6 +11,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"gorm.io/gorm"
+	"strconv"
+	"sync/atomic"
 )
 
 // An execution meters itself once, when it becomes terminal, by trigger and
@@ -79,7 +82,7 @@ func TestUsageIsMeteredOnceWhenAnExecutionEnds(t *testing.T) {
 		}
 		// The same settle again, as after an answer that was lost, changes
 		// nothing, so it must meter nothing either. Another one lost its lease.
-		if again, err := executions.UpdateRuntime(ctx, tenant, claimed); err != nil || again.Status != settled.Status || string(again.Output) != string(settled.Output) || len(again.NodeRuns) != len(settled.NodeRuns) {
+		if again, err := executions.UpdateRuntime(ctx, tenant, claimed); err != nil || again.Status != settled.Status || string(again.Output) != string(settled.Output) {
 			t.Fatalf("UpdateRuntime() again = %q, %v, want the run as it was settled", again.Status, err)
 		}
 		later, ended := now.Add(time.Second), claimed
@@ -169,6 +172,61 @@ func TestUsageIsMeteredOnceWhenAnExecutionEnds(t *testing.T) {
 
 		if _, err := usage.Usage(ctx, tenant, repository.UsageQuery{From: from, To: to, Granularity: "hour"}); err == nil {
 			t.Error("Usage(hour) succeeded, want an unknown granularity refused")
+		}
+	})
+}
+
+// Every run that ends asks for this, and a database may be far away: what a run used is
+// one read, its call logs one more, and only a run that failed is read back.
+func TestTheEndOfARunAsksTheDatabaseLittle(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-end-reads"}
+		suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+		saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "drv_end_wf_" + suffix, Name: "End",
+			Nodes: []workflow.Node{{
+				ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1),
+			}},
+			Connections: []workflow.Connection{}, Settings: map[string]any{},
+		})
+		if err != nil {
+			t.Fatalf("SaveDraft() error = %v", err)
+		}
+		executions := repository.NewExecutionStore(db.DB)
+		var reads atomic.Int64
+		name := "count_reads_" + suffix
+		if err := db.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+			// A statement inside another is only built, not sent.
+			if !tx.DryRun {
+				reads.Add(1)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		own := int64(0)
+		if db.Dialector.Name() == "postgres" {
+			own = 1 // whether the day's row is there
+		}
+		for status, most := range map[execution.Status]int64{execution.StatusSucceeded: 1, execution.StatusFailed: 5} {
+			if _, err := executions.QueueManualLatest(ctx, tenant, saved.ID, driverCatalog(), "", nil); err != nil {
+				t.Fatalf("QueueManualLatest() error = %v", err)
+			}
+			claimed, _, ok, err := executions.ClaimNext(ctx, "drv-end-worker", time.Now().Add(time.Minute))
+			if err != nil || !ok {
+				t.Fatalf("ClaimNext() = %v, %v", ok, err)
+			}
+			now := time.Now().UTC()
+			claimed.Status, claimed.FinishedAt = status, &now
+			claimed.Output, claimed.Error = json.RawMessage(`[]`), json.RawMessage(`null`)
+			before := reads.Load()
+			ended, err := executions.UpdateRuntime(ctx, tenant, claimed)
+			if err != nil || ended.Status != status || ended.LeaseOwner != "" || ended.FinishedAt == nil {
+				t.Fatalf("UpdateRuntime(%s) = %+v, %v", status, ended, err)
+			}
+			if asked := reads.Load() - before; asked > most+own {
+				t.Errorf("the end of a run that %s read %d times, want at most %d", status, asked, most+own)
+			}
 		}
 	})
 }

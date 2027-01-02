@@ -56,6 +56,13 @@ type NodeDefinition struct {
 	// required parameters unfilled: blank text, a locator with nothing chosen,
 	// an empty list. Nil means only an absent or null value is missing.
 	ParameterMissing func(key string, value any) bool
+	// ReadTexts reads a text in an on/off or a number setting as the value it says,
+	// in a copy, and reports whether there was one. Nil reads none; see ReadTexts
+	// of this package.
+	ReadTexts func(parameters map[string]any) (map[string]any, bool)
+	// UnreadTexts says, for each text in such a setting that is no such value, where
+	// it is and what the setting takes.
+	UnreadTexts func(parameters map[string]any) []UnreadText
 	// PortsFor computes a node's ports from its own configuration.
 	//
 	// Some nodes' ports are not a property of the type. A Switch has one output
@@ -88,6 +95,11 @@ type NodeDefinition struct {
 	// credential of the mode it is set to, not one of every mode. Nil means
 	// RequiredCredentials applies as it stands.
 	RequiredCredentialsFor func(parameters map[string]any, typeVersion TypeVersion) []string
+	// CredentialStandIns names, for a required type, the one that meets the
+	// requirement in its place. A node that gains a second way to sign in may
+	// find the setting for it in a saved workflow that has always run with the
+	// first, and that workflow goes on as it was.
+	CredentialStandIns map[string]string
 	// CredentialTypes are every credential type the node declares, required or
 	// optional. A node may attach nothing else: the runtime resolves whatever
 	// is attached and checks it only against the key it sits under, so an
@@ -162,6 +174,13 @@ type NodeDefinition struct {
 	// root rule below reads "no inputs" as "a trigger", which such a node
 	// would otherwise fail, leaving its workflow with no root at all.
 	AttachmentRoot bool
+}
+
+// UnreadText is a text in an on/off or a number setting that counts as not set.
+type UnreadText struct {
+	Path []any
+	// Takes is what the setting takes: "true or false", or "a number".
+	Takes string
 }
 
 // ConfigValidator validates a node's server-owned configuration during
@@ -437,6 +456,7 @@ func compileUpTo(document Document, catalog Catalog, rule requiredRule, stop *St
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err
 	}
+	document = ReadTexts(document, catalog)
 
 	issues := &ValidationErrors{}
 	if err := validateDocumentTimezone(document.Settings); err != nil {
@@ -580,7 +600,8 @@ func compileUpTo(document Document, catalog Catalog, rule requiredRule, stop *St
 			requiredCredentials = definition.RequiredCredentialsFor(node.Parameters, node.TypeVersion)
 		}
 		for _, credentialType := range requiredCredentials {
-			if attached, _ := node.Credentials[credentialType]; strings.TrimSpace(attached) == "" {
+			if strings.TrimSpace(node.Credentials[credentialType]) == "" &&
+				strings.TrimSpace(node.Credentials[definition.CredentialStandIns[credentialType]]) == "" {
 				issues.add(ValidationError{
 					Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/credentials/%s", index, credentialType),
 					NodeID:  node.ID,

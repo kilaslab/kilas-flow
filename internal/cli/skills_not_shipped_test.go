@@ -61,7 +61,7 @@ func TestEveryVerbASkillQuotesExists(t *testing.T) {
 	for _, verb := range registry() {
 		paths[verb.Path] = true
 	}
-	quoted := regexp.MustCompile("`kilasflow ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?(?: ([a-z][a-z-]*))?")
+	quoted := regexp.MustCompile("`kilasflow ([a-z][a-z0-9-]*)(?: ([a-z][a-z0-9-]*))?(?: ([a-z][a-z0-9-]*))?")
 	err := fs.WalkDir(skills.BundleFS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".md") {
 			return err

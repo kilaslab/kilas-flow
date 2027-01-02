@@ -33,9 +33,9 @@ func fileContext(index int, lists *expression.Lists) expression.Context {
 	files := workflow.FilesOf(items)
 	return expression.Context{
 		JSON: items[index].JSON, Binary: items[index].FileMetadata(), ItemIndex: index, Lists: lists,
-		Input: map[string][]map[string]any{"main": data}, InputFiles: map[string][]map[string]any{"main": files},
+		Input: map[string][]map[string]any{"main": data}, InputFiles: map[string][]workflow.ItemFiles{"main": files},
 		NodeItems: map[string]expression.NodeItem{"Up": {
-			JSON: data[0], Binary: files[0], Items: data, Files: files, OutputLengths: []int{1, 2}, Paired: data[index], PairedFiles: files[index],
+			JSON: data[0], Binary: files[0].Metadata(), Items: data, Files: files, OutputLengths: []int{1, 2}, Paired: data[index], PairedFiles: files[index],
 		}},
 		NodeBranches: map[string]int{"Up": 1},
 	}
@@ -135,7 +135,7 @@ func TestAWholeItemIsWrittenWithoutItsFiles(t *testing.T) {
 	with, without := fileContext(0, nil), fileContext(0, nil)
 	without.Binary, without.InputFiles = nil, nil
 	node := without.NodeItems["Up"]
-	node.Binary, node.Files, node.PairedFiles = nil, nil, nil
+	node.Binary, node.Files, node.PairedFiles = nil, nil, workflow.ItemFiles{}
 	without.NodeItems = map[string]expression.NodeItem{"Up": node}
 	for _, template := range []string{
 		`{{ $input.item }}`, `{{ $input.all() }}`, `{{ $input }}`, `{{ JSON.stringify($input.all()) }}`, `{{ Object.keys($input.item).sort() }}`,

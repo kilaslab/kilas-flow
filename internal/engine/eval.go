@@ -111,7 +111,7 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 		template = "{{ " + template + " }}"
 	}
 
-	roots, err := service.traceExpressionContext(record, document, target)
+	roots, err := service.traceExpressionContext(record, document, target, strings.Contains(template, "context"))
 	if err != nil {
 		return ExpressionEvaluation{}, err
 	}
@@ -219,7 +219,7 @@ func (service *Service) evaluationDeadline(ctx context.Context, document workflo
 // A node nothing ran under is ErrExpressionNodeUnknown. That is separate from
 // a node that ran and received nothing, which is an answer, while a name
 // nothing ran under is a mistake the caller should be told about.
-func (service *Service) traceExpressionContext(record execution.Record, document workflow.Document, target ExpressionTarget) (expression.Context, error) {
+func (service *Service) traceExpressionContext(record execution.Record, document workflow.Document, target ExpressionTarget, readsContext bool) (expression.Context, error) {
 	names := make(map[string]string, len(document.Nodes))
 	for _, node := range document.Nodes {
 		names[node.ID] = node.Name
@@ -248,6 +248,7 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 
 	nodes := make(map[string]map[string]any, len(trace))
 	items := make(map[string]expression.NodeItem, len(trace))
+	outputs, loops := tracedOutputs{}, service.tracedLoops(document)
 	// In sequence order, so a node that ran more than once — a loop, a retry —
 	// is exposed as it last left things, which is the same row the trace view
 	// shows last.
@@ -260,7 +261,9 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 		// what fills `Items`, the item origins `.item` is paired by and the
 		// lineage refusal a multi-item node explains itself with. A second
 		// builder here would be a second reader of the same semantics.
+		outputs.keep(run.NodeID, run.RunIndex, output)
 		entry := nodeItemFor(revision.node(run.NodeID, key(run.NodeID)), output, run.RunIndex)
+		loops.take(run, output, &entry, readsContext)
 		if len(entry.Items) == 0 {
 			continue
 		}
@@ -302,8 +305,33 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	roots.ItemIndex, roots.RunIndex = itemIndex, picked.run
 	// The runtime pairs `.item` per item in Request.ExpressionContext, from
 	// the origin the item carries; the stored input carries the same one.
-	roots.NodeItems = PairNodeItems(items, current, itemIndex)
+	var view *lineageView
+	// An item stored before hops were says nothing to walk.
+	if current.Paired != nil && len(current.Paired.From) > 0 {
+		if target.Output != nil {
+			// The step behind gets it from this run.
+			from := workflow.ItemRef{NodeID: target.NodeID, Output: *target.Output, Run: record.NodeRuns[picked.position].RunIndex, Index: itemIndex}
+			if ports := revision.graph.nodes[target.NodeID].Definition.Outputs; from.Output < len(ports) {
+				from.Port = ports[from.Output].Name
+			}
+			handed := *current.Paired
+			handed.From, handed.Between, handed.Shared = []workflow.ItemRef{from}, nil, false
+			current.Paired = &handed
+		}
+		fedBy := map[string][]string{}
+		for _, connection := range document.Connections {
+			if connection.Kind == workflow.ConnectionMain {
+				fedBy[connection.Target.NodeID] = append(fedBy[connection.Target.NodeID], connection.Source.NodeID)
+			}
+		}
+		view = &lineageView{runs: outputs, graph: preparedGraph{fedBy: fedBy, roundsOf: roundsOf{returns: revision.graph.returns}},
+			upstream: map[string]map[string]bool{}, returned: loops.returned}
+	}
+	roots.NodeItems = pairNodeItems(view, items, current, itemIndex)
 	roots.NodeBranches = revision.branches(target.NodeID)
+	if revision.compiled {
+		roots.Previous = previousNode(revision.graph, items, current, connectedNode(revision.graph, items, target.NodeID))
+	}
 	if target.Output != nil && roots.NodeBranches != nil {
 		roots.NodeBranches[key(target.NodeID)] = *target.Output
 	}
@@ -468,6 +496,24 @@ func (service *Service) revisionGraph(record execution.Record, document workflow
 	return revisionGraph{graph: graph, compiled: true}
 }
 
+// tracedOutputs are the recorded outputs that a walk reads, by node and run. Of each
+// item only where it came from stays: a trace can hold a loop's every round.
+type tracedOutputs map[string][]workflow.NodeOutput
+
+func (outputs tracedOutputs) keep(nodeID string, run int, output workflow.NodeOutput) {
+	origins := make(workflow.NodeOutput, len(output))
+	for port, items := range output {
+		origins[port] = make([]workflow.Item, len(items))
+		for index, item := range items {
+			origins[port][index].Paired = item.Paired
+		}
+	}
+	for len(outputs[nodeID]) <= run {
+		outputs[nodeID] = append(outputs[nodeID], nil)
+	}
+	outputs[nodeID][run] = origins
+}
+
 // node is the node nodeItemFor exposes. Only its definition is taken from
 // the revision: the parameters stay out, as they always have, because the
 // evaluator reads the trace and the trace does not carry them.
@@ -504,6 +550,7 @@ func (service *Service) evaluationWorkflowContext(document workflow.Document) ex
 	for _, node := range document.Nodes {
 		context.NodeNames = append(context.NodeNames, node.Name)
 	}
+	context.NullsAsText = workflow.KeepsOldResults(document.Settings)
 	if context.Timezone != "" {
 		return context
 	}

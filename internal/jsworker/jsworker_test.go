@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 			}))
 		case "exit3":
 			os.Exit(fakeWorker(func() { os.Exit(3) }))
-		case "stale", "unknownfile", "badinline", "manyinline", "callsinline", "flood", "calls", "bigcall", "badhelper", "staticflood", "staticunused", "bigdone":
+		case "stale", "unknownfile", "badinline", "manyinline", "callsinline", "flood", "calls", "bigcall", "badhelper", "staticflood", "query", "staticunused", "bigdone":
 			os.Exit(lyingWorker(os.Getenv(testModeVariable)))
 		case "probe", "probe-per-thread", "probe-no-zones":
 			os.Exit(probeWorker(os.Getenv(testModeVariable)))
@@ -138,6 +138,8 @@ func lyingWorker(mode string) int {
 		for id := range int64(3) {
 			call(id+1, message{Method: methodStatic, Name: "global"}, "")
 		}
+	case "query":
+		call(1, message{Method: methodQuery, Name: "@"}, "1")
 	case "staticunused":
 		done.Executed.StaticData = map[string]string{"global": "{}"}
 	case "bigdone":
@@ -231,7 +233,8 @@ func webhookRoots() jsrun.Roots {
 			}
 			return jsrun.NodeView{Items: []map[string]any{{"from": "hook-a"}, {"from": "hook-b"}}}, true
 		},
-		Pair: func(name string, index int) (int, string) { return index, "" },
+		Pair:     func(name string, index int) (int, string) { return index, "" },
+		Previous: func(index int) *jsrun.PreviousNode { return &jsrun.PreviousNode{Name: "Webhook", OutputIndex: index} },
 	}
 }
 
@@ -242,20 +245,67 @@ func TestAJobRunsInAWorkerAndTheServerAnswersItsQuestions(t *testing.T) {
 		Items: items("a", "b"),
 		Roots: webhookRoots(),
 		Source: "console.log('item', $itemIndex, $workflow.name)\n" +
-			"return { json: { name: $json.name, paired: $('Webhook').item.json.from, first: $('Webhook').first().json.from } }",
+			"return { json: { name: $json.name, paired: $('Webhook').item.json.from, first: $('Webhook').first().json.from,\n" +
+			"  query: $jmespath({ from: $prevNode }, 'from.[name, outputIndex]').join() } }",
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	var got []string
 	for _, item := range result.Items {
-		got = append(got, fmt.Sprintf("%v/%v/%v from %s#%d", item.JSON["name"], item.JSON["paired"], item.JSON["first"], item.Paired.SourceNodeID, item.Paired.ItemIndex))
+		got = append(got, fmt.Sprintf("%v/%v/%v/%v from %s#%d", item.JSON["name"], item.JSON["paired"], item.JSON["first"], item.JSON["query"], item.Paired.SourceNodeID, item.Paired.ItemIndex))
 	}
-	if want := []string{"a/hook-a/hook-a from webhook#0", "b/hook-b/hook-a from webhook#1"}; !slices.Equal(got, want) {
+	if want := []string{"a/hook-a/hook-a/Webhook,0 from webhook#0", "b/hook-b/hook-a/Webhook,1 from webhook#1"}; !slices.Equal(got, want) {
 		t.Fatalf("items = %q, want %q", got, want)
 	}
 	if len(result.Console) != 2 || result.Console[1].Text != "item 1 Pipes" || result.Console[1].Level != "log" {
 		t.Fatalf("console = %#v", result.Console)
+	}
+}
+
+// Code that was handed item 5 alone asks the server for the partner of the item it names, by
+// its place from there, and never for its own in the place of another.
+func TestCodeNamesItemsByTheirPlaceInTheStep(t *testing.T) {
+	roots := webhookRoots()
+	roots.FirstItem = 5
+	var asked []int
+	roots.Pair = func(_ string, index int) (int, string) {
+		asked = append(asked, index)
+		if index != 0 {
+			return -1, "not given"
+		}
+		return 1, ""
+	}
+	source := "const read = (at) => { try { return $('Webhook').itemMatching(at).json.from } catch (error) { return 'refused' } }\n" +
+		"return [{ json: { read: [0, 4, 5, 6, $itemIndex].map(read).join() + ',' + $('Webhook').item.json.from } }]"
+	result, err := newTestPool(t, Options{}).Run(context.Background(), jsrun.Task{Mode: jsrun.ModeAllItems, Items: items("a"), Roots: roots, Source: source})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if read := result.Items[0].JSON["read"]; read != "refused,refused,hook-b,refused,hook-b,hook-b" || !slices.Equal(asked, []int{-5, -1, 0, 1, 0, 0}) {
+		t.Errorf("the code read %v after asking for %v", read, asked)
+	}
+}
+
+func TestAWorkerPassesOnTheFilesOfAnEarlierNode(t *testing.T) {
+	roots := webhookRoots()
+	node := roots.Node
+	photo := workflow.BinaryRef{ID: "bin_1", FileName: "a.jpg", MediaType: "image/jpeg", Size: 9}
+	roots.Node = func(name string) (jsrun.NodeView, bool) {
+		view, found := node(name)
+		view.Files = []map[string]workflow.BinaryRef{{"data": photo}, nil}
+		return view, found
+	}
+	pool := newTestPool(t, Options{})
+	task := jsrun.Task{Items: items("a"), Roots: roots, Source: "return [$('Webhook').first()]"}
+	result, err := pool.Run(t.Context(), task)
+	if err != nil || len(result.Items) != 1 || result.Items[0].Binary["data"] != photo {
+		t.Fatalf("Run() = %+v, %v; want the file of the earlier node", result.Items, err)
+	}
+	// The worker of the job before is used again, and has to know nothing of it.
+	task.Source = "return [{ json: {}, binary: { data: { id: 'bin_1' } } }]"
+	if _, err := pool.Run(t.Context(), task); !errors.Is(err, jsrun.ErrInvalidReturn) {
+		t.Errorf("a file the next job was not shown: %v, want it refused", err)
 	}
 }
 
@@ -667,5 +717,19 @@ func TestAPanicDuringAJobStopsItsWorkerAndFreesItsPlace(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Run(ctx, task); err != nil {
 		t.Errorf("the next job: %v", err)
+	}
+}
+
+func TestAWorkerReadsDatesAsBeforeForAJobThatAsks(t *testing.T) {
+	gojaOnly(t, "Node.js never read them otherwise")
+	pool := newTestPool(t, Options{})
+	for loose, want := range map[bool]any{true: float64(7890), false: nil} {
+		result, err := pool.Run(context.Background(), jsrun.Task{LooseDates: loose, Source: `return [{ year: new Date("0812-3456-7890").getFullYear() }]`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := result.Items[0].JSON["year"]; got != want {
+			t.Errorf("loose dates %v: year %v, want %v", loose, got, want)
+		}
 	}
 }

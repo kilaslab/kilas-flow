@@ -76,6 +76,8 @@ type Checkpoint struct {
 	Batches map[string]map[string]int `json:"batches,omitempty"`
 	// Floors is runState's.
 	Floors map[string]int `json:"floors,omitempty"`
+	// Returned is runState's.
+	Returned map[string]loopReturn `json:"returned,omitempty"`
 
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`
@@ -101,6 +103,9 @@ type Checkpoint struct {
 	// than failing it (SuspendError.ContinueAtLimit). Read by whoever settles
 	// the deadline, never by the resumed run, so it needs no version bump.
 	ContinueAtLimit bool `json:"continueAtLimit,omitempty"`
+	// ResumeMethod is the method a call to the resume URL has to have
+	// (SuspendError.ResumeMethod). The resumed run never reads it either.
+	ResumeMethod string `json:"resumeMethod,omitempty"`
 	// Partial is the run a node resolved one item at a time was in the middle
 	// of when one of its items suspended: the whole invocation's input, the
 	// position that waited, and what the items before it produced. The resume
@@ -269,6 +274,7 @@ type checkpointHead struct {
 	// input.
 	InputLeftOut bool            `json:"inputLeftOut"`
 	ChatMessage  string          `json:"chatMessage"`
+	ResumeMethod string          `json:"resumeMethod"`
 	Page         json.RawMessage `json:"page"`
 }
 

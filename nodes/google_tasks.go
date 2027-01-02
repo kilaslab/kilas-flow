@@ -108,8 +108,9 @@ func googleTasksNode() node.Definition {
 		Subtitle:    "{{ $parameter.operation }}: {{ $parameter.resource }}",
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleTasksCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleTasksCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthAsUser),
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "task",
 				Options: []node.PropertyOption{{Label: "Task", Value: "task"}},

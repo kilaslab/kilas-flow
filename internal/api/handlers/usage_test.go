@@ -116,3 +116,33 @@ func TestUsageWithoutAStoreIsUnavailable(t *testing.T) {
 		t.Fatalf("Get() error = %v, want 503", err)
 	}
 }
+
+type knownTenants map[string]bool
+
+func (tenants knownTenants) GetTenant(_ context.Context, id string) (repository.Tenant, error) {
+	if !tenants[id] {
+		return repository.Tenant{}, repository.ErrNotFound
+	}
+	return repository.Tenant{ID: id}, nil
+}
+
+// Zeros for a tenant that does not exist would read as a customer who used nothing. Who
+// is not the operator is told nothing about which tenants there are.
+func TestUsageOfAnUnknownTenantIsNotFound(t *testing.T) {
+	store := &fakeUsageStore{}
+	handler := newTestUsage(store).WithTenants(knownTenants{"acme": true})
+	if _, err := handler.GetTenant(adminOperatorContext(), &getTenantUsageInput{ID: "acme"}); err != nil {
+		t.Fatalf("GetTenant(acme) error = %v", err)
+	}
+	store.tenant = repository.TenantScope{}
+	if _, err := handler.GetTenant(adminOperatorContext(), &getTenantUsageInput{ID: "amce"}); err == nil || statusOf(t, err) != http.StatusNotFound {
+		t.Errorf("GetTenant(amce) error = %v, want 404", err)
+	}
+	if store.tenant.ID != "" {
+		t.Errorf("read the ledger of %q", store.tenant.ID)
+	}
+	customer := auth.WithPrincipal(context.Background(), auth.Principal{TenantID: "acme", KeyID: "key_1", Kind: auth.KindAPIKey})
+	if _, err := handler.GetTenant(customer, &getTenantUsageInput{ID: "amce"}); err == nil || statusOf(t, err) != http.StatusForbidden {
+		t.Errorf("a customer's read of an unknown tenant: %v, want 403", err)
+	}
+}

@@ -1,11 +1,13 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,8 +75,8 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		OpenRouterChatModelExecutorID:    engine.ExecutorFunc(executeChatModelNode),
 		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeChatModelNode),
 		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeChatModelNode),
-		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
-		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
+		ProviderEmbeddingsExecutorID:     orWritten(embeddingsDescriptorKind, executeProviderEmbeddings),
+		RerankerCohereExecutorID:         orWritten(rerankerDescriptorKind, executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
 		GoogleGeminiAppExecutorID:        NewAppModelExecutor(googleGeminiAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		MemoryExecutorID:                 engine.ExecutorFunc(executeMemory),
@@ -99,25 +101,25 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ModelSelectorExecutorID:          engine.ExecutorFunc(executeModelSelector),
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),
-		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),
-		WikipediaToolExecutorID:          engine.ExecutorFunc(executeWikipediaTool),
-		SerpAPIToolExecutorID:            engine.ExecutorFunc(executeSerpAPITool),
+		ThinkToolExecutorID:              orWritten(toolKindThink, executeThinkTool),
+		WikipediaToolExecutorID:          orWritten(toolKindWikipedia, executeWikipediaTool),
+		SerpAPIToolExecutorID:            orWritten(toolKindSerpAPI, executeSerpAPITool),
 		CodeToolExecutorID:               codeToolExecutor{javaScript: javaScript},
 		MCPTriggerExecutorID:             mcpTriggerExecutor{agent: agent},
-		OutputParserExecutorID:           engine.ExecutorFunc(executeOutputParser),
+		OutputParserExecutorID:           orWritten(parserDescriptorKind, executeOutputParser),
 		EmbeddingsExecutorID:             NewEmbeddingsExecutor(httpPolicy, settings.vectorStore),
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
 		DocumentLoaderExecutorID:         engine.ExecutorFunc(executeDocumentLoader),
-		TextSplitterExecutorID:           engine.ExecutorFunc(executeTextSplitter),
-		CharacterTextSplitterExecutorID:  engine.ExecutorFunc(executeCharacterTextSplitter),
-		TokenTextSplitterExecutorID:      engine.ExecutorFunc(executeTokenTextSplitter),
+		TextSplitterExecutorID:           orWritten(splitterDescriptorKind, executeTextSplitter),
+		CharacterTextSplitterExecutorID:  orWritten(splitterDescriptorKind, executeCharacterTextSplitter),
+		TokenTextSplitterExecutorID:      orWritten(splitterDescriptorKind, executeTokenTextSplitter),
 		ExtractFromFileExecutorID:        engine.ExecutorFunc(executeExtractFromFile),
 		VectorStorePGVectorExecutorID:    NewVectorStorePGVectorExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), databaseGuard),
 		VectorStorePineconeExecutorID:    NewVectorStorePineconeExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreQdrantExecutorID:      NewVectorStoreQdrantExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreSupabaseExecutorID:    NewVectorStoreSupabaseExecutor(httpPolicy, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
-		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
-		RetrieverVectorStoreExecutorID:   engine.ExecutorFunc(executeRetrieverVectorStore),
+		VectorStoreToolExecutorID:        orWritten(toolKindVectorStoreAnswer, executeVectorStoreTool),
+		RetrieverVectorStoreExecutorID:   orWritten(retrieverDescriptorKind, executeRetrieverVectorStore),
 		GoogleDriveExecutorID:            NewGoogleDriveExecutor(httpPolicy),
 		GoogleDriveTriggerExecutorID:     GoogleDriveTriggerExecutor{},
 		GmailExecutorID:                  NewGmailExecutor(httpPolicy),
@@ -412,7 +414,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		// Duplicating multiplies everything downstream, which is why it is off
 		// by default and named on the parameter.
 		copies := 1
-		if resolved["duplicateItem"] == true {
+		if setSwitch(node, resolved["duplicateItem"], false) {
 			if count := numberValue(resolved["duplicateCount"]); count > 1 {
 				// More than an int holds would turn negative, and hold and give nothing.
 				copies = int(min(count, math.MaxInt32))
@@ -430,13 +432,21 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	return workflow.NodeOutput{items}, nil
 }
 
+// setSwitch reads a switch of Edit Fields. A step saved before 0.2.0 goes on as if one
+// that holds a text were not there.
+func setSwitch(node workflow.IRNode, value any, unset bool) bool {
+	if typed, isSwitch := value.(bool); isSwitch || workflow.KeepsOldResults(node.Settings) {
+		return isSwitch && typed || !isSwitch && unset
+	}
+	return switchedOn(value, unset)
+}
+
 // setItem builds one output item.
 func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item, scope expression.Context) (workflow.Item, error) {
 	options, _ := resolved["options"].(map[string]any)
-	dotted := true
-	if declared, present := options["dotNotation"].(bool); present {
-		dotted = declared
-	}
+	option := func(key string, unset bool) bool { return setSwitch(node, options[key], unset) }
+	dotted := option("dotNotation", true)
+	nested := dotted && !workflow.KeepsOldResults(node.Settings)
 
 	built := workflow.Item{JSON: map[string]any{}, Paired: item.Paired}
 	if textOf(resolved["mode"]) == "raw" {
@@ -446,7 +456,11 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		for key, value := range includedFields(resolved, item) {
+		kept, err := includedFields(ctx, resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = value
 		}
 		for key, value := range body {
@@ -462,18 +476,25 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		// read it from. Without one, nothing placed on the item is written to.
 		place := func(value any) any { return value }
 		for _, row := range rows {
-			if dotted && strings.Contains(row.Name, ".") {
+			if dotted && strings.ContainsAny(row.Name, ".[") {
 				place = cloneValue
 				break
 			}
 		}
-		for key, value := range includedFields(resolved, item) {
+		kept, err := includedFields(ctx, resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = place(value)
 		}
-		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
+		ignoreErrors := option("ignoreConversionErrors", false)
 		// In order, so two rows writing the same field settle the way the user
 		// arranged them rather than the way a map iterated.
 		for _, row := range rows {
+			if strings.TrimSpace(row.Name) == "" {
+				return workflow.Item{}, fmt.Errorf("the name of a field to set came to nothing: the expression in it has no value for this item")
+			}
 			if text, isText := row.Value.(string); isText && (row.Type == property.AssignmentArray || row.Type == property.AssignmentObject) {
 				if err := runmemory.Gather(ctx, runmemory.Unpacked(text)); err != nil {
 					return workflow.Item{}, err
@@ -488,7 +509,12 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+			if nested {
+				err = writePath(ctx, built.JSON, row.Name, place(value))
+			} else {
+				err = writeField(built.JSON, row.Name, place(value), dotted)
+			}
+			if err != nil {
 				return workflow.Item{}, err
 			}
 		}
@@ -497,48 +523,104 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	// Attachments follow the item unless told otherwise. n8n has both an
 	// include and a strip flag and strip wins, which is what a user who set
 	// both meant.
-	includeBinary := true
-	if declared, present := options["includeBinary"].(bool); present {
-		includeBinary = declared
-	}
-	if strip, _ := options["stripBinary"].(bool); strip {
-		includeBinary = false
-	}
+	includeBinary := option("includeBinary", true) && !option("stripBinary", false)
 	if includeBinary && len(item.Binary) > 0 {
 		built.Binary = item.Binary
 	}
 	return built, nil
 }
 
-// includedFields is the part of the incoming item that survives.
-func includedFields(resolved map[string]any, item workflow.Item) map[string]any {
+// includedFields is the part of the incoming item that survives. With nested, a
+// name such as a.b is a field inside another one, and not only one whose own name
+// has the dot.
+func includedFields(ctx context.Context, resolved map[string]any, item workflow.Item, nested bool) (map[string]any, error) {
+	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
-		return map[string]any{}
+		return map[string]any{}, nil
 	case "selected":
-		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
+		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
+		if nested {
+			// A whole field before a part of it, which it has already.
+			slices.SortStableFunc(wanted, func(left, right string) int { return cmp.Compare(len(splitPath(left)), len(splitPath(right))) })
+		}
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
+			} else if value, present := lookupPath(item.JSON, name); present && nested {
+				if err := placeNested(ctx, kept, name, value); err != nil {
+					return nil, err
+				}
 			}
 		}
-		return kept
+		return kept, nil
 	case "except":
-		dropped := map[string]bool{}
-		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
-			dropped[name] = true
-		}
-		kept := make(map[string]any, len(item.JSON))
-		for key, value := range item.JSON {
-			if !dropped[key] {
-				kept[key] = value
+		kept := maps.Clone(item.JSON)
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), streams) {
+			if _, own := kept[name]; own || !nested {
+				delete(kept, name)
+			} else if _, present := lookupPath(kept, name); present {
+				kept = withoutNested(kept, splitPath(name))
 			}
 		}
-		return kept
+		return kept, nil
 	default:
-		return item.JSON
+		return item.JSON, nil
 	}
+}
+
+// placeNested writes a value at a path into an object that is being made. The
+// objects on the way are its own, unless one was put there whole: that one has the
+// value already.
+func placeNested(ctx context.Context, into map[string]any, path string, value any) error {
+	current := any(into)
+	for _, name := range splitPath(path) {
+		next, there := stepInto(current, name)
+		if !there {
+			return writePath(ctx, into, path, value)
+		}
+		current = next
+	}
+	if current == nil && value != nil {
+		// A place that a later one in the same list has left empty.
+		return writePath(ctx, into, path, value)
+	}
+	return nil
+}
+
+// withoutNested is an object less what is at a path, with new objects on the way:
+// other items share these.
+func withoutNested(object map[string]any, path []string) map[string]any {
+	without, _ := withoutStep(object, path).(map[string]any)
+	return without
+}
+
+func withoutStep(value any, path []string) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		object := maps.Clone(typed)
+		if next, there := object[path[0]]; len(path) == 1 {
+			delete(object, path[0])
+		} else if there {
+			object[path[0]] = withoutStep(next, path[1:])
+		}
+		return object
+	case []any:
+		place, isPlace := placeOf(path[0])
+		if !isPlace || place >= len(typed) {
+			return value
+		}
+		list := slices.Clone(typed)
+		if len(path) == 1 {
+			// The others keep their places.
+			list[place] = nil
+		} else {
+			list[place] = withoutStep(list[place], path[1:])
+		}
+		return list
+	}
+	return value
 }
 
 // rawSetBody reads the JSON mode's whole-object body. Text that is not JSON is
@@ -618,7 +700,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := filterPasses(ctx, filter, &scope)
+		matched, err := filterPasses(ctx, filter, &scope, node.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -633,351 +715,6 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		}
 	}
 	return workflow.NodeOutput{trueItems, falseItems}, nil
-}
-
-// executeMerge combines the streams it was given.
-//
-// It deliberately does not resolve expressions: its parameters are a mode, a
-// count and a field list, and an expression there would name a mode that
-// depends on the data, which is not something this node offers.
-func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if textOf(ir.Parameters["mode"]) == MergeCombine {
-		// n8n's `combine` names a family; `combineBy` says which one.
-		ir.Parameters = maps.Clone(ir.Parameters)
-		ir.Parameters["mode"] = defaultString(textOf(ir.Parameters["combineBy"]), MergeByFields)
-	}
-	authored := ir.Parameters
-	ir, err := batchParameters(ir, input, request, mergeNode, "mode", "joinMode", "outputDataFrom", "chooseBranch")
-	if err != nil {
-		return nil, err
-	}
-	streams := mergeStreams(ir, input)
-	mode := textOf(ir.Parameters["mode"])
-
-	switch mode {
-	case "", MergeAppend:
-		// Concatenation says nothing about where an item came from, so each
-		// side keeps the provenance it arrived with rather than being
-		// renumbered — flattening that would make a later lookup confidently
-		// wrong instead of honestly unable.
-		combined := []workflow.Item{}
-		for _, stream := range streams {
-			combined = append(combined, stream...)
-		}
-		return workflow.NodeOutput{combined}, nil
-
-	case MergeChooseBranch:
-		branch := 1
-		if holdsExpression(authored["chooseBranch"]) {
-			branch, err = countParameter(authored, ir.Parameters, "chooseBranch", "Branch to keep", 1, 1)
-			if err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-		} else if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
-			branch = int(declared)
-		}
-		if branch < 1 || branch > len(streams) {
-			return nil, fmt.Errorf("node %q: branch %d is outside this node's %d inputs", ir.Name, branch, len(streams))
-		}
-		return workflow.NodeOutput{streams[branch-1]}, nil
-
-	case MergeByPosition:
-		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true)}, nil
-
-	case MergeCombineAll:
-		combined, err := mergeCombineAll(ctx, streams)
-		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-		}
-		return workflow.NodeOutput{combined}, nil
-
-	case MergeByFields:
-		fields := fieldNames(textOf(ir.Parameters["fieldsToMatch"]), streams...)
-		if len(fields) == 0 {
-			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
-		}
-		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]), textOf(ir.Parameters["outputDataFrom"]))
-		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-		}
-		return workflow.NodeOutput{combined}, nil
-
-	default:
-		return nil, fmt.Errorf("node %q: merge mode %q is not supported", ir.Name, mode)
-	}
-}
-
-// mergeByPosition pairs the nth item of every stream.
-//
-// The result is as long as the *shortest* stream: pairing position 3 of one
-// stream with nothing would produce an item that claims a correspondence
-// nobody established. unpaired asks for the rest of the longer ones too, each
-// item on its own.
-func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
-	shortest, longest := -1, 0
-	for _, stream := range streams {
-		if shortest < 0 || len(stream) < shortest {
-			shortest = len(stream)
-		}
-		longest = max(longest, len(stream))
-	}
-	rows := max(shortest, 0)
-	if unpaired {
-		rows = longest
-	}
-	combined := make([]workflow.Item, 0, rows)
-	for index := 0; index < rows; index++ {
-		row := make([]workflow.Item, 0, len(streams))
-		for _, stream := range streams {
-			if index < len(stream) {
-				row = append(row, stream[index])
-			}
-		}
-		if len(row) == 1 && len(streams) > 1 {
-			// What it is made of is known here, unlike that of a pair.
-			combined = append(combined, row[0])
-			continue
-		}
-		merged, _ := mergeItems(row)
-		combined = append(combined, merged)
-	}
-	return combined
-}
-
-// mergeCombineAll is the cross join: every item of each stream with every item
-// of the next.
-func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow.Item, error) {
-	gatherer := runmemory.Gatherer{Context: ctx}
-	combined := []workflow.Item{}
-	for index, stream := range streams {
-		if index == 0 {
-			combined = append(combined, stream...)
-			continue
-		}
-		// Two short lists can make a very long one. Room for all of it is not
-		// made before it is asked for.
-		var crossed []workflow.Item
-		for _, left := range combined {
-			for _, right := range stream {
-				merged, bytes := mergeItems([]workflow.Item{left, right})
-				if err := gatherer.Add(bytes); err != nil {
-					return nil, err
-				}
-				crossed = append(crossed, merged)
-			}
-		}
-		combined = crossed
-	}
-	if combined == nil {
-		combined = []workflow.Item{}
-	}
-	return combined, nil
-}
-
-// mergeByFields joins streams on equal values of the named fields.
-//
-// The join is left to right: input 1 against input 2, then that result against
-// input 3. That is what n8n does and it is what makes a three-way join mean
-// something rather than depending on which pair happened to be compared first.
-func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode, from string) ([]workflow.Item, error) {
-	if len(streams) == 0 {
-		return []workflow.Item{}, nil
-	}
-	// With one input to choose from, its items pass as they came.
-	oneSide := (from == "input1" || from == "input2") && (joinMode == "" || joinMode == "keepMatches" || joinMode == "keepNonMatches")
-	if len(streams) > 1 && (joinMode == "enrichInput2" || oneSide && from == "input2") {
-		// What input 1 does, seen from the other side: input 2's items are the
-		// ones that stay, in their order.
-		streams = append([][]workflow.Item{streams[1], streams[0]}, streams[2:]...)
-		if joinMode == "enrichInput2" {
-			joinMode = "enrichInput1"
-		}
-	}
-	combined := streams[0]
-	for _, right := range streams[1:] {
-		if oneSide {
-			combined = itemsByMatch(combined, right, fields, joinMode != "keepNonMatches")
-			continue
-		}
-		joined, err := joinOnFields(ctx, combined, right, fields, joinMode)
-		if err != nil {
-			return nil, err
-		}
-		combined = joined
-	}
-	return combined, nil
-}
-
-func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
-	index := make(map[string][]workflow.Item, len(right))
-	for _, item := range right {
-		key, ok := matchKey(item, fields)
-		if !ok {
-			continue
-		}
-		index[key] = append(index[key], item)
-	}
-
-	// keepNonMatches answers with only the unmatched items from both sides:
-	// matched pairs are dropped, unmatched left items keep their order,
-	// then unmatched right items in their own order — matches first is
-	// meaningless when there are no matches.
-	if joinMode == "keepNonMatches" {
-		matchedRight := map[string]bool{}
-		for _, item := range left {
-			if key, ok := matchKey(item, fields); ok && len(index[key]) > 0 {
-				matchedRight[key] = true
-			}
-		}
-		kept := []workflow.Item{}
-		for _, item := range left {
-			if key, ok := matchKey(item, fields); !ok || len(index[key]) == 0 {
-				kept = append(kept, item)
-			}
-		}
-		for _, item := range right {
-			if key, ok := matchKey(item, fields); !ok || !matchedRight[key] {
-				kept = append(kept, item)
-			}
-		}
-		return kept, nil
-	}
-
-	gatherer := runmemory.Gatherer{Context: ctx}
-	combined := []workflow.Item{}
-	matchedRight := map[string]bool{}
-	for _, item := range left {
-		key, ok := matchKey(item, fields)
-		partners := index[key]
-		if !ok || len(partners) == 0 {
-			// keepEverything and enrichInput1 keep an unmatched left item;
-			// keepMatches drops it, which is what a join means.
-			if joinMode == "keepEverything" || joinMode == "enrichInput1" {
-				combined = append(combined, item)
-			}
-			continue
-		}
-		matchedRight[key] = true
-		for _, partner := range partners {
-			merged, bytes := mergeItems([]workflow.Item{item, partner})
-			if err := gatherer.Add(bytes); err != nil {
-				return nil, err
-			}
-			combined = append(combined, merged)
-		}
-	}
-	if joinMode == "keepEverything" {
-		// Unmatched right-hand items come last, in their own order, so the
-		// result is stable rather than depending on map iteration.
-		for _, item := range right {
-			if key, ok := matchKey(item, fields); !ok || !matchedRight[key] {
-				combined = append(combined, item)
-			}
-		}
-	}
-	return combined, nil
-}
-
-// itemsByMatch is the items of one stream that have a match in the other one,
-// or those that have none, as they came and in their order.
-func itemsByMatch(items, others []workflow.Item, fields []string, matching bool) []workflow.Item {
-	found := make(map[string]bool, len(others))
-	for _, item := range others {
-		if key, ok := matchKey(item, fields); ok {
-			found[key] = true
-		}
-	}
-	kept := []workflow.Item{}
-	for _, item := range items {
-		if key, ok := matchKey(item, fields); (ok && found[key]) == matching {
-			kept = append(kept, item)
-		}
-	}
-	return kept
-}
-
-// matchKey renders the values of the join fields. An item missing one of them
-// cannot match: a missing field is not a value that happens to be equal to
-// another missing field.
-func matchKey(item workflow.Item, fields []string) (string, bool) {
-	parts := make([]string, 0, len(fields))
-	for _, field := range fields {
-		value := itemPath(item.JSON, field)
-		if value == nil {
-			return "", false
-		}
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			return "", false
-		}
-		parts = append(parts, string(encoded))
-	}
-	return strings.Join(parts, "\x00"), true
-}
-
-// mergeItems folds several items into one.
-//
-// Later fields win, which is what "combine" means everywhere else in this
-// product. Binary attachments are carried the same way, so an item that had a
-// photo keeps it through a join. bytes is the memory the new item takes besides
-// what it shares with them.
-func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
-	merged.JSON = map[string]any{}
-	for _, item := range items {
-		maps.Copy(merged.JSON, item.JSON)
-		if len(item.Binary) == 0 {
-			continue
-		}
-		// The list of files is shared where one item has all of them, such as the
-		// rows of one file or a list beside items without any.
-		files, made := joinFiles(merged.Binary, item.Binary)
-		if merged.Binary = files; made {
-			bytes += runmemory.FilesOf(len(files))
-		}
-	}
-	bytes += runmemory.ItemOf(len(merged.JSON))
-	// The correspondence between a combined item and any one of its sources is
-	// genuinely unknown, and saying so is better than pointing at the first.
-	// What is known is each item it was made from, which is n8n's pairedItem
-	// for a combined item: every source. Their hops are kept, so `$('X').item`
-	// follows whichever of them leads to X and refuses when several lead to
-	// different items of it. A source whose hop was not recorded leaves the
-	// whole list off, because a walk that could not see one of them could not
-	// tell that it led to X as well.
-	from := make([]workflow.ItemRef, 0, len(items))
-	for _, item := range items {
-		if item.Paired == nil || len(item.Paired.From) == 0 {
-			return merged, bytes
-		}
-		from = append(from, item.Paired.From...)
-	}
-	if len(from) > 0 {
-		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
-	}
-	return merged, bytes + int64(len(from))*itemRefBytes
-}
-
-// itemRefBytes is one of the places an item comes from, with room for the list to grow.
-const itemRefBytes = 128
-
-// joinFiles is two items' files, of which the later win, and whether that is a new
-// list: nobody writes into one that an item has.
-func joinFiles(earlier, later map[string]workflow.BinaryRef) (files map[string]workflow.BinaryRef, made bool) {
-	missing := 0
-	for key := range earlier {
-		if _, found := later[key]; !found {
-			missing++
-		}
-	}
-	if missing == 0 {
-		return later, false
-	}
-	files = maps.Clone(earlier)
-	maps.Copy(files, later)
-	return files, true
 }
 
 func splitFieldList(value string) []string {
@@ -1031,6 +768,9 @@ func validateIFConfiguration(node workflow.Node) error {
 }
 
 func validateMergeConfiguration(node workflow.Node) error {
+	if err := validateMergeRules(node); err != nil {
+		return err
+	}
 	return validateMergeMode(node)
 }
 

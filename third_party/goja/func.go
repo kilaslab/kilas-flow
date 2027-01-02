@@ -133,6 +133,8 @@ type nativeFuncObject struct {
 
 	// fast names the function for a translated loop, see fast_run.go.
 	fast uint8
+	// counted is callFromNative once it was asked for.
+	counted func(FunctionCall) Value
 }
 
 type wrappedFuncObject struct {
@@ -575,10 +577,21 @@ func (f *nativeFuncObject) defaultConstruct(ccall func(ConstructorCall) *Object,
 }
 
 func (f *nativeFuncObject) assertCallable() (func(FunctionCall) Value, bool) {
-	if f.f != nil {
-		return f.f, true
+	if f.f == nil {
+		return nil, false
 	}
-	return nil, false
+	if f.counted == nil {
+		f.counted = f.callFromNative
+	}
+	return f.counted, true
+}
+
+// callFromNative is a call by another built-in function. It makes no context, by which
+// the calls of scripts are counted, so it is counted here: an object whose toString is
+// String bound to itself would go on without an end.
+func (f *nativeFuncObject) callFromNative(call FunctionCall) Value {
+	defer f.val.runtime.vm.enterNative().leaveNative()
+	return f.f(call)
 }
 
 func (f *nativeFuncObject) vmCall(vm *vm, n int) {

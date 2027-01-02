@@ -16,9 +16,11 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -263,8 +265,8 @@ type tenantQueueCounter interface {
 // Service claims queued execution records and persists their deterministic
 // runtime results. It is deliberately transport-independent.
 type Service struct {
-	// timezones is the zone of each workflow version a trigger asked about.
-	timezones *freshcache.Cache[string]
+	// timezones is TriggerContext of each workflow version a trigger asked about.
+	timezones *freshcache.Cache[expression.WorkflowContext]
 	// versions are the workflows that ran a moment ago, compiled.
 	versions *freshcache.Cache[fastVersion]
 
@@ -418,7 +420,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		sweepInterval:     sweepInterval,
 		maxTimeout:        deps.MaxTimeout,
 		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
-		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		timezones:         freshcache.New[expression.WorkflowContext](timezoneCacheTime, timezoneCacheEntries),
 		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
 			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
@@ -783,6 +785,12 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		runErr = fmt.Errorf("the run was cancelled while it waited for memory: %w", context.Canceled)
 	}
 	service.turnedAway.over(record.ID)
+	if service.leftToNext(ctx, record, runErr, trace.acted) {
+		heartbeat.Stop()
+		if over, err := service.leaveToNext(claimedCtx, record); over || err != nil {
+			return true, err
+		}
+	}
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
 }
 
@@ -848,18 +856,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	}
 	finishedAt := time.Now().UTC()
 	if runErr != nil {
-		code := "execution.failed"
-		status := execution.StatusFailed
-		if errors.Is(runErr, context.Canceled) {
-			code = "execution.cancelled"
-			status = execution.StatusCancelled
-		}
-		for _, run := range result.NodeRuns {
-			if run.ErrorCode == "execution.timeout" {
-				code = "execution.timeout"
-				break
-			}
-		}
+		status, code := failureOf(result, runErr)
 		record.Status = status
 		record.Error = structuredError(code, runErr)
 		record.FinishedAt = &finishedAt
@@ -2234,6 +2231,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 		return Result{}, err
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
+	request.Credentials = patientCredentials{service, request.Credentials}
 	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return Result{}, err
 	}
@@ -2244,7 +2242,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 
 // readFor has the request carry what is read of the database before the first step.
 func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
-	return service.beforeSteps(ctx, record, func() (err error) {
+	read := func() (err error) {
 		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
 			return err
 		}
@@ -2252,7 +2250,28 @@ func (service *Service) readFor(ctx context.Context, record execution.Record, do
 		// its checkpoint was taken in is the narrowed one.
 		request.Partial, err = service.partialFor(ctx, record, document)
 		return err
+	}
+	if len(request.Execution.Stack) > 1 {
+		// A called run can't begin later on its own: a step of its caller waits for it.
+		return service.untilAnswered(ctx, lostOrPassing, read)
+	}
+	return service.beforeSteps(ctx, record, read)
+}
+
+// patientCredentials is what the steps of a stored run have for its credentials. They
+// wait for a database that is away, as the run does with what it has done.
+type patientCredentials struct {
+	service *Service
+	next    CredentialResolver
+}
+
+func (resolver patientCredentials) ResolveCredential(ctx context.Context, credentialID string) (credential Credential, err error) {
+	// A connection that was lost may be the one to a service that renews a token.
+	err = resolver.service.untilAnswered(ctx, database.Passing, func() (err error) {
+		credential, err = resolver.next.ResolveCredential(ctx, credentialID)
+		return err
 	})
+	return credential, err
 }
 
 // tenantCredentials binds credential resolution to the tenant that owns the
@@ -2270,6 +2289,9 @@ func NewTenantCredentials(store CredentialStore, tenant repository.TenantScope) 
 type tenantCredentials struct {
 	store  CredentialStore
 	tenant repository.TenantScope
+	// staging is the scope of a run on staging. Its document names staging's own
+	// credentials already; this refuses any other.
+	staging *workflow.StagingScope
 }
 
 // missingCredentialError is a node naming a credential this tenant no longer
@@ -2296,6 +2318,10 @@ func (err *missingCredentialError) TriggerProblem() triggerproblem.Code {
 func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
 	if resolver == nil || resolver.store == nil {
 		return Credential{}, fmt.Errorf("credential storage is not configured")
+	}
+	credentialID, err := resolver.staging.Credential(credentialID)
+	if err != nil {
+		return Credential{}, err
 	}
 	record, fields, err := resolver.store.Resolve(ctx, resolver.tenant, credentialID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -2440,15 +2466,16 @@ func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID
 	return record, nil
 }
 
-// QueuePolled persists a queued execution for one Gmail or Drive poll item.
-func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.queueTriggered(ctx,
-		repository.TenantScope{ID: tenantID}, workflowID, versionID,
+// QueuePolled persists a queued execution for one item of a poll, under the ID the
+// poller gave it. An item that is queued already stays as it is.
+func (service *Service) QueuePolled(ctx context.Context, executionID, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
+	_, err := service.queueTriggeredAs(ctx,
+		repository.TenantScope{ID: tenantID}, executionID, workflowID, versionID,
 		execution.TriggerPoll, triggerNodeID, payload)
-	if err != nil {
-		return execution.Record{}, err
+	if errors.Is(err, repository.ErrAlreadyQueued) {
+		return nil
 	}
-	return record, nil
+	return err
 }
 
 // QueueConsumed persists a queued execution for one message a consuming
@@ -2632,7 +2659,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	defer account.Close()
 	invoked, err := service.invokeWorkflow(runmemory.With(ctx, account), ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
-		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
+		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID}, FromStaging: record.FromStaging,
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)
 	// The failed execution names what its failure started — the run, or why
 	// there is none — where its page shows the error. The child's parent link
@@ -2768,6 +2795,11 @@ const MaxWorkflowCallDepth = 16
 // A detached call (WorkflowCall.Detach) is the exception, and safe because
 // nobody waits for it: it is queued, and a worker runs it when one is free.
 func (service *Service) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	target, err := parent.Staging.Workflow(strings.TrimSpace(call.WorkflowID))
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	call.WorkflowID = target
 	if call.Detach {
 		return service.queueWorkflow(ctx, parent, call)
 	}
@@ -2811,17 +2843,20 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		handed()
 		return WorkflowCallResult{}, err
 	}
-	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
+	var leaseUntil time.Time
 	var record execution.Record
 	var document workflow.Document
-	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, false, call.Items, func() (err error) {
-		record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
-			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
-			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-			Test: parent.Test,
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, false, call.Items, func() error {
+		return service.untilAnswered(ctx, lostOrPassing, func() (err error) {
+			leaseUntil = time.Now().Add(service.leaseDurationOrDefault())
+			record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
+				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
+				Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
+				LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
+				Test: parent.Test, FromStaging: parent.FromStaging,
+			})
+			return err
 		})
-		return err
 	})
 	handed()
 	if err != nil {
@@ -2849,7 +2884,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
-		ctx := ctx
+		ctx := calledWithin(ctx)
 		if seconds, set := settingNumber(document.Settings[ExecutionTimeoutSetting]); set && seconds != 0 {
 			// Within the caller's budget, which is all that bounds one that sets none.
 			budget, cancel := service.runBudget(ctx, document)
@@ -2930,7 +2965,7 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
 			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
 				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, FromStaging: parent.FromStaging, Queued: true,
 			})
 			return record, err
 		})
@@ -3046,12 +3081,8 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	finishedAt := time.Now().UTC()
 	record.FinishedAt = &finishedAt
 	if runErr != nil {
-		record.Status = execution.StatusFailed
-		record.Error = structuredError("execution.failed", runErr)
-		if errors.Is(runErr, context.Canceled) {
-			record.Status = execution.StatusCancelled
-			record.Error = structuredError("execution.cancelled", runErr)
-		}
+		status, code := failureOf(result, runErr)
+		record.Status, record.Error = status, structuredError(code, runErr)
 	} else {
 		defer saveLarge(ctx, 0, outputsText(result.Output))()
 		output, err := encoder.Outputs(result.Output)
@@ -3107,7 +3138,11 @@ func (service *Service) SubworkflowTrigger(ctx context.Context, parent Execution
 	if service == nil || service.executions == nil {
 		return workflow.Node{}, false, fmt.Errorf("this runtime cannot run sub-workflows")
 	}
-	document, err := service.executions.ActiveDocument(ctx, repository.TenantScope{ID: parent.TenantID}, strings.TrimSpace(workflowID))
+	workflowID, err := parent.Staging.Workflow(strings.TrimSpace(workflowID))
+	if err != nil {
+		return workflow.Node{}, false, err
+	}
+	document, err := service.executions.ActiveDocument(ctx, repository.TenantScope{ID: parent.TenantID}, workflowID)
 	if err != nil {
 		return workflow.Node{}, false, err
 	}
@@ -3188,7 +3223,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return withBudget(withRunLimit(ctx, runLimit{most: service.defaultTimeout, byDefault: true}), service.defaultTimeout)
+		return withRunLimit(ctx, service.defaultTimeout, service.isHighest(service.defaultTimeout))
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3197,11 +3232,10 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 		return context.WithCancel(ctx)
 	}
 	budget := time.Duration(seconds * float64(time.Second))
-	capped := false
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
-		budget, capped = service.maxTimeout, true
+		budget = service.maxTimeout
 	}
-	return withBudget(withRunLimit(ctx, runLimit{most: budget, capped: capped}), budget)
+	return withRunLimit(ctx, budget, service.isHighest(budget))
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,

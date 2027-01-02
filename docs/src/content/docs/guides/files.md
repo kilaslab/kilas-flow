@@ -14,8 +14,8 @@ An item can carry files beside its JSON. Each file sits in a named field, which 
 A node that needs the file asks for that name in a parameter such as *Input binary
 field* or *Binary property*.
 
-- **Some nodes drop the file.** HTTP Request, Send Email and Data table do. Set, IF and
-  Extract From File keep it. To get it back, add a **Merge** set to **Combine by
+- **Some nodes drop the file.** Send Email and Data table do, and HTTP Request unless it
+  downloads another one. Set, IF and Extract From File keep it. To get it back, add a **Merge** set to **Combine by
   position**, with the node that has the file on input 1 and the other on input 2.
 - **An expression reads what a file is called**: `{{ $binary.data.fileName }}`, and in the
   same way `fileExtension`, `mimeType` and `fileSize`, in bytes. Its contents take a node
@@ -62,18 +62,22 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read. A date in a workbook comes as its serial number, `46054`:
-  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it `2026-02-01`. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
+  sheet is read. A second column called `phone` is `phone_1`. A date in a workbook is text such as `2026-02-01`, or `2026-02-01T13:45:00` with
+  a time. With *RAW data* it is its serial number, `46054`, and
+  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it a date. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
   Semicolons or tabs between the columns are found by themselves where the first row has no
-  comma. *Delimiter* sets another character. Of two columns with the same name, only the last is kept.
-- **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
-  to extract.
+  comma. *Delimiter* sets another character.
+- **PDF, Word, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
+  to extract. A Word document gives its paragraphs, lists, tables (a tab between the cells) and
+  footnotes, without headers, footers, comments and what a tracked change deleted. A
+  checkbox is `☐`, or `☑` or `☒` when ticked, and a symbol it does not know is `□`. Save an old
+  `.doc` as `.docx` first, and so a file that another program made by embedding HTML.
 
 ## Make a file
 
 | Node | What it makes |
 | --- | --- |
-| **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. |
+| **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. Under *Options*, **Columns** names the ones that come first, in your order, and **Only these columns** leaves out the rest. |
 | **HTML** | A page in the field `html`, or a table in the field `table`. **Convert to File**, *Convert to text file*, makes a file of it. |
 | **Compression** | One ZIP of several fields, named with commas. It also unpacks a ZIP into `file_0`, `file_1` and so on. |
 | **Edit Image** | A picture resized, cropped or with text on it, or a blank one. |
@@ -114,10 +118,9 @@ table](/guides/data-tables/#make-a-table) `products` with the same columns: `sku
 1. **Manual Trigger**, or a Schedule.
 2. **HTTP Request**: *URL* the file's address, *Response format* **File**.
 3. **Extract From File**: *Operation* **Extract from CSV**.
-4. **Set**: *Input fields to include* **All input fields**, and one field, `stock`, of
-   type Number, `{{ $json.stock }}`. An `integer` column refuses text.
-5. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
-   and the condition `sku` equals `{{ $json.sku }}`.
+4. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
+   and the condition `sku` equals `{{ $json.sku }}`. It turns the text `12` into a number for
+   `stock`.
 
 Run it twice: the second run changes the rows and adds none.
 
@@ -129,7 +132,7 @@ Run it twice: the second run changes the rows and adds none.
    String, `price` and `stock` as Number, each from its field, such as
    `{{ $json.price }}`. This leaves out `id` and the dates.
 4. **Convert to File**: *Operation* **Convert to XLSX**, *Options*, *File name*
-   `products.xlsx`.
+   `products.xlsx` and *Columns* `sku, name, price, stock`.
 5. **Respond to Webhook**: *Respond with* **Binary file**.
 
 Activate it and open the webhook's address in a browser.

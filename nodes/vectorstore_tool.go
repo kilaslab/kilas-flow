@@ -20,6 +20,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -74,7 +75,7 @@ func vectorStoreToolNode() node.Definition {
 			toolDescriptionProperty(),
 			{
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
-				Description: fmt.Sprintf("How many documents to retrieve for each question, from 1 to %d.", MaxVectorTopK),
+				Description: fmt.Sprintf("How many documents to retrieve for each question, from 1 to %d. An expression is read for each item.", MaxVectorTopK),
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -88,7 +89,8 @@ func validateVectorStoreTool(n workflow.Node) error {
 	if err := validateToolNameAndDescription(n); err != nil {
 		return err
 	}
-	if raw, present := n.Parameters["topK"]; present && raw != nil {
+	// What an expression gives is checked when it is read.
+	if raw := n.Parameters["topK"]; raw != nil && !expression.IsExpression(raw) {
 		if _, err := vectorToolTopK(raw); err != nil {
 			return err
 		}

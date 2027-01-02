@@ -21,13 +21,17 @@ type ScheduleResource struct {
 	NodeID     string `json:"nodeId,omitempty"`
 	Cron       string `json:"cron"`
 	// Description is what the list shows a person, who rarely reads cron.
-	Description string     `json:"description,omitempty" doc:"The expression in plain words, as in preview-schedule. It names no zone."`
-	EveryWeeks  int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
-	Active      bool       `json:"active"`
-	LastRunAt   *time.Time `json:"lastRunAt,omitempty"`
-	NextRunAt   *time.Time `json:"nextRunAt,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	Description  string     `json:"description,omitempty" doc:"When it runs, in plain words, with what it counts (every 2 days). It names no zone."`
+	EveryWeeks   int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
+	EveryDays    int        `json:"everyDays,omitempty" doc:"The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month."`
+	EveryMonths  int        `json:"everyMonths,omitempty" doc:"The same in months, for a number of months that doesn't go evenly into a year, such as 5."`
+	EveryHours   int        `json:"everyHours,omitempty" doc:"The same in hours, for a number of hours that doesn't go evenly into a day, such as 5."`
+	EveryMinutes int        `json:"everyMinutes,omitempty" doc:"The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45."`
+	Active       bool       `json:"active"`
+	LastRunAt    *time.Time `json:"lastRunAt,omitempty"`
+	NextRunAt    *time.Time `json:"nextRunAt,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 // Schedules is the REST surface over cron schedules.
@@ -336,16 +340,27 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 // in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
 // read as 09:00 UTC, and became that when the caller sent the schedule back.
 func scheduleResource(schedule repository.Schedule, locale string) ScheduleResource {
-	everyWeeks := 0
-	if schedule.Weeks > 1 {
-		everyWeeks = schedule.Weeks
-	}
 	// An expression the parser no longer takes is listed without words.
-	description, _ := scheduler.Describe(schedule.Cron, locale)
-	return ScheduleResource{
+	description, _ := scheduler.DescribeEvery(schedule.Cron, schedule.Every, string(repository.CountedIn(schedule.Cron)), locale)
+	resource := ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Description: description, EveryWeeks: everyWeeks, Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Description: description, Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}
+	if schedule.Every > 1 {
+		switch repository.CountedIn(schedule.Cron) {
+		case repository.CountsWeeks:
+			resource.EveryWeeks = schedule.Every
+		case repository.CountsDays:
+			resource.EveryDays = schedule.Every
+		case repository.CountsMonths:
+			resource.EveryMonths = schedule.Every
+		case repository.CountsHours:
+			resource.EveryHours = schedule.Every
+		case repository.CountsMinutes:
+			resource.EveryMinutes = schedule.Every
+		}
+	}
+	return resource
 }

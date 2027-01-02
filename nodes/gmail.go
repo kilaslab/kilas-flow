@@ -47,7 +47,7 @@ func gmailNode() node.Definition {
 		Subtitle:       "{{ $parameter.operation }}",
 		Inputs:         mainInput(),
 		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Credentials:    googleCredentials(GmailCredentialType),
 		Parameters:     gmailParameters(),
 		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GmailExecutorID,
@@ -125,8 +125,9 @@ func gmailTrigger() node.Definition {
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
 		IconColor:   "#ea4335",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Credentials: googleCredentials(GmailCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthAsUser),
 			{
 				Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
@@ -326,12 +327,12 @@ func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, ite
 	if err != nil {
 		return nil, err
 	}
-	raw, err := outgoing.raw(ir)
+	message, err := outgoing.request(ir, "", false)
 	if err != nil {
 		return nil, err
 	}
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, message, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
@@ -1094,9 +1095,6 @@ func (pollerHandler *GmailPoller) profileHistoryID(ctx context.Context, claim po
 }
 
 func googleAPIStatus(err error, status int) bool {
-	if err == nil {
-		return false
-	}
-	needle := fmt.Sprintf("google api status %d", status)
-	return strings.Contains(err.Error(), needle)
+	var refusal *GoogleAPIError
+	return errors.As(err, &refusal) && refusal.Status == status
 }

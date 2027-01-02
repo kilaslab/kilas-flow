@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -257,6 +258,11 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 		t.Fatalf("could not write the n8n document: %v", err)
 	}
 
+	n8nCredentials := filepath.Join(t.TempDir(), "credentials.json")
+	if err := os.WriteFile(n8nCredentials, []byte(`[{"name":"One","type":"httpBearerAuth","data":{"token":"t"}}]`), 0o600); err != nil {
+		t.Fatalf("could not write the credentials export: %v", err)
+	}
+
 	return map[string]guardedInvocation{
 		"workflow activate": {
 			operation: "activate-workflow", args: []string{"wf_1"},
@@ -284,6 +290,10 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 		},
 		"credential create": {
 			operation: "create-credential", args: []string{"--file", document},
+			method: http.MethodPost, path: apiPrefix + "/credentials",
+		},
+		"credential import-n8n": {
+			operation: "create-credential", args: []string{"--file", n8nCredentials},
 			method: http.MethodPost, path: apiPrefix + "/credentials",
 		},
 		"credential update": {
@@ -325,6 +335,22 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 		"workflow publish": {
 			operation: "publish-workflow-version", args: []string{"wf_1", "wfv_1"},
 			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/versions/wfv_1/publish",
+		},
+		"workflow staging set": {
+			operation: "stage-workflow", args: []string{"wf_1", "--credential", "cred_1=cred_2"},
+			method: http.MethodPut, path: apiPrefix + "/workflows/wf_1/staging",
+		},
+		"workflow staging stop": {
+			operation: "unstage-workflow", args: []string{"wf_1"},
+			method: http.MethodDelete, path: apiPrefix + "/workflows/wf_1/staging",
+		},
+		"workflow staging promote": {
+			operation: "promote-workflow-staging", args: []string{"wf_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/staging/promote",
+		},
+		"workflow rollback": {
+			operation: "rollback-workflow", args: []string{"wf_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/rollback",
 		},
 		"datastore rows delete": {
 			operation: "delete-datastore-rows", args: []string{"ds_1", "--where", "id=1"},
@@ -637,8 +663,9 @@ func TestGuardedVerbWithATenantWideKeyReachesTheServer(t *testing.T) {
 
 		t.Run(path, func(t *testing.T) {
 			api := newRecordingAPI(map[string]http.HandlerFunc{
-				apiPrefix + "/auth/me": jsonBody(http.StatusOK, identityWithoutScopes),
-				"/":                    jsonBody(http.StatusOK, `{"id":"ok_1","name":"ok"}`),
+				apiPrefix + "/auth/me":          jsonBody(http.StatusOK, identityWithoutScopes),
+				apiPrefix + "/credential-types": jsonBody(http.StatusOK, `[{"id":"httpBearerAuth","fields":[{"key":"token"}]}]`),
+				"/":                             jsonBody(http.StatusOK, `{"id":"ok_1","name":"ok"}`),
 			})
 			srv := stubAPI(t, api.routesFor(t))
 
@@ -685,9 +712,10 @@ func TestGuardedVerbWithAuthOffReachesTheServer(t *testing.T) {
 
 		t.Run(path, func(t *testing.T) {
 			api := newRecordingAPI(map[string]http.HandlerFunc{
-				apiPrefix + "/auth/me": problemBody(http.StatusUnauthorized, authOff401),
-				operationsPath:         jsonBody(http.StatusOK, openAPIWithoutSecurity),
-				"/":                    jsonBody(http.StatusOK, `{"id":"ok_1","name":"ok"}`),
+				apiPrefix + "/auth/me":          problemBody(http.StatusUnauthorized, authOff401),
+				operationsPath:                  jsonBody(http.StatusOK, openAPIWithoutSecurity),
+				apiPrefix + "/credential-types": jsonBody(http.StatusOK, `[{"id":"httpBearerAuth","fields":[{"key":"token"}]}]`),
+				"/":                             jsonBody(http.StatusOK, `{"id":"ok_1","name":"ok"}`),
 			})
 			srv := stubAPI(t, api.routesFor(t))
 
@@ -795,7 +823,8 @@ func TestGuardedVerbKeepsThe401WhenTheDocumentCannotBeConfirmed(t *testing.T) {
 func mutatingCalls(calls []recordedCall) []recordedCall {
 	out := make([]recordedCall, 0, len(calls))
 	for _, call := range calls {
-		if call.Method == http.MethodGet && (call.Path == apiPrefix+"/auth/me" || call.Path == operationsPath) {
+		if call.Method == http.MethodGet && slices.Contains([]string{apiPrefix + "/auth/me", operationsPath,
+			apiPrefix + "/credential-types", apiPrefix + "/credentials"}, call.Path) {
 			continue
 		}
 		out = append(out, call)

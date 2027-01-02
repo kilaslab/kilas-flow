@@ -163,18 +163,55 @@ func TestRenameKeysDropsTheEditorsEmptyRow(t *testing.T) {
 	}
 }
 
-func TestRenameKeysNamesTheRegexReplacementItCannotCarry(t *testing.T) {
+// What n8n gave for a replacement was not observed: n8n's own description of the node
+// says that a depth of -1 is every level and 0 the top one.
+func TestRenameKeysImportsItsPatternsRunsAndRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	given := `{"regexReplacement":{"replacements":[
+		{"searchRegex":"","replaceRegex":"","options":{}},
+		{"searchRegex":"^k","replaceRegex":"K","options":{}},
+		{"searchRegex":"^(l)A","replaceRegex":"$1-","options":{"caseInsensitive":true,"depth":0}}]}}`
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.renameKeys", 1,
+		`{"keys":{"key":[{"currentKey":"a","newKey":"b"}]},"additionalOptions":`+given+`}`))
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("blocking issues %#v, want none", blocking)
+	}
+	imported := nodeByName(result.Document, "Legacy")
+	output := executeImported(t, imported, nodes.RenameKeysExecutorID, workflow.NodeInput{"main": {{JSON: map[string]any{
+		"a": 1.0, "kota": "x", "in": map[string]any{"kota": "y", "lain": 2.0}, "lain": 3.0,
+	}}}})
+	want := map[string]any{"b": 1.0, "Kota": "x", "in": map[string]any{"Kota": "y", "lain": 2.0}, "l-in": 3.0}
+	if !reflect.DeepEqual(output[0][0].JSON, want) {
+		t.Fatalf("output = %#v, want %#v", output[0][0].JSON, want)
+	}
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, returned := range exported.Document.Nodes {
+		if returned.Name != "Legacy" {
+			continue
+		}
+		wantOptions := map[string]any{"regexReplacement": map[string]any{"replacements": []any{
+			map[string]any{"searchRegex": "^k", "replaceRegex": "K", "options": map[string]any{}},
+			map[string]any{"searchRegex": "^(l)A", "replaceRegex": "$1-", "options": map[string]any{"caseInsensitive": true, "depth": 0.0}},
+		}}}
+		if !reflect.DeepEqual(returned.Parameters["additionalOptions"], wantOptions) {
+			t.Fatalf("exported options = %#v, want %#v", returned.Parameters["additionalOptions"], wantOptions)
+		}
+	}
+}
+
+func TestRenameKeysNamesThePatternItCannotRun(t *testing.T) {
 	t.Parallel()
 
 	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.renameKeys", 1,
-		`{"keys":{"key":[{"currentKey":"a","newKey":"b"}]},"additionalOptions":{"regexReplacement":{"replacements":[{"searchRegex":"^x_","replaceRegex":""}]}}}`))
-	imported := nodeByName(result.Document, "Legacy")
-	if imported.Type != n8n.RenameKeysNodeType {
-		t.Fatalf("imported as %q, want the exact renames kept on the native node", imported.Type)
-	}
+		`{"keys":{"key":[]},"additionalOptions":{"regexReplacement":{"replacements":[{"searchRegex":"a(?=b)","replaceRegex":"x"}]}}}`))
 	blocking := blockingFor(result, "Legacy")
-	if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "regular expression") {
-		t.Fatalf("blocking issues = %#v, want the regular-expression replacements named", blocking)
+	if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "a(?=b)") {
+		t.Fatalf("blocking issues = %#v, want the pattern named", blocking)
 	}
 }
 

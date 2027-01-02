@@ -630,17 +630,7 @@ func (run *sheetsRun) spanText(index int, parameters map[string]any, key, label,
 // partIsMissing reports a text in which one of several expressions came to nothing:
 // without its rows, A{{ … }}:F{{ … }} is A:F, and that is every row there is.
 func (run *sheetsRun) partIsMissing(index int, authored any) bool {
-	marker, _ := templateStringsAsExpressions(authored).(map[string]any)
-	template, _ := marker["value"].(string)
-	bodies, err := expression.Bodies(template)
-	if err != nil {
-		return false
-	}
-	context := expressionContext(run.input["main"][index], run.input, run.request, index)
-	return slices.ContainsFunc(bodies, func(body string) bool {
-		value, err := expression.Evaluate("{{"+body+"}}", context)
-		return err != nil || strings.TrimSpace(textValue(value, "")) == ""
-	})
+	return partIsEmpty(templateStringsAsExpressions(authored), expressionContext(run.input["main"][index], run.input, run.request, index))
 }
 
 // spanSwitch is spanText for a setting that is on or off.

@@ -165,7 +165,7 @@ func TestExtractFromFileAutoPointsAnODSFileAtTheODSOperation(t *testing.T) {
 	t.Parallel()
 	_, err := runExtract(t, map[string]any{"operation": "auto"},
 		spreadsheetFile{name: "people.ods", mediaType: odsMediaType, contents: odsBytes(t, odsMediaType, odsPeople)})
-	if err == nil || !strings.Contains(err.Error(), "choose the ODS operation") {
+	if err == nil || !strings.Contains(err.Error(), `choose the operation "Extract from ODS"`) {
 		t.Fatalf("error = %v, want the ODS operation named", err)
 	}
 }

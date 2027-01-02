@@ -239,7 +239,7 @@ func TestASweepGoesOnWhereAnotherWasFirst(t *testing.T) {
 				}
 			}
 			return nil
-		})
+		}, nil)
 		if !met || swept.Executions != 4 || err != nil {
 			t.Errorf("the sweep removed (%+v, %v) after another (%t), want the other four", swept, err, met)
 		}

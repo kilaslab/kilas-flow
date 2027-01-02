@@ -69,6 +69,10 @@ type needs struct {
 	endpointKey bool
 	// webhook is a workflow of its own that a webhook starts.
 	webhook bool
+	// apiWorkflow is a published workflow with an API endpoint and a saved
+	// credential, and testCredential one that can stand in for it.
+	apiWorkflow    bool
+	testCredential bool
 }
 
 // provided are the variables every example already has: the environment the
@@ -99,6 +103,10 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.workflow, needed.execution = true, true
 			case "CREDENTIAL_ID":
 				needed.credential = true
+			case "TEST_CREDENTIAL_ID":
+				needed.credential, needed.testCredential = true, true
+			case "API_WORKFLOW_ID":
+				needed.credential, needed.apiWorkflow = true, true
 			case "IN_USE_CREDENTIAL_ID":
 				needed.inUseCredential = true
 			case "DATASTORE_ID":
@@ -201,16 +209,37 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 		vars["BINARY_ID"] = file
 	}
 	if needed.credential {
-		file := filepath.Join(r.scratch, fmt.Sprintf("seed-credential-%d.json", r.counter))
-		document := fmt.Sprintf(`{"name":"Seeded %d","type":"httpHeaderAuth","fields":{"name":"X-Api-Key","value":"<api-key>"}}`, r.counter)
-		if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
-			return nil, err
-		}
-		id, err := r.cli("credential", "create", "--file", file, "--yes", "--quiet")
+		id, err := r.seedCredential("Seeded")
 		if err != nil {
 			return nil, err
 		}
 		vars["CREDENTIAL_ID"] = id
+	}
+	if needed.testCredential {
+		id, err := r.seedCredential("Test")
+		if err != nil {
+			return nil, err
+		}
+		vars["TEST_CREDENTIAL_ID"] = id
+	}
+	if needed.apiWorkflow {
+		file := filepath.Join(r.scratch, fmt.Sprintf("seed-api-workflow-%d.json", r.counter))
+		document := fmt.Sprintf(apiWorkflowDocument, r.counter, r.counter, vars["CREDENTIAL_ID"])
+		if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
+			return nil, err
+		}
+		id, err := r.cli("workflow", "create", "--file", file, "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		// The first revision is published, so a promote has one to go back to.
+		if _, err := r.cli("workflow", "activate", id, "--yes"); err != nil {
+			return nil, err
+		}
+		if _, err := r.cli("workflow", "update", id, "--file", file); err != nil {
+			return nil, err
+		}
+		vars["API_WORKFLOW_ID"] = id
 	}
 	if needed.inUseCredential {
 		file := filepath.Join(r.scratch, fmt.Sprintf("seed-in-use-credential-%d.json", r.counter))
@@ -339,6 +368,24 @@ func (r *runner) mintedID(args ...string) (string, error) {
 	}
 
 	return decoded.Data.ID, nil
+}
+
+// apiWorkflowDocument answers one API endpoint with what a service says, asked
+// with a saved credential.
+const apiWorkflowDocument = `{"schemaVersion":1,"name":"Seeded API %d","settings":{},"nodes":[
+{"id":"in","name":"In","type":"kilasflow.apiEndpoint","typeVersion":1,"position":{"x":0,"y":0},"parameters":{"method":"GET","path":"/seeded-%d","authentication":"none","responseMode":"lastNode"}},
+{"id":"ask","name":"Ask","type":"kilasflow.httpRequest","typeVersion":1,"position":{"x":200,"y":0},"parameters":{"method":"GET","url":"https://example.com","authentication":"genericCredentialType","genericAuthType":"httpHeaderAuth"},"credentials":{"httpHeaderAuth":%q}}
+],"connections":[{"id":"a","kind":"main","source":{"nodeId":"in","port":"main"},"target":{"nodeId":"ask","port":"main"}}]}`
+
+// seedCredential saves a header credential, and returns its id.
+func (r *runner) seedCredential(name string) (string, error) {
+	file := filepath.Join(r.scratch, fmt.Sprintf("seed-credential-%s-%d.json", name, r.counter))
+	document := fmt.Sprintf(`{"name":"%s %d","type":"httpHeaderAuth","fields":{"name":"X-Api-Key","value":"<api-key>"}}`, name, r.counter)
+	if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
+		return "", err
+	}
+
+	return r.cli("credential", "create", "--file", file, "--yes", "--quiet")
 }
 
 // inUseWorkflowDocument is the examples' workflow with its HTTP Request node

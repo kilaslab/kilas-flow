@@ -5,9 +5,12 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { GetEndpointStatsEnvironment } from './getEndpointStatsEnvironment';
 import type { GetEndpointStatsWindow } from './getEndpointStatsWindow';
 
 export type GetEndpointStatsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: GetEndpointStatsEnvironment;
   /** How far back to count */
   window?: GetEndpointStatsWindow;
 };

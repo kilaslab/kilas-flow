@@ -8,7 +8,7 @@ description: "Searches, downloads, moves and manages files in Google Drive, My D
 | Type | `kilasflow.googleDrive` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Drive OAuth2](/reference/credential-types/#google-drive-oauth2) (required) |
+| Credentials | [Google Drive OAuth2](/reference/credential-types/#google-drive-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleDrive` |
 
 ![The settings of the Google Drive node in the editor](../../../../assets/guides/node-google-drive-light.webp)
@@ -19,6 +19,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the files and folders shared with its address. It has no storage of its own, so put new files in a folder of a shared drive. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `file`<br />One of `file`, `folder`, `fileFolder` or `drive`. |
 | Operation<br />`operation` | options, default `search`<br />Delete permanently skips the trash: what it deletes cannot be brought back. One of `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, `deleteFolder`, `delete` or `deleteDrive`. |
 | File ID<br />`fileId` | string<br />The file to act on: the long code in its link. Empty takes the id of the incoming item. |

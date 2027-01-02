@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 import { flipMode } from '#lib/workflow-editor/parameter.js';
 
 import PropertyField from './property-field.svelte';
@@ -592,6 +593,11 @@ describe('a Set field row', () => {
 		// The switch now follows the value rather than the name.
 		expect(toggle).toBeGreaterThan(value);
 	});
+	it('shows a name that is an expression as its template', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: { mode: 'expression', value: '{{ $json.key }}' }, type: 'string', value: 'x' }] });
+		expect(body).not.toContain('[object Object]');
+		expect(body).toMatch(/<input aria-label="Fields field name" value="{{ \$json.key }}"/);
+	});
 	it('keeps a multi-line expression in a textarea, so its line breaks are not flattened', () => {
 		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: { mode: 'expression', value: '{{ $json.a }}\nsecond line' } }] });
 
@@ -1076,5 +1082,48 @@ describe('the box an expression is typed in', () => {
 
 	it('writes the example under it in the code face', () => {
 		expect(html(TEXT, { mode: 'expression', value: template })).toMatch(/for example <code class="font-mono[^"]*">\{\{ \$json\.id \}\}<\/code>\./);
+	});
+});
+
+describe('an expression that was saved as plain text', () => {
+	const notices = (property: PropertyDefinition, value: unknown) => {
+		setExpressionGrammar({ roots: ['$json', '$now'], functions: [] });
+		try {
+			return html(property, value).split('data-braces-as-text').length - 1;
+		} finally {
+			setExpressionGrammar(undefined);
+		}
+	};
+	const meant = '{{ $json.tier }}';
+	const marked = { mode: 'expression', value: meant };
+	const field = (kind: string, typeOptions = {}, key = 'text') => ({ key, label: 'Text', kind, required: false, typeOptions }) as PropertyDefinition;
+
+	it('has a notice at each side of a condition, and at a row’s or a field’s value', () => {
+		const condition = (leftValue: unknown, rightValue: unknown) => ({ combinator: 'and', conditions: [{ leftValue, operator: { type: 'string', operation: 'equals' }, rightValue }] });
+		expect(notices(field('conditions'), condition(meant, meant))).toBe(2);
+		expect(notices(field('conditions'), condition(marked, 'gold'))).toBe(0);
+		expect(notices(field('assignmentCollection'), { assignments: [{ id: 'a', name: 'x', type: 'string', value: meant }, { id: 'b', name: 'y', type: 'string', value: marked }] })).toBe(1);
+		expect(notices(field('keyValue'), { Authorization: meant, Accept: 'application/json' })).toBe(1);
+		expect(notices(field('string'), `Hi ${meant}`)).toBe(1);
+		expect(notices(field('json'), { a: meant })).toBe(1);
+		expect(notices(field('string'), marked)).toBe(0);
+	});
+
+	it('has none where text may be meant', () => {
+		expect(notices(field('string'), 'Hi {{name}}')).toBe(0);
+		expect(notices(field('string', { editor: 'code', editorLanguage: 'javaScript' }), `// ${meant}`)).toBe(0);
+		expect(notices(field('string', { fieldNames: 'list' }), meant)).toBe(0);
+		expect(notices(field('string', { password: true }), meant)).toBe(0);
+		expect(notices(field('string', {}, 'toolDescription'), meant)).toBe(0);
+	});
+});
+
+describe('a switch that holds a text, as an agent may write one', () => {
+	const shown = (value: unknown) => /data-state="(\w+)"|aria-checked="(\w+)"/.exec(html({ key: 'sendBody', label: 'Send body', kind: 'boolean', required: false }, value))?.slice(1).find(Boolean);
+
+	it('shows what the text says', () => {
+		expect(shown('false')).toBe(shown(false));
+		expect(shown('true')).toBe(shown(true));
+		expect(shown(true)).not.toBe(shown(false));
 	});
 });

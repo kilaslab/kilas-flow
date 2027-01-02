@@ -18,6 +18,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -27,6 +28,7 @@ import (
 
 	"golang.org/x/net/html/charset"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -324,7 +326,7 @@ func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client,
 	// the same client here.
 	request.Header.Set("User-Agent", "rss-parser")
 	request.Header.Set("Accept", "application/rss+xml, application/rdf+xml;q=0.8, application/atom+xml;q=0.6, application/xml;q=0.4, text/xml;q=0.4")
-	response, err := client.Do(request)
+	response, err := awaiting.Do(client, request)
 	if err != nil {
 		return nil, safehttp.RedactError(err)
 	}
@@ -574,6 +576,9 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
+			if asFeed {
+				dropEmpty(entry)
+			}
 			carryCustomFields(entry, item.Nodes, customFields)
 			entries = append(entries, entry)
 		}
@@ -606,11 +611,23 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
+			if asFeed {
+				dropEmpty(entry)
+			}
 			carryCustomFields(entry, item.Extras, customFields)
 			entries = append(entries, entry)
 		}
 	}
 	return entries
+}
+
+// dropEmpty takes out what the feed does not say of an entry, so that a check
+// for whether a field is there, and a table's columns, go by the feed.
+func dropEmpty(entry map[string]any) {
+	maps.DeleteFunc(entry, func(_ string, value any) bool {
+		list, isList := value.([]any)
+		return value == "" || isList && len(list) == 0
+	})
 }
 
 func atomAuthor(item atomEntry) string {

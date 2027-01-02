@@ -136,6 +136,15 @@ func Do(client *http.Client, request *http.Request) (*http.Response, error) {
 	return response, nil
 }
 
+// For is call, which does nothing but send so many bytes to a service and wait for it to
+// take them.
+func For(ctx context.Context, sends int64, call func() error) error {
+	if run := of(ctx); run != nil && sends <= mostSent {
+		defer run.Waits(sentCopies * sends)()
+	}
+	return call()
+}
+
 type body struct {
 	io.ReadCloser
 	run  Run

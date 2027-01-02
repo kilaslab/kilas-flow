@@ -264,6 +264,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "typeOptions": {
               "editor": "code",
               "editorLanguage": "javaScript",
+              "fieldNames": "one",
               "jsonValue": false,
               "maxValue": 0,
               "minValue": 0,
@@ -410,6 +411,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         "typeOptions": {
           "editor": "code",
           "editorLanguage": "javaScript",
+          "fieldNames": "one",
           "jsonValue": false,
           "maxValue": 0,
           "minValue": 0,
@@ -589,6 +591,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "typeOptions": {
               "editor": "code",
               "editorLanguage": "javaScript",
+              "fieldNames": "one",
               "jsonValue": false,
               "maxValue": 0,
               "minValue": 0,
@@ -735,6 +738,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         "typeOptions": {
           "editor": "code",
           "editorLanguage": "javaScript",
+          "fieldNames": "one",
           "jsonValue": false,
           "maxValue": 0,
           "minValue": 0,

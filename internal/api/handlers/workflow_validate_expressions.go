@@ -8,6 +8,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // expressionDiagnostics reports the expressions in a document that cannot do
@@ -82,7 +83,11 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 				diagnostics = append(diagnostics, issue(site.Err.Error()))
 				continue
 			}
-			for _, name := range site.Unresolved {
+			unresolved := site.Unresolved
+			if key, _ := site.Path[0].(string); !nodes.ReadsPages(candidate.Type, key) {
+				unresolved = append(unresolved, site.PageNames...)
+			}
+			for _, name := range unresolved {
 				found := issue(name.Reason)
 				if name.Always {
 					diagnostics = append(diagnostics, found)
@@ -101,6 +106,59 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 		}
 	}
 	return diagnostics, warnings
+}
+
+// textExpressionWarnings names each {{ $json… }} that was written as plain text. A
+// filter compares the braces themselves then, so no item matches, and a message goes
+// out with them in it. It is a warning because a text may hold braces on purpose. The
+// text is not repeated: a header can have a key in front of its expression, and a
+// warning ends up in a log.
+func textExpressionWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		if candidate.Disabled {
+			continue
+		}
+		for _, site := range n8n.TextExpressions(catalog, candidate) {
+			parameter := expression.PathString(site.Path)
+			if definition, found := catalog.Lookup(candidate.Type, candidate.TypeVersion); found && definition.ParameterLabel != nil {
+				if named := definition.ParameterLabel(candidate.Parameters, candidate.TypeVersion, site.Path); named != "" {
+					parameter = named
+				}
+			}
+			warnings = append(warnings, ValidationWarning{
+				NodeID: candidate.ID, Field: parameterPointer(index, site.Path),
+				Reason: fmt.Sprintf("node %q: parameter %q holds {{ }} as plain text, so it is used as it is written and never evaluated. "+
+					"To have its value, write {\"mode\":\"expression\",\"value\":\"…\"} with the text in it", candidate.Name, parameter),
+			})
+		}
+	}
+	return warnings
+}
+
+// unreadTextWarnings names each text in an on/off or a number setting that is no such
+// value: the step runs as if nobody had set it. The text is not repeated.
+func unreadTextWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		definition, found := catalog.Lookup(candidate.Type, candidate.TypeVersion)
+		if candidate.Disabled || !found || definition.UnreadTexts == nil {
+			continue
+		}
+		for _, unread := range definition.UnreadTexts(candidate.Parameters) {
+			parameter := expression.PathString(unread.Path)
+			if definition.ParameterLabel != nil {
+				if named := definition.ParameterLabel(candidate.Parameters, candidate.TypeVersion, unread.Path); named != "" {
+					parameter = named
+				}
+			}
+			warnings = append(warnings, ValidationWarning{
+				NodeID: candidate.ID, Field: parameterPointer(index, unread.Path),
+				Reason: fmt.Sprintf("node %q: parameter %q takes %s and holds another text, so it may count as not set", candidate.Name, parameter, unread.Takes),
+			})
+		}
+	}
+	return warnings
 }
 
 // parameterPointer is the JSON pointer to a place in node index's parameters.
