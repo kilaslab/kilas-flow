@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -880,6 +881,9 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			}
 		}
 		text := strings.TrimSpace(cell)
+		if slices.Contains(column.Options, cell) {
+			text = cell // An option may begin or end with a space.
+		}
 		if text == "" {
 			// The cell holds nothing. A row that is there says so, or an
 			// optional column would take its default, or keep its old value

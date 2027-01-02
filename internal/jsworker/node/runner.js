@@ -704,6 +704,10 @@
     url: urlCall,
     node(name) {
       const { m, blob } = ask({ method: 'node', name });
+      return m.found ? blob.toString('utf8') : null;
+    },
+    items(name, index) {
+      const { m, blob } = ask({ method: 'items', name, index });
       for (const id of m.files ?? []) job.files.add(id);
       return m.found ? blob.toString('utf8') : null;
     },

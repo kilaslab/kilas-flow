@@ -39,14 +39,14 @@ func borrowInput(ctx context.Context, task jsrun.Task) (handBack func(), err err
 	return runmemory.Borrow(ctx, large(memory))
 }
 
-// borrowView is borrowInput for the items of another node. The wait is short, since the
+// borrowItems is borrowInput for the items of another node. The wait is short, since the
 // script keeps its process meanwhile. The code is not charged for it (see
 // message.Waited), except in a Node.js worker, which cannot stop its time.
-func borrowView(ctx context.Context, host jsrun.Host, name string, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
+func borrowItems(ctx context.Context, host jsrun.Host, name string, index int, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
 	if host.Weigh == nil {
 		return func() {}, nil
 	}
-	return borrow(ctx, func() int64 { return host.Weigh(name) }, timeout, deadline)
+	return borrow(ctx, func() int64 { return host.Weigh(name, index) }, timeout, deadline)
 }
 
 // borrow is how a running script's job borrows what weigh says, where its run is
