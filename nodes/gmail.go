@@ -746,6 +746,13 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 		// A cursor from before At was kept.
 		cursor.At = claim.Cursor.LastPollAt.Unix()
 	}
+	if now := gmailPollMoment(claim); cursor.At > now {
+		// The clock was ahead at the last poll and has been set right since.
+		cursor.At = now
+		if cursor.From > now {
+			cursor.From = 0
+		}
+	}
 	if len(cursor.Pending) > 0 {
 		return pollerHandler.pollPending(ctx, claim, ir, cursor)
 	}

@@ -2,10 +2,13 @@ package nodes_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -154,5 +157,24 @@ func TestGmailTriggerLeavesScheduledMailOut(t *testing.T) {
 				t.Errorf("the workflow ran for %v, want %v", started, test.want)
 			}
 		})
+	}
+}
+
+// The clock of a server that ran ahead and was set right leaves a moment in the
+// future behind. Mail that comes in the meantime is found.
+func TestAFilteredGmailTriggerFindsMailAfterTheClockWasSetBack(t *testing.T) {
+	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`})
+	claim := gmailTriggerClaim(fake, map[string]any{"q": "pesanan"})
+	claim.Cursor.Cursor = fmt.Sprintf(`{"at":%d,"from":%d,"for":"q=pesanan"}`, now.Add(5*time.Hour).Unix(), now.Add(4*time.Hour).Unix())
+	claim.Now = now
+	if _, _, err := nodes.NewGmailPoller(allowing(fake.server)).Poll(context.Background(), claim); err != nil {
+		t.Fatal(err)
+	}
+	query, _ := url.ParseQuery(fake.last(t, http.MethodGet, "/users/me/messages").query)
+	asked := query.Get("q")
+	var after int64
+	if _, err := fmt.Sscanf(asked, "after:%d", &after); err != nil || !strings.HasSuffix(asked, " -in:scheduled (pesanan)") || after > now.Unix() || after < now.Add(-time.Hour).Unix() {
+		t.Errorf("searched with %q at %d, want from shortly before now", asked, now.Unix())
 	}
 }
