@@ -27,7 +27,7 @@ type tenantVariables struct {
 	err      error
 }
 
-func (source tenantVariables) VariablesFor(_ context.Context, tenant repository.TenantScope) (map[string]any, error) {
+func (source tenantVariables) VariablesFor(_ context.Context, tenant repository.TenantScope, _ bool) (map[string]any, error) {
 	if source.err != nil {
 		return nil, source.err
 	}

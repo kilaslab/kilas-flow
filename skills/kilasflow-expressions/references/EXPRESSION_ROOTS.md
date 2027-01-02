@@ -30,7 +30,7 @@ A body must begin with one of these.
 | `$env` | the allowlisted environment |
 | `$execution` | `.id`, `.mode`, `.test`, `.resumeUrl`, `.approvalUrl`, `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name`, `.active` |
-| `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
+| `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workspace's variables (on staging, a variable's staging value where it has one) |
 | `$prevNode`, `$item(i)` | `.name`, `.outputIndex` and `.runIndex` of the node that handed this item over, and another item of this input: `$item(0).$json.id` |
 | `$now`, `$today` | the current instant, and the start of today, as dates |
 | `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills; `$fromai` and `$fromAi` are the same function, as n8n accepts them |

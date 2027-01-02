@@ -4232,6 +4232,11 @@ export interface VariableBody {
      */
   key: string;
   /**
+     * What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.
+     * @maxLength 4096
+     */
+  stagingValue?: string;
+  /**
      * Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.
      * @maxLength 4096
      */
@@ -4245,6 +4250,8 @@ export interface VariableResource {
   id: string;
   /** The name a workflow reads, as $vars.KEY. */
   key: string;
+  /** What a run on staging reads in its place. Absent when staging reads value. */
+  stagingValue?: string;
   updatedAt: string;
   /** Plain text, stored unencrypted. Never put a secret here: use a credential. */
   value: string;
@@ -11577,7 +11584,7 @@ export const getUpdateVariableUrl = (id: string,) => {
 }
 
 /**
- * Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
+ * Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
  * @summary Update a variable
  */
 export const updateVariable = async (id: string,

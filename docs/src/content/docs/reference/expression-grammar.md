@@ -189,6 +189,8 @@ Set them under **Settings → Variables**, or with `GET`, `POST`, `PUT` and `DEL
 `undefined`.
 
 - A key starts with a letter or `_`, and holds letters, digits and `_`, at most 64 characters.
+- A variable can have a second value for [staging](/concepts/api-endpoints/#staging), `stagingValue` in
+  the API. Runs there read it instead, and so do the workflows they call.
 - A value has at most 4096 bytes. A tenant has at most 500 variables.
 - Values are plain text that everybody in the tenant can read. Put secrets in a credential.
 - A scoped key needs `workflow:read` to list them and `workflow:write` to change them. Embed sessions
