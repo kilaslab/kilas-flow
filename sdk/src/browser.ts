@@ -89,6 +89,14 @@ export interface MountOptions {
 	locale?: string;
 	title?: string;
 	className?: string;
+	/**
+	 * Lets links in the editor and in its chat open in a tab of their own, which is not
+	 * sandboxed. Without it the browser drops them and nothing opens. Off by
+	 * default, so an update of this package never lets the frame open windows
+	 * on your page that it could not open before. Either way the frame cannot
+	 * navigate your page.
+	 */
+	allowPopups?: boolean;
 	/** Called for every message the editor sends back. */
 	onEvent?: (event: EditorEvent) => void;
 	/** Called when the editor could not be mounted or the handshake failed. */
@@ -252,6 +260,14 @@ export interface MountExecutionsOptions {
 	locale?: string;
 	title?: string;
 	className?: string;
+	/**
+	 * Lets links in a run open in a tab of their own, which is not
+	 * sandboxed. Without it the browser drops them and nothing opens. Off by
+	 * default, so an update of this package never lets the frame open windows
+	 * on your page that it could not open before. Either way the frame cannot
+	 * navigate your page.
+	 */
+	allowPopups?: boolean;
 	/** The status and trigger the list opens filtered by. */
 	filters?: ExecutionListFilters;
 	/**
@@ -357,6 +373,14 @@ export interface MountDatastoreOptions {
 	locale?: string;
 	title?: string;
 	className?: string;
+	/**
+	 * Lets links in the grid open in a tab of their own, which is not
+	 * sandboxed. Without it the browser drops them and nothing opens. Off by
+	 * default, so an update of this package never lets the frame open windows
+	 * on your page that it could not open before. Either way the frame cannot
+	 * navigate your page.
+	 */
+	allowPopups?: boolean;
 	/** Called for every message the grid sends back. */
 	onEvent?: (event: DatastoreEvent) => void;
 	/** Called when the frame could not be mounted or the handshake failed. */
@@ -463,6 +487,7 @@ interface FrameOptions<E> {
 	locale?: string;
 	title?: string;
 	className?: string;
+	allowPopups?: boolean;
 	onEvent?: (event: E) => void;
 	onError?: (error: Error) => void;
 	handshakeTimeoutMs?: number;
@@ -477,6 +502,12 @@ interface MountedFrame {
 }
 
 const EDITOR_SANDBOX = 'allow-scripts allow-same-origin allow-forms';
+/**
+ * What `allowPopups` adds. Both, since a tab that inherits the frame's sandbox
+ * is a broken page: without storage or sign-in of its own where the site needs
+ * more than the frame was given.
+ */
+const POPUPS_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox';
 
 /** The checks every mount makes before it looks at anything else. */
 function requireMountBasics(caller: string, options: { container: HTMLElement; session: EmbedSessionHandle }): void {
@@ -546,9 +577,10 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 	iframe.style.width = iframe.style.width || '100%';
 	iframe.style.height = iframe.style.height || '100%';
 	// The editor needs scripts and same-origin access to its own API; it is
-	// denied top-level navigation and popups, so a compromised frame cannot
-	// navigate the host page away.
-	iframe.setAttribute('sandbox', surface.sandbox ?? EDITOR_SANDBOX);
+	// denied top-level navigation, so a compromised frame cannot navigate the
+	// host page away, and popups unless the host allows them.
+	const sandbox = surface.sandbox ?? EDITOR_SANDBOX;
+	iframe.setAttribute('sandbox', options.allowPopups ? `${sandbox} ${POPUPS_SANDBOX}` : sandbox);
 	// A frame of another origin has no clipboard unless its page hands it on:
 	// steps could be neither copied nor pasted, nor a webhook address copied.
 	// The browser still asks the reader before it lets the editor read.

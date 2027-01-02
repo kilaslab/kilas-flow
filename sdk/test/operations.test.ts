@@ -101,6 +101,35 @@ describe('workflow history', () => {
 	});
 });
 
+describe('staging', () => {
+	it('targets the documented endpoints', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+
+		await sdk.getWorkflowStaging('wf/1');
+		await sdk.stageWorkflow('wf-1', { credentials: { live: 'test' } });
+		await sdk.promoteWorkflowStaging('wf-1', { versionId: 'wfv-2', reason: 'tried' });
+		await sdk.rollbackWorkflow('wf-1');
+		await sdk.unstageWorkflow('wf-1');
+		await sdk.listEndpoints(undefined, { environment: 'staging' });
+		await sdk.getEndpointsOpenAPI(undefined, { environment: 'staging' });
+		await sdk.listExecutions({ environment: 'staging' });
+
+		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual([
+			'GET /api/v1/workflows/wf%2F1/staging',
+			'PUT /api/v1/workflows/wf-1/staging',
+			'POST /api/v1/workflows/wf-1/staging/promote',
+			'POST /api/v1/workflows/wf-1/rollback',
+			'DELETE /api/v1/workflows/wf-1/staging',
+			'GET /api/v1/endpoints?environment=staging',
+			'GET /api/v1/endpoints/openapi.json?environment=staging',
+			'GET /api/v1/executions?environment=staging'
+		]);
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ credentials: { live: 'test' } });
+		expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ versionId: 'wfv-2', reason: 'tried' });
+	});
+});
+
 describe('credentials', () => {
 	it('targets the documented endpoints', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });

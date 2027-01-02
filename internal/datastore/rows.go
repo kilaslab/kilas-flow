@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -158,6 +159,9 @@ func finiteNumber(column string, value float64) (any, error) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
 	}
+	if value == 0 {
+		return 0.0, nil // PostgreSQL would keep the sign of -0, which SQLite does not.
+	}
 	return value, nil
 }
 
@@ -300,7 +304,23 @@ var dateLayouts = []string{
 	"2006-01-02 15:04:05.999999999",
 	"2006-01-02 15:04:05",
 	"2006-01-02T15:04:05",
+	"2006-01-02 15:04",
+	"2006-01-02T15:04",
 	"2006-01-02",
+}
+
+// ReadDate reads a date in the forms that a date column takes. One without an offset is
+// read in the zone given, or in UTC as a column by itself does.
+func ReadDate(text string, zone *time.Location) (time.Time, error) {
+	if zone == nil {
+		zone = time.UTC
+	}
+	for _, layout := range dateLayouts {
+		if got, err := time.ParseInLocation(layout, text, zone); err == nil {
+			return got, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is not a date", text)
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
@@ -312,12 +332,11 @@ func parseDateValue(column, raw string) (time.Time, error) {
 }
 
 func parseDateText(column, raw string) (time.Time, error) {
-	for _, layout := range dateLayouts {
-		if got, err := time.Parse(layout, raw); err == nil {
-			return got, nil
-		}
+	got, err := ReadDate(raw, time.UTC)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
 	}
-	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
+	return got, nil
 }
 
 // inJSONYears reports whether a time can be written as JSON, which has four
@@ -335,36 +354,59 @@ func storableDate(column string, t time.Time) (time.Time, error) {
 	if !inJSONYears(t) {
 		return time.Time{}, fmt.Errorf("datastore: column %q takes a date in the years 0000 to 9999 in UTC, and %s is outside them", column, t.Format(time.RFC3339))
 	}
+	if t.Nanosecond() >= 999_500_000 {
+		// PostgreSQL keeps milliseconds and rounds to them, so the last moment of a
+		// day, 23:59:59.999999, was the next day.
+		t = t.Truncate(time.Millisecond)
+	}
 	return t.UTC(), nil
 }
 
 // canonicalValues resolves caller-supplied keys against the catalogue's live
 // columns before any SQL is composed. Unknown names and reserved system
 // names are errors; matching is case-insensitive and the catalogue's
-// canonical spelling is what gets quoted and bound.
+// canonical spelling is what gets quoted and bound. Of several errors the same one
+// is answered each time: a name before a value, and values in the table's order.
 func canonicalValues(cols []ColumnDef, values map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(values))
 	for key, value := range values {
-		var match *ColumnDef
-		for i := range cols {
-			if strings.EqualFold(cols[i].Name, key) {
-				match = &cols[i]
-				break
-			}
+		index, err := columnNamed(cols, key)
+		if err == nil {
+			out[cols[index].Name], err = coerceColumnValue(cols[index], value)
 		}
-		if match == nil {
-			if canonical, reserved := reservedColumns[strings.ToLower(key)]; reserved {
-				return nil, fmt.Errorf("datastore: column name %q is reserved (reserved word %q)", key, canonical)
-			}
-			return nil, fmt.Errorf("datastore: unknown column %q", key)
-		}
-		bound, err := coerceColumnValue(*match, value)
 		if err != nil {
-			return nil, err
+			return nil, firstFault(cols, values)
 		}
-		out[match.Name] = bound
 	}
 	return out, nil
+}
+
+// columnNamed is the place of the column a caller names.
+func columnNamed(cols []ColumnDef, key string) (int, error) {
+	for index := range cols {
+		if strings.EqualFold(cols[index].Name, key) {
+			return index, nil
+		}
+	}
+	if canonical, reserved := reservedColumns[strings.ToLower(key)]; reserved {
+		return 0, fmt.Errorf("datastore: column name %q is reserved (reserved word %q)", key, canonical)
+	}
+	return 0, fmt.Errorf("datastore: unknown column %q", key)
+}
+
+// firstFault is the error of values that have one or more.
+func firstFault(cols []ColumnDef, values map[string]any) error {
+	fault, place := error(nil), len(cols)
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		index, err := columnNamed(cols, key)
+		if err != nil {
+			return err
+		}
+		if _, err := coerceColumnValue(cols[index], values[key]); err != nil && index < place {
+			fault, place = err, index
+		}
+	}
+	return fault
 }
 
 // scanRows drains sql rows into normalised Row values. Raw driver values

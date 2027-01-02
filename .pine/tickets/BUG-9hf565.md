@@ -28,13 +28,3 @@ Recorded from commits by `pine close --evidence --commit` on 2026-11-26.
 
 - Commits (1):
   - `12d56347` — BUG-9hf565: the ambiguous-November-hour Luxon probe pins Settings.now, so its golden stops depending on the real clock
-- Files changed:
-
-```
-12d56347 BUG-9hf565: the ambiguous-November-hour Luxon probe pins Settings.now, so its golden stops depending on the real clock
-
- .pine/tickets/BUG-9hf565.md               | 23 +++++++++++++++++++++++
- internal/jsrun/testdata/parity/luxon.json |  2 +-
- scripts/js-parity/record.mjs              |  2 +-
- 3 files changed, 25 insertions(+), 2 deletions(-)
-```

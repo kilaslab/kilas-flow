@@ -1,11 +1,14 @@
 package nodes
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/property"
 )
 
 // The column types of FEAT-z90r5a reach the node: the mapper types each one
@@ -59,4 +62,68 @@ func TestDatastoreNodeKnowsTheNewColumnTypes(t *testing.T) {
 	if got := fileTool.sortableNames(); !reflect.DeepEqual(got, []string{"title"}) {
 		t.Errorf("sortable columns = %v, want the file column left out", got)
 	}
+}
+
+// What a model writes, and what it asks for, is in the workflow's zone as in the step.
+func TestADataTableToolReadsADateInTheWorkflowsZone(t *testing.T) {
+	store := &asked{}
+	tool := &datastoreTool{name: "visits", datastoreID: "visits", datastoreName: "Visits", operation: DatastoreOperationGet, store: store, columns: []datastoreToolColumn{{Name: "at", Type: "date"}}}
+	tool.request.Workflow.Timezone, tool.request.Execution.TenantID = "Asia/Jakarta", "tenant-a"
+	read := func() any {
+		if _, err := tool.Invoke(context.Background(), []byte(`{"conditions": [{"columnName": "at", "condition": "gte", "value": "2026-02-01"}]}`)); err != nil {
+			t.Fatal(err)
+		}
+		value := store.query.Filter.Conditions[0].Value
+		if at, isTime := value.(time.Time); isTime {
+			return at.UTC().Format(time.RFC3339)
+		}
+		return value
+	}
+	if got := read(); got != "2026-01-31T17:00:00Z" || !strings.Contains(tool.Definition().Description, "time zone Asia/Jakarta") {
+		t.Errorf("the tool asks for %v and says %q", got, tool.Definition().Description)
+	}
+	write := func() any {
+		tool.operation, tool.parameters = DatastoreOperationInsert, map[string]any{"columns": property.WriteMapping(property.Mapping{
+			Mode: property.MappingManual, Values: map[string]any{"at": map[string]any{"mode": "expression", "value": "{{ $fromAI('at') }}"}}})}
+		if _, err := tool.Invoke(context.Background(), []byte(`{"at": "2026-02-01 08:00"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if at, isTime := store.values["at"].(time.Time); isTime {
+			return at.UTC().Format(time.RFC3339)
+		}
+		return store.values["at"]
+	}
+	if got := write(); got != "2026-02-01T01:00:00Z" {
+		t.Errorf("the tool writes %v", got)
+	}
+
+	// One from before hands the table what it got.
+	tool.oldDates, tool.operation = true, DatastoreOperationGet
+	if got := read(); got != "2026-02-01" || strings.Contains(tool.Definition().Description, "Jakarta") {
+		t.Errorf("a tool from before asks for %v and says %q", got, tool.Definition().Description)
+	}
+	if got := write(); got != "2026-02-01 08:00" {
+		t.Errorf("a tool from before writes %v", got)
+	}
+}
+
+// asked is a store that keeps what it was asked last.
+type asked struct {
+	DatastoreStore
+	query  datastore.RowQuery
+	values map[string]any
+}
+
+func (store *asked) GetDatastore(context.Context, string, string) (*datastore.Datastore, error) {
+	return &datastore.Datastore{ID: "visits", Columns: []datastore.ColumnDef{{Name: "at", Type: datastore.ColumnDate}}}, nil
+}
+
+func (store *asked) List(_ context.Context, _, _ string, query datastore.RowQuery) (datastore.RowPage, error) {
+	store.query = query
+	return datastore.RowPage{}, nil
+}
+
+func (store *asked) Insert(_ context.Context, _, _ string, values map[string]any) (datastore.Row, error) {
+	store.values = values
+	return datastore.Row{}, nil
 }

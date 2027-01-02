@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -218,7 +219,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	document := readerDocument("kilasflow.set", setAssignments(
 		map[string]any{"id": "a", "name": "a", "type": "string", "value": expressionMarker(`{{ $foo.x }}`)},
-		map[string]any{"id": "b", "name": "b", "type": "string", "value": expressionMarker(`{{ $jmespath($json, 'a') }}`)},
+		map[string]any{"id": "b", "name": "b", "type": "string", "value": expressionMarker(`{{ $evaluateExpression('1') }}`)},
 		map[string]any{"id": "c", "name": "c", "type": "string", "value": expressionMarker(`{{ $json.c || foo }}`)},
 	))
 	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
@@ -231,7 +232,7 @@ func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	}
 	for index, want := range []wantDiagnostic{
 		{"/nodes/2/parameters/assignments/assignments/0/value", `node "Reader": parameter "Fields to set → a": expression root "$foo" is not supported; an expression can read $json, `},
-		{"/nodes/2/parameters/assignments/assignments/1/value", `node "Reader": parameter "Fields to set → b": $jmespath is not available in this runtime`},
+		{"/nodes/2/parameters/assignments/assignments/1/value", `node "Reader": parameter "Fields to set → b": $evaluateExpression is not available in this runtime`},
 	} {
 		if got := body.Diagnostics[index]; got.Severity != n8n.SeverityBlocking || got.NodeID != "reader" || got.Field != want.field || !strings.HasPrefix(got.Reason, want.reason) {
 			t.Errorf("diagnostic %d = %#v, want %s at %s", index, got, want.reason, want.field)
@@ -247,6 +248,24 @@ func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	))
 	if output, err = validationHandler(t, nil).ValidateDocument(context.Background(), document); err != nil || !output.Body.Valid || len(output.Body.Warnings) != 1 {
 		t.Errorf("validate(only a name some items reach) = %#v, %v, want valid with a warning", output.Body, err)
+	}
+}
+
+// What only the page settings of an HTTP Request can read is fine there and
+// nowhere else, its own address included.
+func TestValidateKnowsWhereThePagesAreRead(t *testing.T) {
+	parameters := map[string]any{
+		"method": "GET", "url": "https://x.example", "pagination": "nextUrl", "nextPageUrl": expressionMarker("{{ $response.body.next }}"),
+		"pagesDoneWhen": "expression", "pagesDoneExpression": expressionMarker("{{ $pageCount > 3 && $request.qs.a }}"),
+	}
+	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || !output.Body.Valid || len(output.Body.Warnings) != 0 {
+		t.Errorf("validate = %#v, %v, want it valid", output.Body, err)
+	}
+	parameters["url"] = expressionMarker("https://x.example/{{ $pageCount }}")
+	output, err = validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || output.Body.Valid || len(output.Body.Diagnostics) != 1 || output.Body.Diagnostics[0].Field != "/nodes/2/parameters/url" {
+		t.Errorf("validate = %#v, %v, want the address refused", output.Body, err)
 	}
 }
 
@@ -338,5 +357,107 @@ func TestExpressionDiagnosticsSurviveAPanickingLabeller(t *testing.T) {
 	want := `node "Reader": parameter "assignments.assignments": no node named "Nope" in this workflow`
 	if len(diagnostics) != 1 || diagnostics[0].Reason != want {
 		t.Errorf("expressionDiagnostics() = %#v, want one: %s", diagnostics, want)
+	}
+}
+
+// TestValidateWarnsOfExpressionsWrittenAsText: an agent that leaves out the expression
+// mark gets a filter that compares the braces, and nothing else tells.
+func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
+	condition := func(left, right any) map[string]any {
+		return map[string]any{"combinator": "and", "conditions": []any{
+			map[string]any{"leftValue": left, "rightValue": right, "operator": map[string]any{"type": "string", "operation": "equals"}},
+		}}
+	}
+	tests := map[string]struct {
+		node       string
+		parameters map[string]any
+		// want is the pointer and a part of the reason of each warning.
+		want [][2]string
+	}{
+		"both sides of a condition": {
+			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "{{ $json.a && '<b>' }}")},
+			want: [][2]string{
+				{"/nodes/2/parameters/conditions/conditions/0/leftValue", `node "Reader": parameter "Conditions → condition 1" holds {{ }} as plain text`},
+				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode":"expression","value":"…"}`},
+			},
+		},
+		"a filter": {
+			node: nodes.FilterNodeType, parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "gold")},
+			want: [][2]string{{"/nodes/2/parameters/conditions/conditions/0/leftValue", "never evaluated"}},
+		},
+		"a rule of a Switch, in n8n's spelling": {
+			node: nodes.SwitchNodeType, parameters: map[string]any{"mode": "rules", "rules": map[string]any{"values": []any{
+				map[string]any{"conditions": condition("={{ $json.tier }}", "gold")},
+			}}},
+			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"mode":"expression"`}},
+		},
+		"a value of Edit Fields": {
+			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{ $json.name }}"}),
+			want: [][2]string{{"/nodes/2/parameters/assignments/assignments/0/value", `"Fields to set → who"`}},
+		},
+		"with the mark": {node: "kilasflow.if", parameters: map[string]any{"conditions": condition(expressionMarker("{{ $json.tier }}"), "gold")}},
+		"the template of another service": {
+			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{name}} {{ $name }} $json.x"}),
+		},
+		"a program": {node: "kilasflow.jsCode", parameters: map[string]any{"mode": "runOnceForAllItems", "jsCode": "// {{ $json.x }}\nreturn items"}},
+		"a note":    {node: nodes.StickyNoteNodeType, parameters: map[string]any{"content": "{{ $json.x }}"}},
+		"what another template reads": {
+			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $jsonPath }}", "{{ $nodeName | quote }}")},
+		},
+		"a node that evaluates it all the same": {
+			node: nodes.GmailNodeType, parameters: map[string]any{"operation": "send", "to": "a@example.com", "subject": "Hi {{ $json.name }}", "message": "x"},
+		},
+		"a parameter the node does not show": {
+			node: "kilasflow.httpRequest", parameters: map[string]any{"url": "https://example.com", "sendBody": false, "body": "{{ $json.x }}"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			answer, err := validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument(test.node, test.parameters))
+			if err != nil {
+				t.Fatalf("ValidateDocument() error = %v", err)
+			}
+			var found []ValidationWarning
+			for _, warning := range answer.Body.Warnings {
+				if strings.Contains(warning.Reason, "$json") {
+					t.Errorf("warning %q repeats the text, which may hold a key", warning.Reason)
+				}
+				if strings.Contains(warning.Reason, "plain text") {
+					found = append(found, warning)
+				}
+			}
+			if len(found) != len(test.want) {
+				t.Fatalf("warnings = %+v, want %d", found, len(test.want))
+			}
+			for index, want := range test.want {
+				if found[index].Field != want[0] || !strings.Contains(found[index].Reason, want[1]) || found[index].NodeID != "reader" {
+					t.Errorf("warning %d = %+v, want %s with %s", index, found[index], want[0], want[1])
+				}
+			}
+		})
+	}
+}
+
+// A text in a switch or a number that is neither leaves it as if nobody had set it.
+func TestValidateWarnsOfATextThatIsNoSwitchAndNoNumber(t *testing.T) {
+	document := readerDocument("kilasflow.set", map[string]any{"mode": "manual", "duplicateItem": "yes", "duplicateCount": "2",
+		"options":     map[string]any{"dotNotation": "off", "stripBinary": "true"},
+		"assignments": map[string]any{"assignments": []any{map[string]any{"id": "a", "name": "who", "type": "string", "value": "yes"}}}})
+	answer, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, warning := range answer.Body.Warnings {
+		if strings.Contains(warning.Reason, "holds another text") {
+			found = append(found, warning.Field+" "+warning.Reason)
+		}
+	}
+	want := []string{
+		`/nodes/2/parameters/duplicateItem node "Reader": parameter "Duplicate item" takes true or false and holds another text, so it may count as not set`,
+		`/nodes/2/parameters/options/dotNotation node "Reader": parameter "Options → Support dot notation" takes true or false and holds another text, so it may count as not set`,
+	}
+	if !answer.Body.Valid || !slices.Equal(found, want) {
+		t.Errorf("valid = %v, warnings = %q, want %q", answer.Body.Valid, found, want)
 	}
 }

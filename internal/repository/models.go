@@ -91,6 +91,9 @@ type webhookBindingModel struct {
 	APIVersion string `gorm:"column:api_version;not null;size:16;default:''"`
 	APIPattern string `gorm:"column:api_pattern;not null;size:255;default:''"`
 	APIKey     string `gorm:"column:api_key;not null;size:255;default:''"`
+	// Staging is set on the endpoints of a workflow's staging side, which are
+	// unique among themselves (000074).
+	Staging bool `gorm:"not null;default:false"`
 }
 
 // endpointHandleModel is the public handle one tenant's API endpoints are
@@ -99,6 +102,9 @@ type endpointHandleModel struct {
 	TenantID  string    `gorm:"primaryKey;size:64"`
 	Handle    string    `gorm:"not null;size:32;uniqueIndex:uidx_endpoint_handles_handle"`
 	CreatedAt time.Time `gorm:"not null"`
+	// StagingHandle is where the staging side of the tenant's endpoints is
+	// served. Nil until the first workflow is put on staging.
+	StagingHandle *string `gorm:"size:32"`
 }
 
 func (endpointHandleModel) TableName(namer schema.Namer) string {
@@ -194,9 +200,10 @@ type scheduleModel struct {
 	// UTC. It is stored beside the expression rather than folded into it as a
 	// TZ= prefix so the user's own cron reads back as they wrote it.
 	Timezone string `gorm:"not null;size:64;default:''"`
-	// Weeks is how many weeks lie between the weeks the expression counts in,
-	// and 0 in a row from before the column: see weeksOf.
-	Weeks     int  `gorm:"not null;default:0"`
+	// Every is how many weeks, days, months or hours lie between two runs, and 0 in
+	// a row from before the column: see everyOf. Which of them it counts is read off
+	// the expression. The column is named after weeks, the first it was for.
+	Every     int  `gorm:"column:weeks;not null;default:0"`
 	Active    bool `gorm:"not null;default:false"`
 	LastRunAt *time.Time
 	// NextRunAt is indexed because the scheduler's only hot query is "what is
@@ -289,15 +296,21 @@ func (secretBindingModel) TableName(namer schema.Namer) string {
 }
 
 type workflowModel struct {
-	ID              string         `gorm:"primaryKey;size:64"`
-	TenantID        string         `gorm:"not null;size:64;index:idx_workflows_tenant_updated,priority:1"`
-	Name            string         `gorm:"not null;size:255"`
-	Active          bool           `gorm:"not null;default:false"`
-	LatestRevision  int            `gorm:"not null"`
-	ActiveVersionID *string        `gorm:"size:64"`
-	CreatedAt       time.Time      `gorm:"not null"`
-	UpdatedAt       time.Time      `gorm:"not null;index:idx_workflows_tenant_updated,priority:2"`
-	DeletedAt       gorm.DeletedAt `gorm:"index"`
+	ID              string  `gorm:"primaryKey;size:64"`
+	TenantID        string  `gorm:"not null;size:64;index:idx_workflows_tenant_updated,priority:1"`
+	Name            string  `gorm:"not null;size:255"`
+	Active          bool    `gorm:"not null;default:false"`
+	LatestRevision  int     `gorm:"not null"`
+	ActiveVersionID *string `gorm:"size:64"`
+	// StagingOf is set on the row of a workflow's staging side and names that
+	// workflow. Every read of a tenant's workflows leaves these rows out: see
+	// ofProduction. StagingVersionID is the revision of that workflow which is
+	// on staging, nil while nothing is.
+	StagingOf        *string        `gorm:"size:64"`
+	StagingVersionID *string        `gorm:"size:64"`
+	CreatedAt        time.Time      `gorm:"not null"`
+	UpdatedAt        time.Time      `gorm:"not null;index:idx_workflows_tenant_updated,priority:2"`
+	DeletedAt        gorm.DeletedAt `gorm:"index"`
 }
 
 func (workflowModel) TableName(namer schema.Namer) string {

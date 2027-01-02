@@ -30,6 +30,16 @@ type EndpointResource struct {
 	URL            string   `json:"url" doc:"The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance"`
 }
 
+// EnvironmentInput chooses a side of the workspace's API. It is exported because
+// Huma reads no parameter of an embedded struct that is not.
+type EnvironmentInput struct {
+	Environment string `query:"environment" enum:"production,staging" default:"production" doc:"Which side of the workspace's API: the published revisions, or the ones on staging"`
+}
+
+func (input EnvironmentInput) staging() bool {
+	return input.Environment == repository.EnvironmentStaging
+}
+
 // EndpointListResource is a tenant's API: where it is served and what answers.
 type EndpointListResource struct {
 	BaseURL string             `json:"baseUrl" doc:"Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance"`
@@ -96,7 +106,7 @@ func (handler *Endpoints) Register(api huma.API) {
 		Summary: "List the workspace's API endpoints", Tags: []string{"Endpoints"},
 		Description: "Returns where this workspace's API is served and every endpoint an active workflow answers there. " +
 			"An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, " +
-			"with each :name segment filled in by the caller.",
+			"with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.",
 	}, handler.List)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-endpoints-openapi", Method: http.MethodGet, Path: "/endpoints/openapi.json",
@@ -116,8 +126,8 @@ type endpointOpenAPIOutput struct {
 }
 
 // OpenAPI answers get-endpoints-openapi.
-func (handler *Endpoints) OpenAPI(ctx context.Context, _ *struct{}) (*endpointOpenAPIOutput, error) {
-	document, err := handler.document(ctx, true)
+func (handler *Endpoints) OpenAPI(ctx context.Context, input *EnvironmentInput) (*endpointOpenAPIOutput, error) {
+	document, err := handler.document(ctx, input.staging(), true)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +140,7 @@ func (handler *Endpoints) OpenAPI(ctx context.Context, _ *struct{}) (*endpointOp
 // it cannot fetch with the reader's credentials, and the workflow names the
 // owner's document adds are left out, as on the published page.
 func (handler *Endpoints) DocsPage(w http.ResponseWriter, r *http.Request) {
-	document, err := handler.document(r.Context(), false)
+	document, err := handler.document(r.Context(), r.URL.Query().Get("environment") == repository.EnvironmentStaging, false)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if statusErr, ok := err.(huma.StatusError); ok {
@@ -144,41 +154,56 @@ func (handler *Endpoints) DocsPage(w http.ResponseWriter, r *http.Request) {
 
 // document is the workspace's OpenAPI document; internal adds the workflow
 // behind each endpoint.
-func (handler *Endpoints) document(ctx context.Context, internal bool) (map[string]any, error) {
+func (handler *Endpoints) document(ctx context.Context, staging, internal bool) (map[string]any, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("API endpoints are not available on this instance")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	handle, err := handler.store.EndpointHandle(ctx, tenant)
+	base, bindings, err := handler.served(ctx, tenant, staging)
 	if err != nil {
-		return nil, serverProblem(ctx, "could not read the workspace's endpoint address", err)
+		return nil, err
 	}
-	bindings, err := handler.store.Endpoints(ctx, tenant)
+	title := "API"
+	if staging {
+		title = "API (staging)"
+	}
+	return endpointdocs.Build(endpointdocs.Options{Title: title, Server: base, Internal: internal}, bindings), nil
+}
+
+// served reads one side of the workspace's API: where it answers, and with what.
+func (handler *Endpoints) served(ctx context.Context, tenant repository.TenantScope, staging bool) (string, []repository.WebhookBinding, error) {
+	handleOf, list, baseOf := handler.store.EndpointHandle, handler.store.Endpoints, handler.address.Base
+	if staging {
+		handleOf, list, baseOf = handler.store.StagingHandle, handler.store.StagingEndpoints, handler.address.StagingBase
+	}
+	handle, err := handleOf(ctx, tenant)
 	if err != nil {
-		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
+		return "", nil, serverProblem(ctx, "could not read the workspace's endpoint address", err)
 	}
-	return endpointdocs.Build(endpointdocs.Options{Title: "API", Server: handler.address.Base(ctx, tenant.ID, handle), Internal: internal}, bindings), nil
+	bindings, err := list(ctx, tenant)
+	if err != nil {
+		return "", nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
+	}
+	for index := range bindings {
+		bindings[index].WorkflowID, _ = sideOf(bindings[index].WorkflowID)
+	}
+	return baseOf(ctx, tenant.ID, handle), bindings, nil
 }
 
 // List answers list-endpoints.
-func (handler *Endpoints) List(ctx context.Context, _ *struct{}) (*endpointListOutput, error) {
+func (handler *Endpoints) List(ctx context.Context, input *EnvironmentInput) (*endpointListOutput, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("API endpoints are not available on this instance")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	handle, err := handler.store.EndpointHandle(ctx, tenant)
+	base, bindings, err := handler.served(ctx, tenant, input.staging())
 	if err != nil {
-		return nil, serverProblem(ctx, "could not read the workspace's endpoint address", err)
-	}
-	bindings, err := handler.store.Endpoints(ctx, tenant)
-	if err != nil {
-		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
+		return nil, err
 	}
 	host, err := handler.address.Host(ctx, tenant.ID)
 	if err != nil {
 		return nil, serverProblem(ctx, "could not read the workspace's host", err)
 	}
-	base := handler.address.Base(ctx, tenant.ID, handle)
 	items := make([]EndpointResource, 0, len(bindings))
 	for _, binding := range bindings {
 		items = append(items, endpointResource(base, binding))

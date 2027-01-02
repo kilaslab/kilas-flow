@@ -41,6 +41,8 @@ export interface KilasFlowFrameProps extends EmbedCallbacks {
 	title?: string;
 	/** Class for the iframe itself. */
 	frameClassName?: string;
+	/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+	allowPopups?: boolean;
 	/** Class and style for the element the iframe is mounted in. */
 	className?: string;
 	style?: CSSProperties;
@@ -95,6 +97,7 @@ function useFrame(kind: 'editor' | 'executions', props: KilasFlowEditorProps & K
 		locale: props.locale,
 		title: props.title,
 		className: props.frameClassName,
+		allowPopups: props.allowPopups,
 		filters: kind === 'executions' ? props.filters : undefined,
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: kind === 'editor' ? props.commandTimeoutMs : undefined
@@ -182,6 +185,8 @@ export interface KilasFlowDatastoreProps extends DatastoreCallbacks {
 	title?: string;
 	/** Class for the iframe itself. */
 	frameClassName?: string;
+	/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+	allowPopups?: boolean;
 	/** Class and style for the element the iframe is mounted in. */
 	className?: string;
 	style?: CSSProperties;
@@ -216,6 +221,7 @@ const KilasFlowDatastoreInner = forwardRef<KilasFlowDatastoreHandle, KilasFlowDa
 		locale: props.locale,
 		title: props.title,
 		className: props.frameClassName,
+		allowPopups: props.allowPopups,
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: props.commandTimeoutMs
 	};

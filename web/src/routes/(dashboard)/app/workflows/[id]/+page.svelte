@@ -531,7 +531,8 @@
 					canUnpublish: true,
 					onRestored: applyRestore,
 					onPublished: applyPublish,
-					onUnpublished: applyUnpublish
+					onUnpublished: applyUnpublish,
+					onPromoted: applyPublish
 				}
 			: null
 	);

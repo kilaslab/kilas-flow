@@ -115,6 +115,9 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 	if err := checkGooglePathID("calendar ID", calendarID); err != nil {
 		return nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	if err := handler.google.refusePrimaryCalendar(ctx, claim.Request, ir, calendarID); err != nil {
+		return nil, "", err
+	}
 	event := strings.TrimSpace(textValue(parameters["triggerOn"], CalendarEventCreated))
 	switch event {
 	case CalendarEventCreated, CalendarEventUpdated, CalendarEventCancelled, CalendarEventStarted, CalendarEventEnded:

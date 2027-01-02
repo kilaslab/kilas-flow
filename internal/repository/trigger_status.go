@@ -59,14 +59,13 @@ func (store *GORMPollCursorStore) TriggerStatuses(ctx context.Context, tenant Te
 		return nil, fmt.Errorf("list trigger states: %w", err)
 	}
 	places := map[string]int{}
-	now := time.Time{}
+	now, err := leaseTime(db)
+	if err != nil {
+		return nil, err
+	}
 	for _, row := range rows {
 		if row.NextPollAt != nil {
 			continue
-		}
-		var err error
-		if now, err = leaseTime(db); err != nil {
-			return nil, err
 		}
 		var placed []ConsumerRow
 		if err := db.Table("(?) AS placed", consumerRows(db)).
@@ -86,6 +85,13 @@ func (store *GORMPollCursorStore) TriggerStatuses(ctx context.Context, tenant Te
 			Place: places[row.ID], Problem: triggerproblem.Code(row.Problem), ProblemSince: row.ProblemSince,
 			ConnectedAt: row.ConnectedAt, LastPollAt: row.LastPollAt, NextPollAt: row.NextPollAt,
 		})
+	}
+	polling, err := pollerStates(db, tenant, []string{workflowID}, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range polling {
+		statuses = append(statuses, row.status())
 	}
 	return statuses, nil
 }
@@ -135,15 +141,27 @@ func (store *GORMPollCursorStore) FailingTriggers(ctx context.Context, tenant Te
 	for _, workflow := range append(counted, waiting...) {
 		failing[workflow.WorkflowID] += workflow.Triggers
 	}
+	polling, err := pollerStates(db, tenant, workflowIDs, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range polling {
+		if row.status().Problem != triggerproblem.None {
+			failing[row.WorkflowID]++
+		}
+	}
 	return failing, nil
 }
 
 // activeTriggers selects the rows of a tenant's workflows that are active. The
 // row of one that was deactivated goes with it, except in the moment between.
 func activeTriggers(db *gorm.DB, tenant TenantScope) *gorm.DB {
-	active := db.Session(&gorm.Session{NewDB: true}).Model(&workflowModel{}).Select("id").
+	return db.Model(&pollCursorModel{}).Where("tenant_id = ? AND workflow_id IN (?)", tenant.ID, activeWorkflows(db, tenant))
+}
+
+func activeWorkflows(db *gorm.DB, tenant TenantScope) *gorm.DB {
+	return db.Session(&gorm.Session{NewDB: true}).Model(&workflowModel{}).Select("id").
 		Where("tenant_id = ? AND active = ?", tenant.ID, true)
-	return db.Model(&pollCursorModel{}).Where("tenant_id = ? AND workflow_id IN (?)", tenant.ID, active)
 }
 
 // problemColumns are the columns that say a trigger has a problem, or none. How

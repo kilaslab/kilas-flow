@@ -135,7 +135,7 @@ func TestInspectListsTheNamesThatNeverHaveAValue(t *testing.T) {
 		{"an unknown bare name", `{{ foo }}`, []string{"foo: foo is not defined" + field + "foo"}},
 		{"its member", `{{ body.email }}`, []string{"body: body is not defined" + field + "body"}},
 		{"a JavaScript global that is not here", `{{ Intl }}`, []string{"Intl: Intl is not defined; an expression can read Array, Boolean, Date, DateTime, "}},
-		{"a function that never answers", `{{ $jmespath($json, 'a') }}`, []string{"$jmespath: $jmespath is not available in this runtime; read the field directly"}},
+		{"a function that never answers", `{{ $evaluateExpression('1') }}`, []string{"$evaluateExpression: $evaluateExpression is not available in this runtime"}},
 		{"a function that is not called", `{{ $items }}`, []string{"$items: $items is a function and has to be called"}},
 		{"a method called as a function", `{{ concat('a', 'b') }}`, []string{"concat: concat is not a function"}},
 		{"a function its namespace does not have", `{{ Math.keys($json) }}`, []string{"Math.keys: Math.keys is not a function"}},

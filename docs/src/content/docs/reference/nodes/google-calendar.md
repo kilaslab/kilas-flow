@@ -8,7 +8,7 @@ description: "Creates, reads, updates and deletes Google Calendar events, and ch
 | Type | `kilasflow.googleCalendar` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required) |
+| Credentials | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleCalendar` |
 
 ![The settings of the Google Calendar node in the editor](../../../../assets/guides/node-google-calendar-light.webp)
@@ -19,6 +19,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the calendars shared with its address. Give such a calendar by its ID. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `event`<br />One of `event` or `calendar`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll`, `update` or `availability`. |
 | Calendar<br />`calendar` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |

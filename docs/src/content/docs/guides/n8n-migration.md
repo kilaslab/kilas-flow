@@ -14,11 +14,12 @@ going through that report.
 - **Nodes it doesn't have** become placeholders. A placeholder keeps the whole original
   node. You can save and edit the workflow, but you can't activate or run it until you
   [replace the placeholder](#replace-a-placeholder).
-- **Credentials stay behind**, because n8n leaves the secrets out of its export. You
-  create each one again.
+- **Credentials stay behind**, because n8n leaves the secrets out of a workflow's export.
+  [One command](#bring-the-credentials) brings them, or you create each one again.
 - **Webhook and chat addresses change.** You give the new ones to whoever calls them.
 - **Tags, pinned data, the time zone, the execution timeout, the error workflow** and the
-  settings for which runs are saved come along.
+  settings for which runs are saved come along. From a file over 1 MiB the pinned data stays
+  behind, and the report says so.
 
 ## Move a whole n8n
 
@@ -29,10 +30,10 @@ Import everything at once, and the calls between your workflows stay connected.
    you exported one by one work too.
 2. **Look first.** Press **Import n8n** in the dashboard and choose the file, or several.
    The dialog lists every workflow with what stands in its way. Nothing is saved yet.
-3. **Create the credentials.** The list names each credential your workflows use, with its
-   type here. One that you create with the same name as in n8n is attached for you. The
-   secrets themselves are not in an export. The same goes for data tables: create one with
-   the same name, and add its rows from n8n's CSV.
+3. **Bring the credentials**, [with one command](#bring-the-credentials) or by hand. The list
+   names each credential your workflows use, with its type here. One with the same name as in
+   n8n is attached for you. The same goes for data tables: create one with the same name, and
+   add its rows from n8n's CSV.
 4. **Import.** Every workflow becomes a draft. One that can't be read is listed with the
    reason, and the others are imported all the same.
 5. **Switch over one by one.** An import activates nothing. Fix what the report calls
@@ -53,6 +54,37 @@ Workflows that are archived in n8n are left out unless you ask for them. One imp
 
 From a terminal it is [two commands](/reference/cli/#import-and-export-n8n-workflows), and an
 agent has the `workflow_import_all` tool.
+
+
+### Bring the credentials
+
+n8n can write its credentials to a file, with every secret in plain text. Do this where nobody
+else can read it, with the [CLI signed in](/reference/cli/) to your KilasFlow:
+
+```sh
+(umask 077; n8n export:credentials --all --decrypted --output=credentials.json)
+kilasflow credential import-n8n --file credentials.json --preview
+kilasflow credential import-n8n --file credentials.json --yes
+rm credentials.json
+```
+
+`--preview` lists each credential by name and type and stores nothing. The secrets go straight
+into KilasFlow's encrypted storage, and no output repeats one. Then import the workflows with
+`--connect-by-name`, or in the dashboard, and the nodes find their credentials.
+
+- **Google, Microsoft, Slack, Reddit and other sign-ins stay connected** if an account was
+  connected in n8n. Press **Connect** on the others. For that, add KilasFlow's callback address to
+  your app at the provider first.
+- **Let one server use a sign-in.** Microsoft, Slack and others replace its token at each renewal,
+  so switch the workflows off in n8n before they run here.
+- **Fill in Allowed hosts** on header, bearer and basic credentials that list none. Until then they
+  may go to any host, and an AI agent's key with scopes can't run a workflow that uses them.
+- **Groq, DeepSeek and xAI keys** become a bearer token that may go to that service alone.
+- **A type KilasFlow doesn't have** is listed as `skipped`. Store its key as a header or bearer
+  credential and use an HTTP Request.
+- **Settings without a place here**, such as an SSH tunnel, are named under the credential.
+- **Run the command again** whenever you like: a credential with the same name and type is left
+  as it is.
 
 ## Import a workflow
 
@@ -229,13 +261,12 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 `{{ … }}` works as in n8n, and the import translates the `=` that marks an expression.
 Four kinds stop working:
 
-- An expression in a field that takes only a fixed value here, such as a loop's batch
-  size or an embeddings model's name. The report names it. Set a fixed value.
+- An expression in a field that takes only a fixed value here, such as the name of
+  the field a Sort sorts by. The report names it. Set a fixed value.
 - An expression with a loop or an assignment is refused, and so is a regular expression that
   looks ahead or behind or matches a group again. Move it to a Code node.
-- A function of n8n's own that is not in the
-  [list](/reference/expression-grammar/#functions), such as `toTitleCase()`, is refused. So is
-  `$jmespath()`. The report names each one.
+- A function that is not in the [list](/reference/expression-grammar/#functions), such as
+  `localeCompare()`, is refused. So is `$evaluateExpression()`. The report names each one.
 - `$('Name').item` fails when KilasFlow can't tell which item belongs to which, for
   example after a node that merged unrelated items.
 

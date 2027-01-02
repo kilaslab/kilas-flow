@@ -111,3 +111,49 @@ func TestACalledRunIsNotTakenOver(t *testing.T) {
 		}
 	})
 }
+
+// The answer to a call can be lost, and the workflow published anew before the caller tries
+// again: the run goes on with what it was stored with.
+func TestACallThatIsMadeAgainKeepsItsVersion(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		suffix, err := workflow.NewID("v")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tenant := repository.TenantScope{ID: "drv-called-again-" + suffix}
+		workflows, store := repository.NewWorkflowStore(db.DB), repository.NewExecutionStore(db.DB)
+		publish := func(trigger string) {
+			t.Helper()
+			saved, err := workflows.SaveDraft(t.Context(), tenant, workflow.Document{
+				SchemaVersion: workflow.CurrentSchemaVersion, ID: "drv_again_" + suffix, Name: "Called",
+				Nodes:       []workflow.Node{{ID: trigger, Name: trigger, Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+				Connections: []workflow.Connection{}, Settings: map[string]any{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := workflows.Activate(t.Context(), tenant, saved.ID, driverCatalog()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		call := func() (execution.Record, workflow.Document) {
+			t.Helper()
+			record, document, err := store.StartChild(t.Context(), tenant, repository.ChildExecution{
+				ExecutionID: "exec_" + suffix, WorkflowID: "drv_again_" + suffix, ParentExecutionID: "exec_caller",
+				SelectTrigger: func(document workflow.Document) string { return document.Nodes[0].ID },
+				LeaseOwner:    "worker/called", LeaseUntil: time.Now().Add(time.Minute),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return record, document
+		}
+		publish("first")
+		first, _ := call()
+		publish("second")
+		again, document := call()
+		if again.ID != first.ID || again.WorkflowVersionID != first.WorkflowVersionID || again.TriggerNodeID != "first" || document.Nodes[0].ID != "first" {
+			t.Errorf("called again: version %s from %q with the step %q, want %s from \"first\"", again.WorkflowVersionID, again.TriggerNodeID, document.Nodes[0].ID, first.WorkflowVersionID)
+		}
+	})
+}

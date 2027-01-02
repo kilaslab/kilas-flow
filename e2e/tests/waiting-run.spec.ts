@@ -54,3 +54,17 @@ test('a run that waits for a call shows the address to call', async ({ page, ser
 	await expect(page.getByTestId('waiting-url')).toContainText('/resume/');
 	await expect(page.getByTestId('waiting-form')).toHaveCount(0);
 });
+
+test('the approval page of a run that waits for a click ends nothing, and the link says it was received', async ({ page, server }) => {
+	const run = await startWaiting(server.baseURL, { resume: 'webhook', httpMethod: 'GET' });
+	const status = async () => (await apiJson(server.baseURL, 'GET', `/executions/${run}`)).status;
+	const link = new URL((await apiJson(server.baseURL, 'GET', `/executions/${run}`)).resumeUrl as string, server.baseURL).pathname;
+	await page.goto(`${server.baseURL}${link.replace('/resume/', '/approve/')}`);
+	await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
+	expect(await status()).toBe('waiting');
+	await page.goto(`${server.baseURL}${link}`);
+	await expect(page.getByRole('heading', { name: 'Received', exact: true })).toBeVisible();
+	await expect.poll(status).toBe('succeeded');
+	await page.goto(`${server.baseURL}${link}`);
+	await expect(page.getByRole('heading', { name: 'Already received' })).toBeVisible();
+});

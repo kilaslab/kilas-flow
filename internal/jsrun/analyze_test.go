@@ -70,16 +70,6 @@ func TestTheVAndDRegexFlagsAreRefused(t *testing.T) {
 	refusedFor(t, "return [{ json: { ok: /a/d.test('a') } }]", `uses the regular-expression flag 'd'`)
 }
 
-// goja accepts \p{…} under the u flag and matches nothing, so the code would
-// run and compute something else. Without the u flag \p is just "p", as in
-// every engine, and a doubled backslash is not an escape at all.
-func TestUnicodePropertyEscapesAreRefusedOnlyWithTheUFlag(t *testing.T) {
-	refusedFor(t, `return [{ json: { ok: /\p{L}+/u.test('é') } }]`, `uses a regular expression with \p{…} property escapes`)
-	refusedFor(t, `return [{ json: { ok: new RegExp('\\P{Lu}', 'u').test('a') } }]`, `uses a regular expression with \p{…} property escapes`)
-	accepted(t, `return [{ json: { ok: /\p{L}/.test('p{L}') } }]`)
-	accepted(t, `return [{ json: { ok: /\\p{L}/u.test('\\p{L}') } }]`)
-}
-
 func TestForAwaitAndModulesAreRefusedByNameNotAsSyntaxErrors(t *testing.T) {
 	refusedFor(t, "for await (const value of values) {}\nreturn []", "uses for await")
 	refusedFor(t, "import lodash from 'lodash'\nreturn []", "uses import or export")

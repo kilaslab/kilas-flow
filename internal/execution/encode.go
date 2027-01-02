@@ -376,12 +376,30 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 		}
 		text = append(text, ']')
 	}
+	for index, between := range paired.Between {
+		if index == 0 {
+			text = append(text, `,"between":[`...)
+		} else {
+			text = append(text, ',')
+		}
+		text = appendString(text, between)
+	}
+	if len(paired.Between) > 0 {
+		text = append(text, ']')
+	}
+	if paired.Shared {
+		text = append(text, `,"shared":true`...)
+	}
 	return append(text, '}')
 }
 
 const redactedText = `"` + RedactedValue + `"`
 
 func (encoder *ItemEncoder) value(text []byte, value any) ([]byte, error) {
+	if len(text) > measuredFrom {
+		// A list of many small ones grows the text too.
+		text = encoder.room(text, 0)
+	}
 	switch typed := value.(type) {
 	case nil:
 		return append(text, "null"...), nil

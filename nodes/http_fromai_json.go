@@ -158,13 +158,13 @@ func (placeholders fromAIPlaceholders) marks(value any) bool {
 // switches the resolved parameters set.
 func toolJSONFields(parameters map[string]any) []string {
 	var fields []string
-	if boolValue(parameters["sendQuery"]) && textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
+	if switchedOn(parameters["sendQuery"], false) && textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 		fields = append(fields, "jsonQuery")
 	}
-	if boolValue(parameters["sendHeaders"]) && textValue(parameters["specifyHeaders"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
+	if switchedOn(parameters["sendHeaders"], false) && textValue(parameters["specifyHeaders"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 		fields = append(fields, "jsonHeaders")
 	}
-	if boolValue(parameters["sendBody"]) {
+	if switchedOn(parameters["sendBody"], false) {
 		switch textValue(parameters["bodyType"], "json") {
 		case "json", "form":
 			// Body fields are encoded value by value, never parsed.

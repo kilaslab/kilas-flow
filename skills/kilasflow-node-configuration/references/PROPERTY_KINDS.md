@@ -42,7 +42,7 @@ this table to the kinds the product accepts.
 | `json` | a raw JSON document |
 | `dateTime` | a date and time |
 | `keyValue` | rows of name/value pairs |
-| `conditions` | the filter conditions the IF, Switch and Filter nodes evaluate |
+| `conditions` | the filter conditions the IF, Switch and Filter nodes evaluate. With `typeValidation` `loose`, a `dateTime` condition also reads Unix seconds and milliseconds |
 | `assignmentCollection` | ordered `{name, type, value}` rows whose editor is chosen by each row's type |
 | `resourceLocator` | one resource named three ways (searched, by name, by id) plus which way was used |
 | `resourceMapper` | a column map typed against whatever a locator picked |
@@ -58,7 +58,9 @@ is refused at registration:
 `maxValue` bound a number, `numberPrecision` fixes its decimals,
 `multipleValues` makes the property a list, `multipleValueButtonText` labels
 the add button, `repeatedNames` lets a `keyValue` field hold one name on several
-rows (stored as a list under that name), and `operations` narrows a `conditions` field to the
+rows (stored as a list under that name), `fieldNames` says that a string holds the
+name of a field (`one`) or several with commas between them (`list`) and never
+`{{ $json.id }}`, and `operations` narrows a `conditions` field to the
 operations its reader runs (a SQL node's WHERE lists only the comparisons it
 builds).
 

@@ -164,56 +164,35 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	}
 	switch source {
 	case OutputSchemaJSONSchema:
-		text, present, err := schemaField(parameters, OutputParserSchemaKey)
+		var present bool
+		schema, present, err = ReadJSONSchema(parameters, OutputParserSchemaKey)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !present {
 			return nil, 0, fmt.Errorf("jsonSchema is required when the schema type is JSON Schema")
 		}
-		schema, err = parseJSONSchema([]byte(text))
-		if err != nil {
-			return nil, 0, err
-		}
 	case OutputSchemaExample:
-		text, present, err := schemaField(parameters, OutputParserExampleKey)
+		var present bool
+		schema, present, err = ReadExampleSchema(parameters, OutputParserExampleKey)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !present {
 			return nil, 0, fmt.Errorf("exampleJson is required when the schema type is example JSON")
 		}
-		var example any
-		if err = json.Unmarshal([]byte(text), &example); err != nil {
-			return nil, 0, fmt.Errorf("exampleJson is not valid JSON: %w", err)
-		}
-		schema = inferJSONSchema(example)
 	case OutputSchemaItemList:
 		// Either field may describe the item; both are read so an import
 		// carrying either spelling finds its item shape honoured.
-		var itemSchema map[string]any
-		raw, present, rawErr := schemaField(parameters, OutputParserSchemaKey)
-		if rawErr != nil {
-			return nil, 0, rawErr
+		itemSchema, present, err := ReadJSONSchema(parameters, OutputParserSchemaKey)
+		if err == nil && !present {
+			itemSchema, present, err = ReadExampleSchema(parameters, OutputParserExampleKey)
+		}
+		if err != nil {
+			return nil, 0, err
 		}
 		if !present {
-			var exampleErr error
-			raw, present, exampleErr = schemaField(parameters, OutputParserExampleKey)
-			if exampleErr != nil {
-				return nil, 0, exampleErr
-			}
-			if !present {
-				return nil, 0, fmt.Errorf("jsonSchema or exampleJson is required when the schema type is item list")
-			}
-			var example any
-			if err := json.Unmarshal([]byte(raw), &example); err != nil {
-				return nil, 0, fmt.Errorf("exampleJson is not valid JSON: %w", err)
-			}
-			itemSchema = inferJSONSchema(example)
-		} else if parsed, parseErr := parseJSONSchema([]byte(raw)); parseErr != nil {
-			return nil, 0, parseErr
-		} else {
-			itemSchema = parsed
+			return nil, 0, fmt.Errorf("jsonSchema or exampleJson is required when the schema type is item list")
 		}
 		schema = map[string]any{"type": "array", "items": itemSchema}
 	default:
@@ -232,17 +211,77 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	return schema, maxRetries, nil
 }
 
-// parseJSONSchema decodes a schema document and checks the shape this
-// package validates against, naming the offending path.
-func parseJSONSchema(raw []byte) (map[string]any, error) {
-	var schema map[string]any
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		return nil, fmt.Errorf("jsonSchema is not valid JSON: %w", err)
+// ReadJSONSchema reads the schema document a node keeps under key and checks the
+// shape this package validates against, naming the offending path. A field that
+// is absent or blank is reported as not present.
+func ReadJSONSchema(parameters map[string]any, key string) (schema map[string]any, present bool, err error) {
+	text, present, err := schemaField(parameters, key)
+	if err != nil || !present {
+		return nil, false, err
 	}
-	if err := checkSchemaShape(schema, "jsonSchema"); err != nil {
-		return nil, err
+	if err := json.Unmarshal([]byte(text), &schema); err != nil {
+		return nil, false, invalidJSON(key, text, err)
 	}
-	return schema, nil
+	if err := checkSchemaShape(schema, key); err != nil {
+		return nil, false, err
+	}
+	return schema, true, nil
+}
+
+// ReadExampleSchema reads the example document a node keeps under key as the
+// schema inferred from it.
+func ReadExampleSchema(parameters map[string]any, key string) (schema map[string]any, present bool, err error) {
+	text, present, err := schemaField(parameters, key)
+	if err != nil || !present {
+		return nil, false, err
+	}
+	var example any
+	if err := json.Unmarshal([]byte(text), &example); err != nil {
+		return nil, false, invalidJSON(key, text, err)
+	}
+	return inferJSONSchema(example), true, nil
+}
+
+// invalidJSON says which field does not parse, and on which of its lines.
+func invalidJSON(key, text string, err error) error {
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		return fmt.Errorf("%s must be a JSON Schema object, and it is a JSON %s", key, wrongType.Value)
+	}
+	var syntax *json.SyntaxError
+	if !errors.As(err, &syntax) || !strings.Contains(strings.TrimSpace(text), "\n") {
+		return fmt.Errorf("%s is not valid JSON: %w", key, err)
+	}
+	read := text[:min(int(syntax.Offset), len(text))]
+	return fmt.Errorf("%s is not valid JSON: %w (line %d)", key, err, strings.Count(read, "\n")+1)
+}
+
+// SchemaReference is the first $ref a schema holds, or nothing. This package
+// does not follow one, so what it stands for would go unchecked.
+func SchemaReference(schema any) string {
+	switch typed := schema.(type) {
+	case map[string]any:
+		if reference, isText := typed["$ref"].(string); isText {
+			return reference
+		}
+		for _, key := range sortedKeys(typed) {
+			switch key {
+			case "enum", "const", "default", "example", "examples":
+				// Values, in which $ref is a word like any other.
+				continue
+			}
+			if reference := SchemaReference(typed[key]); reference != "" {
+				return reference
+			}
+		}
+	case []any:
+		for _, member := range typed {
+			if reference := SchemaReference(member); reference != "" {
+				return reference
+			}
+		}
+	}
+	return ""
 }
 
 // schemaText reads a schema or example value as text. An imported node may
@@ -472,6 +511,15 @@ func checkSubschemaMap(schema map[string]any, keyword, path string) error {
 		return fmt.Errorf("%s.%s must be an object", path, keyword)
 	}
 	for _, name := range sortedKeys(members) {
+		// People write {"name": "string"}, and {"name": "the customer's name"},
+		// where a schema has {"type": "string"}. Neither is a schema, and what
+		// either means is plain.
+		if written, isText := members[name].(string); isText && strings.TrimSpace(written) != "" {
+			members[name] = map[string]any{"description": written}
+			if _, err := schemaTypes(written); err == nil {
+				members[name] = map[string]any{"type": written}
+			}
+		}
 		member, ok := members[name].(map[string]any)
 		if !ok {
 			return fmt.Errorf("%s.%s.%s must be an object", path, keyword, name)

@@ -151,21 +151,6 @@ func TestGmailVersionOneListKeepsItsFilters(t *testing.T) {
 	}
 }
 
-func TestGmailWithAServiceAccountAsksForAnOAuthCredential(t *testing.T) {
-	t.Parallel()
-
-	node, result := importNode(t, "n8n-nodes-base.gmail", 2.1, `{"authentication":"serviceAccount","operation":"getAll"}`)
-	if _, kept := node.Parameters["authentication"]; kept {
-		t.Error("authentication was carried, which the node does not read")
-	}
-	for _, issue := range blockingApartFromCredentials(result) {
-		if issue.Field == "authentication" && strings.Contains(issue.Reason, "gmailOAuth2") {
-			return
-		}
-	}
-	t.Errorf("unsupported = %#v, want the sign-in named", result.Unsupported)
-}
-
 // A node switched from a service account to OAuth2 can keep the name of the old
 // credential in its file.
 func TestGmailSignedInWithOAuth2BesideAServiceAccountImports(t *testing.T) {

@@ -49,6 +49,20 @@ func (mode AuthMode) validate() error {
 	}
 }
 
+// Automatic is a switch that may also be left to the server: auto, true or false.
+type Automatic string
+
+// The three positions of an Automatic.
+const (
+	Auto Automatic = "auto"
+	On   Automatic = "true"
+	Off  Automatic = "false"
+)
+
+func (automatic Automatic) normalize() Automatic {
+	return Automatic(AuthMode(automatic).normalize())
+}
+
 func validatePublishedOn(raw string) error {
 	if raw == "" {
 		return nil

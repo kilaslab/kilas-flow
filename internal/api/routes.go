@@ -55,12 +55,14 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewNodeTypes(deps.NodeRegistry).
 		WithOptionLoading(deps.Tenants, deps.OptionLoader, deps.CredentialResolverFor).
 		WithAvailability(deps.NodeAvailability).Register(v1)
-	handlers.NewWorkflows(deps.Workflows, deps.Executions, deps.NodeRegistry, deps.Tenants, deps.ExecutionController).
+	workflows := handlers.NewWorkflows(deps.Workflows, deps.Executions, deps.NodeRegistry, deps.Tenants, deps.ExecutionController).
 		WithTriggers(deps.TriggerCoordinator).WithActivationAdvisor(deps.ActivationAdvisor).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithEndpointAddress(deps.EndpointAddress).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).
 		WithTriggerStatus(deps.TriggerStatus, deps.Config.Execution.MaxConsumersPerTenant).
-		WithWebhookListens(deps.WebhookListens, deps.CanListen).Register(v1)
+		WithWebhookListens(deps.WebhookListens, deps.CanListen)
+	workflows.Register(v1)
+	handlers.NewStaging(workflows, deps.Datastores, deps.Variables).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
 		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
 		WithBinaries(deps.Binaries).Register(v1)
@@ -100,6 +102,9 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	usage := handlers.NewUsage(deps.Usage, deps.Tenants)
 	if months, ok := deps.ExecutionController.(handlers.MonthlyRunsReader); ok {
 		usage.WithMonthlyRuns(months)
+	}
+	if deps.AuthStore != nil {
+		usage.WithTenants(deps.AuthStore)
 	}
 	usage.Register(v1)
 	handlers.NewNotifications(deps.NotificationLog, deps.Tenants).Register(v1)

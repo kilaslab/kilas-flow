@@ -662,6 +662,30 @@ func TestAnUnnamedWorkflowTimezoneResolvesToTheInstanceZone(t *testing.T) {
 // from this package, so both are pinned here beside Next: the words come from
 // the parsed schedule, which is why three spellings of one set of weekdays
 // read as one sentence.
+// A rule that is counted from its last run has `*/N` in its expression, which
+// read by itself lists the 1st, the 3rd and the 5th.
+func TestDescribeEverySaysWhatIsCounted(t *testing.T) {
+	for _, testCase := range []struct {
+		cron   string
+		every  int
+		unit   string
+		en, id string
+	}{
+		{"0 9 */2 * *", 2, "days", "At 09:00, every 2 days", "Pukul 09.00, setiap 2 hari"},
+		{"0 9 31 */5 *", 5, "months", "At 09:00, on day 31, every 5 months", "Pukul 09.00, tanggal 31, setiap 5 bulan"},
+		{"0 9 * * 1", 2, "weeks", "At 09:00, Monday, every 2 weeks", "Pukul 09.00, Senin, setiap 2 minggu"},
+		{"0 */5 * * *", 5, "hours", "Every 5 hours at :00", "Setiap 5 jam pada menit 00"},
+		{"*/45 * * * *", 45, "minutes", "Every 45 minutes", "Setiap 45 menit"},
+		{"0 9 * * *", 1, "days", "At 09:00, every day", "Pukul 09.00, setiap hari"},
+	} {
+		for locale, want := range map[string]string{"en": testCase.en, "id": testCase.id} {
+			if got, err := scheduler.DescribeEvery(testCase.cron, testCase.every, testCase.unit, locale); err != nil || got != want {
+				t.Errorf("DescribeEvery(%q, %d, %q, %q) = %q, %v, want %q", testCase.cron, testCase.every, testCase.unit, locale, got, err, want)
+			}
+		}
+	}
+}
+
 func TestDescribeReadsTheParsedScheduleBackInWords(t *testing.T) {
 	t.Parallel()
 

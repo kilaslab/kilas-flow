@@ -833,6 +833,47 @@ func TestAgentAppliesTheSessionPolicyItWasGiven(t *testing.T) {
 	}
 }
 
+// Keeping an odd number of messages left the answer to a question that was cut
+// off at the head of the conversation, which Anthropic and Gemini refuse. A
+// greeting stored before the first question is the conversation's own start.
+func TestAnOddNumberOfMessagesDoesNotOpenWithAnAnswer(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		stored []ai.Message
+		keep   int
+		want   string
+	}{
+		"odd":      {[]ai.Message{{Role: ai.RoleUser, Content: "q1"}, {Role: ai.RoleAssistant, Content: "a1"}, {Role: ai.RoleUser, Content: "q2"}, {Role: ai.RoleAssistant, Content: "a2"}}, 3, "q2 a2 now"},
+		"even":     {[]ai.Message{{Role: ai.RoleUser, Content: "q1"}, {Role: ai.RoleAssistant, Content: "a1"}, {Role: ai.RoleUser, Content: "q2"}, {Role: ai.RoleAssistant, Content: "a2"}}, 2, "q2 a2 now"},
+		"greeting": {[]ai.Message{{Role: ai.RoleAssistant, Content: "hello"}, {Role: ai.RoleUser, Content: "q1"}, {Role: ai.RoleAssistant, Content: "a1"}}, 5, "hello q1 a1 now"},
+	} {
+		memory, err := ai.NewBufferMemory(ai.Retention{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session := ai.SessionKey{TenantID: "t", WorkflowID: "w", SessionID: "s"}
+		if err := memory.Append(context.Background(), session, test.stored); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{responses: []ai.ModelResponse{answer("ok")}}
+		if _, err := ai.NewLoopRuntime().Run(context.Background(), ai.AgentRequest{
+			Model: model, ModelName: "m", Input: "now", Memory: memory, Session: session,
+			SessionPolicy: ai.Retention{MaxMessages: test.keep, MaxAge: time.Hour},
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+		var sent []string
+		for _, message := range model.requests[0].Messages {
+			if message.Role != ai.RoleSystem {
+				sent = append(sent, message.Content)
+			}
+		}
+		if got := strings.Join(sent, " "); got != test.want {
+			t.Errorf("%s: the model got %q, want %q", name, got, test.want)
+		}
+	}
+}
+
 func TestMemoryEnforcesPerNodeAgeThenCount(t *testing.T) {
 	t.Parallel()
 

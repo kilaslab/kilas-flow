@@ -280,3 +280,21 @@ func BenchmarkPublishWhileRunsWait(b *testing.B) {
 		})
 	}
 }
+
+// The answer of a run that was started by hand has no caller who may still come for it.
+// It lets its data go as any other event does.
+func TestAnAnswerThatNobodyAskedForIsLetGo(t *testing.T) {
+	t.Parallel()
+	for _, unasked := range []bool{false, true} {
+		broker := NewBroker(BrokerOptions{QuietBytes: 5000})
+		broker.Publish(Event{TenantID: "t", ExecutionID: "answered", Type: WebhookResponse, Unasked: unasked, Data: json.RawMessage(`"` + strings.Repeat("a", 4000) + `"`)})
+		step(broker, "answered", 2000)
+		step(broker, "other", 4000)
+		broker.check(t)
+		feed := broker.Subscribe("t", "answered", 0)
+		if answer := <-feed.Events(); answer.DataOmitted != unasked {
+			t.Errorf("unasked %t: the answer's data is let go: %t", unasked, answer.DataOmitted)
+		}
+		feed.Close()
+	}
+}

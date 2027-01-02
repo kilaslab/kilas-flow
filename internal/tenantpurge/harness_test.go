@@ -686,7 +686,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 
 	// A variable every workflow of the tenant reads as $vars.API_BASE.
-	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example"); err != nil {
+	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example", ""); err != nil {
 		env.t.Fatalf("CreateVariable(%s) error = %v", id, err)
 	}
 

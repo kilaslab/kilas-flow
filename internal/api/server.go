@@ -36,6 +36,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -291,6 +292,15 @@ type Deps struct {
 // those of many.
 const maxRequestHead = 64 << 10
 
+const (
+	// runsShare is the part of the memory from which on no more requests begin that start
+	// a run. It is less than what a run may wait in the line with (runmemory.Roomy), which
+	// is much faster than the queue.
+	runsShare = 0.65
+	// connectionsShare is the part from which on no more connections are accepted.
+	connectionsShare = 0.85
+)
+
 // Server owns the HTTP listener and the route tree.
 type Server struct {
 	cfg    config.Config
@@ -346,6 +356,7 @@ func NewServer(deps Deps) *Server {
 		Sessions:  deps.AuthIssuer,
 		Users:     deps.AuthStore,
 		Cookies:   sessionCookies(deps.Config),
+		Names:     middleware.NewNames(deps.SignIn.NewDefaults, deps.Config.Server.PublicURL),
 		APIPrefix: APIPrefix,
 	}))
 	// Mounted for every request, but inert unless a request carries an embed
@@ -369,6 +380,7 @@ func NewServer(deps Deps) *Server {
 	// workflow binding, while a session, a tenant-wide key and an
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
+	router.Use(middleware.RefuseStagingIDs)
 
 	documentsSignIn := deps.SignIn.On(context.Background())
 	if !documentsSignIn {
@@ -398,7 +410,7 @@ func NewServer(deps Deps) *Server {
 		Addr: deps.Config.Server.Addr(),
 		// Outside the router so that it wraps every request, including the
 		// ones a router middleware answers itself.
-		Handler:           shutdown.Release(stopping, router),
+		Handler:           shutdown.Release(stopping, inbound.Turns(runmemory.Requests{Share: runsShare}, startsRuns, router)),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
 		MaxHeaderBytes:    maxRequestHead,
 		IdleTimeout:       idleConnection,
@@ -408,6 +420,11 @@ func NewServer(deps Deps) *Server {
 	}
 
 	return srv
+}
+
+// startsRuns reports whether a request is for a webhook or an endpoint.
+func startsRuns(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, WebhookPrefix+"/") || strings.HasPrefix(r.URL.Path, handlers.EndpointPrefix+"/")
 }
 
 // openAPIConfig describes the generated document and the docs UI.
@@ -567,6 +584,9 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	defer s.stop(context.Canceled)
 	base := context.WithoutCancel(ctx)
 	s.http.BaseContext = func(net.Listener) context.Context { return base }
+
+	// After the memory limit is set, and around every other handler.
+	listener = inbound.Outside(s.http, listener, runmemory.Requests{Share: connectionsShare})
 
 	go func() {
 		s.log.Info("http server listening",

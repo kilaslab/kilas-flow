@@ -25,6 +25,8 @@ export const EXECUTION_STATUSES = [
 
 export type ExecutionStatusFilter = (typeof EXECUTION_STATUSES)[number] | '';
 
+export type ExecutionEnvironmentFilter = '' | 'production' | 'staging';
+
 export interface ExecutionFilters {
 	status: ExecutionStatusFilter;
 	workflowId: string;
@@ -41,6 +43,8 @@ export interface ExecutionFilters {
 	 * or a bare `key` for any value. Empty sets no condition.
 	 */
 	customData: string;
+	/** One side of the workflows: their published revisions, or the ones on staging. Empty is both. */
+	environment: ExecutionEnvironmentFilter;
 }
 
 /** No filter set: the newest executions of every workflow. */
@@ -49,7 +53,8 @@ export const NO_EXECUTION_FILTERS: ExecutionFilters = {
 	workflowId: '',
 	from: '',
 	to: '',
-	customData: ''
+	customData: '',
+	environment: ''
 };
 
 /**
@@ -188,8 +193,13 @@ export function parseExecutionFilters(search: string): ExecutionFilters {
 		workflowId: params.get('workflowId') ?? '',
 		from: day('from'),
 		to: day('to'),
-		customData: customDataCondition(params.get('customData') ?? '')
+		customData: customDataCondition(params.get('customData') ?? ''),
+		environment: environmentFilter(params.get('environment'))
 	};
+}
+
+function environmentFilter(raw: string | null): ExecutionEnvironmentFilter {
+	return raw === 'production' || raw === 'staging' ? raw : '';
 }
 
 /**
@@ -209,6 +219,7 @@ export function buildExecutionSearch(filters: ExecutionFilters): string {
 	if (filters.from) params.set('from', filters.from);
 	if (filters.to) params.set('to', filters.to);
 	if (filters.customData) params.set('customData', filters.customData);
+	if (filters.environment) params.set('environment', filters.environment);
 	return params.toString();
 }
 
@@ -237,7 +248,8 @@ export function hasActiveFilters(filters: ExecutionFilters): boolean {
 		filters.workflowId !== '' ||
 		filters.from !== '' ||
 		filters.to !== '' ||
-		filters.customData !== ''
+		filters.customData !== '' ||
+		filters.environment !== ''
 	);
 }
 
@@ -270,6 +282,7 @@ export function buildListExecutionsParams(filters: ExecutionFilters, cursor = ''
 		...(filters.workflowId ? { workflowId: filters.workflowId } : {}),
 		...startBounds(filters),
 		...(filters.customData ? { customData: [filters.customData] } : {}),
+		...(filters.environment ? { environment: filters.environment } : {}),
 		...(cursor ? { cursor } : {})
 	};
 }

@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"regexp/syntax"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2/v2"
 	"github.com/dop251/goja/unistring"
@@ -66,6 +69,11 @@ type regexpPattern struct {
 
 	regexpWrapper  *regexpWrapper
 	regexp2Wrapper *regexp2Wrapper
+
+	// maybeEmpty is whether a pattern with the flag g may match an empty text, and
+	// behind finds its match behind one character (see withEmptyMatches).
+	maybeEmpty bool
+	behind     *regexp.Regexp
 }
 
 type regexpResult struct {
@@ -163,11 +171,11 @@ func (p *regexpPattern) findAllSubmatchIndex(s String, start int, limit int, sti
 	if start == 0 {
 		a, u := devirtualizeString(s)
 		if u == nil {
-			return p.regexpWrapper.findAllSubmatchIndex(string(a), limit, sticky)
+			return p.findAllInText(string(a), limit, sticky)
 		}
 		if limit == 1 {
 			result := p.regexpWrapper.findSubmatchIndexUnicode(u, p.unicode)
-			if result.indexes == nil {
+			if result.indexes == nil || sticky && result.indexes[0] != 0 {
 				return nil
 			}
 			return []regexpResult{result}
@@ -178,7 +186,7 @@ func (p *regexpPattern) findAllSubmatchIndex(s String, start int, limit int, sti
 			// Try to convert s to UTF-8. If it does not contain any invalid UTF-16 we can do the matching in UTF-8.
 			pm, str := buildUTF8PosMap(u)
 			if pm != nil {
-				res := p.regexpWrapper.findAllSubmatchIndex(str, limit, sticky)
+				res := p.findAllInText(str, limit, sticky)
 				for _, result := range res {
 					for i, idx := range result.indexes {
 						result.indexes[i] = pm.get(idx)
@@ -203,6 +211,8 @@ func (p *regexpPattern) clone() *regexpPattern {
 		dotAll:     p.dotAll,
 		sticky:     p.sticky,
 		unicode:    p.unicode,
+		maybeEmpty: p.maybeEmpty,
+		behind:     p.behind,
 	}
 	if p.regexpWrapper != nil {
 		ret.regexpWrapper = p.regexpWrapper.clone()
@@ -376,7 +386,9 @@ func (r *regexp2Wrapper) findAllSubmatchIndexUTF16(s String, start, limit int, s
 			if result.indexes[0] != start {
 				break
 			}
-			start = result.indexes[1]
+			if start = result.indexes[1]; start == result.indexes[0] {
+				start++
+			}
 		}
 
 		results = append(results, result)
@@ -462,10 +474,16 @@ func (r *regexp2Wrapper) findAllSubmatchIndexUnicode(s unicodeString, start, lim
 			if result.indexes[0] != start {
 				break
 			}
-			start = result.indexes[1]
+			if start = result.indexes[1]; start == result.indexes[0] && match.RuneIndex+1 < len(posMap) {
+				start = posMap[match.RuneIndex+1]
+			}
 		}
 
 		results = append(results, result)
+		limit--
+		if limit <= 0 {
+			break
+		}
 		match, err = wrapped.FindNextMatch(match)
 		if err != nil {
 			return nil
@@ -491,9 +509,13 @@ func (r *regexp2Wrapper) clone() *regexp2Wrapper {
 	}
 }
 
-func (r *regexpWrapper) findAllSubmatchIndex(s string, limit int, sticky bool) []regexpResult {
-	wrapped := (*regexp.Regexp)(r)
-	results := submatchesToRegexpResults(wrapped.FindAllStringSubmatchIndex(s, limit), wrapped.SubexpNames())
+func (p *regexpPattern) findAllInText(s string, limit int, sticky bool) []regexpResult {
+	wrapped := (*regexp.Regexp)(p.regexpWrapper)
+	submatches := wrapped.FindAllStringSubmatchIndex(s, limit)
+	if limit < 0 && p.maybeEmpty && len(submatches) > 0 {
+		submatches = p.withEmptyMatches(s, submatches)
+	}
+	results := submatchesToRegexpResults(submatches, wrapped.SubexpNames())
 	pos := 0
 	if sticky {
 		for i, result := range results {
@@ -501,11 +523,70 @@ func (r *regexpWrapper) findAllSubmatchIndex(s string, limit int, sticky bool) [
 				if result.indexes[0] != pos {
 					return results[:i]
 				}
-				pos = result.indexes[1]
+				if pos = result.indexes[1]; pos == result.indexes[0] {
+					_, size := utf8.DecodeRuneInString(s[pos:])
+					pos += size
+				}
 			}
 		}
 	}
 	return results
+}
+
+// withEmptyMatches adds the empty matches right behind another one, which JavaScript
+// has and Go leaves out.
+func (p *regexpPattern) withEmptyMatches(s string, found [][]int) [][]int {
+	if p.behind == nil {
+		// What can match at a place depends on no more than one character before it.
+		behind, err := regexp.Compile(`\A(?s:.)(?:` + (*regexp.Regexp)(p.regexpWrapper).String() + `)`)
+		if err != nil {
+			return found
+		}
+		p.behind = behind
+	}
+	all := make([][]int, 0, 2*len(found))
+	for i, match := range found {
+		all = append(all, match)
+		end := match[1]
+		if match[0] == end || i+1 < len(found) && found[i+1][0] == end {
+			continue
+		}
+		_, size := utf8.DecodeLastRuneInString(s[:end])
+		if empty := p.behind.FindStringSubmatchIndex(s[end-size:]); empty != nil && empty[1] == size {
+			empty[0] = size
+			for j := range empty {
+				if empty[j] >= 0 {
+					empty[j] += end - size
+				}
+			}
+			all = append(all, empty)
+		}
+	}
+	return all
+}
+
+// mayMatchEmpty reports whether some text may have an empty match of the pattern.
+func mayMatchEmpty(pattern string) bool {
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	return err == nil && canBeEmpty(tree)
+}
+
+func canBeEmpty(tree *syntax.Regexp) bool {
+	switch tree.Op {
+	case syntax.OpNoMatch, syntax.OpCharClass, syntax.OpAnyChar, syntax.OpAnyCharNotNL:
+		return false
+	case syntax.OpLiteral:
+		return len(tree.Rune) == 0
+	case syntax.OpCapture, syntax.OpPlus:
+		return canBeEmpty(tree.Sub[0])
+	case syntax.OpRepeat:
+		return tree.Min == 0 || canBeEmpty(tree.Sub[0])
+	case syntax.OpConcat:
+		return !slices.ContainsFunc(tree.Sub, func(part *syntax.Regexp) bool { return !canBeEmpty(part) })
+	case syntax.OpAlternate:
+		return slices.ContainsFunc(tree.Sub, canBeEmpty)
+	}
+	return true
 }
 
 func (r *regexpWrapper) findSubmatchIndex(s String, fullUnicode bool) regexpResult {

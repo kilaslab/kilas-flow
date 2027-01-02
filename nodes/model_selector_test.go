@@ -53,6 +53,11 @@ func (graph *agentGraph) customers(plans ...string) *agentGraph {
 	for _, plan := range plans {
 		rows = append(rows, map[string]any{"plan": plan, "chatInput": "I am on " + plan})
 	}
+	return graph.items(rows...)
+}
+
+// items makes the root answer one item for each row.
+func (graph *agentGraph) items(rows ...any) *agentGraph {
 	raw, _ := json.Marshal(map[string]any{"rows": rows})
 	graph.document.Nodes = append(graph.document.Nodes,
 		workflow.Node{ID: "customers", Name: "Customers", Type: "kilasflow.set", TypeVersion: workflow.V(1), Parameters: map[string]any{"mode": "raw", "include": "none", "jsonOutput": string(raw)}},
@@ -324,5 +329,29 @@ func TestAVectorStoreToolAnswersWithTheChosenModel(t *testing.T) {
 	asked := agentRun{result: result}.log(t)
 	if got := shape(asked); len(got) != 4 || got[2] != "model large completed in tool hr_policies" {
 		t.Errorf("log = %q", got)
+	}
+}
+
+// A rule on a date reads Unix seconds, but not in a selector saved before 0.2.0.
+func TestASelectorFromBeforeReadsSecondsAsItDid(t *testing.T) {
+	t.Parallel()
+	recent := map[string]any{"modelIndex": "1", "conditions": map[string]any{"conditions": []any{map[string]any{
+		"leftValue":  map[string]any{"mode": "expression", "value": "{{ 1785715200 }}"},
+		"operator":   map[string]any{"type": "dateTime", "operation": "after"},
+		"rightValue": "2026-01-01",
+	}}}}
+	for _, old := range []bool{false, true} {
+		server := openaitest.New(t, openaitest.Text("fine"))
+		graph := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).customers("paid").
+			selector("agent", "model", selectorParameters(recent, map[string]any{"modelIndex": "2"}), server, "small", "large")
+		want := "small"
+		if old {
+			workflow.KeepOldResults(&graph.document)
+			want = "large"
+		}
+		graph.run(t).output(t)
+		if asked := modelsAsked(server); !slices.Equal(asked, []string{want}) {
+			t.Errorf("saved before 0.2.0 = %t: asked %v, want %s", old, asked, want)
+		}
 	}
 }

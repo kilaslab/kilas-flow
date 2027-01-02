@@ -1878,7 +1878,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Odd","type":"n8n-nodes-base.someUnmappedThing","typeVersion":1,"position":[220,0],"parameters":{}},
 	    {"id":"c","name":"Cron","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[440,0],
-	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":5,"triggerAtHour":9}]}}}
+	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":6,"triggerAtHour":9}]}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Odd","type":"main","index":0}]]}}
 	}`
@@ -1898,7 +1898,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	if counts[n8n.SeverityDropped] == 0 {
 		t.Errorf("no dropped issue for pinData: %#v", result.Unsupported)
 	}
-	// Every 5 months is counted from January here and from activation in n8n, so
+	// Every 6 months is counted from January here and from activation in n8n, so
 	// the difference is stated. An interval the two count alike — every 30
 	// seconds, every other Monday — is carried exactly and says nothing, which is
 	// why this fixture uses one that is not.
@@ -2556,8 +2556,9 @@ func TestMergeModesSurviveImport(t *testing.T) {
 	result := importFixture(t, fixture)
 	merged := nodeByName(result.Document, "Join")
 	for key, want := range map[string]any{
-		"mode": "combine", "combineBy": "combineByFields",
-		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything",
+		// The way to combine is the node's mode here, which its form goes by.
+		"mode": "combineByFields", "combineBy": nil,
+		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything", "matchesFirst": nil,
 	} {
 		if merged.Parameters[key] != want {
 			t.Errorf("%s = %#v, want %#v", key, merged.Parameters[key], want)
@@ -3299,9 +3300,9 @@ func TestEveryRefusedScriptRefusesInTheSameWords(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Code","type":"n8n-nodes-base.code","typeVersion":2,"position":[220,0],
-	     "parameters":{"jsCode":"return [{ json: { letter: /\\p{L}/u.test('é') } }];"}},
+	     "parameters":{"jsCode":"return [{ json: { letter: /[a]/v.test('é') } }];"}},
 	    {"id":"c","name":"Sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[440,0],
-	     "parameters":{"type":"code","code":"return /\\p{L}/u.test(a.json.s) ? -1 : 1;"}},
+	     "parameters":{"type":"code","code":"return /[a]/v.test(a.json.s) ? -1 : 1;"}},
 	    {"id":"d","name":"Python","type":"n8n-nodes-base.code","typeVersion":2,"position":[660,0],
 	     "parameters":{"language":"python","pythonCode":"return _input.all()"}},
 	    {"id":"e","name":"Runnable sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[880,0],
@@ -5487,4 +5488,19 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 	if !ordered {
 		t.Errorf("ordered read diagnostics = %+v, want one on orderBy", lossy)
 	}
+}
+
+// The dashboard and the command line send null for the pinned data of an export that is
+// too large for a request, and the report says what became of it.
+func TestImportReportsPinsLeftOutOfALargeFile(t *testing.T) {
+	result := importFixture(t, strings.Replace(annotatedFixture, `{"Edit": [{"json":{"pinned":true}}], "Ghost": [{"json":{"stale":true}}]}`, `{"Edit": null}`, 1))
+	if len(result.Document.PinData) != 0 {
+		t.Errorf("pinData = %v, want none", result.Document.PinData)
+	}
+	for _, issue := range result.Unsupported {
+		if issue.Field == "pinData" && issue.NodeName == "Edit" && issue.Severity == n8n.SeverityDropped && strings.Contains(issue.Reason, "larger than an import takes") {
+			return
+		}
+	}
+	t.Errorf("the report %+v does not say that the pin of Edit was left out", result.Unsupported)
 }

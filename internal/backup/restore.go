@@ -117,7 +117,7 @@ func (from *reader) database(ctx context.Context, to string) (int64, error) {
 		return size, cut(err)
 	}
 	if _, err := checkSQLite(ctx, to); err != nil {
-		return size, err
+		return size, from.blame(ctx, err)
 	}
 	return size, from.advance()
 }
@@ -182,7 +182,7 @@ func Restore(ctx context.Context, options Options, in io.Reader) (restored Resto
 			restored.Before = append(restored.Before, "the schema "+aside+" of the database")
 		}
 		if found.Rows, err = target.load(ctx, from); err != nil {
-			return restored, err
+			return restored, from.blame(ctx, err)
 		}
 		commit = func() error { return target.tx.Commit(ctx) }
 	} else {

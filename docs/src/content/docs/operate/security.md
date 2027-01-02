@@ -61,6 +61,12 @@ Over plain HTTP, others on the network can read the session cookie. Behind a pro
 ends HTTPS, send `X-Forwarded-Proto` or set `server.public_url` to the `https://` address.
 KilasFlow then uses a cookie that only travels encrypted.
 
+A server that asks nobody to sign in answers a browser over plain HTTP only under its own names:
+an IP address, `localhost`, a name without a dot or for private networks such as `nas.local`, and
+the one in [`server.public_url`](/operate/configuration-reference/#serverpublic_url). Any other
+gets a `403`, because a site can have its own name point at your server. If you open yours by
+another name, put that in `server.public_url`. A server upgraded from 0.1.0 only warns in its log.
+
 A page of another site cannot change anything with your session. The server answers such a
 request with `403`, also on a server without a sign-in. A program in a browser on another
 origin sends an API key and has to be in

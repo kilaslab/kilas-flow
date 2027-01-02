@@ -105,6 +105,7 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 		for column, value := range mapping.Values {
 			values[column] = datastoreConstant(value)
 		}
+		fitColumns(definition.Columns, values, nil)
 		// An upsert may never add a row, so a column it leaves out is not wrong.
 		misfits = datastore.WriteMisfits(definition.Columns, values, operation == DatastoreOperationInsert, later)
 		for _, column := range slices.Sorted(maps.Keys(values)) {
@@ -121,7 +122,7 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 	}
 	if operation != DatastoreOperationInsert {
 		if filter, err := datastoreItemFilter(step.Parameters); err == nil && filter != nil {
-			constant := datastoreConstantFilter(*filter)
+			constant := fitFilter(definition.Columns, datastoreConstantFilter(*filter), nil)
 			misfits = append(misfits, datastore.FilterMisfits(definition.Columns, &constant, later)...)
 			messages = append(messages, datastoreBracedConditions(constant, braced)...)
 		}
@@ -230,8 +231,13 @@ var bracedExpression = func() *regexp.Regexp {
 	for index, root := range roots {
 		roots[index] = regexp.QuoteMeta(root)
 	}
-	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)[^{}]*\}\}`)
+	// Whole names: $items is one, and $itemsTotal is a template's own.
+	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)(?:[^\w{}$][^{}]*)?\}\}`)
 }()
+
+// HoldsExpression reports a text with an expression typed into it. Without the
+// expression mark no step evaluates it.
+func HoldsExpression(text string) bool { return bracedExpression.MatchString(text) }
 
 func datastoreBraced(value any) bool {
 	text, ok := value.(string)

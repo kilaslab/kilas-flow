@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -287,7 +288,7 @@ type SlackExecutor struct {
 
 // NewSlackExecutor builds the Slack action node over the egress policy.
 func NewSlackExecutor(policy safehttp.Policy) *SlackExecutor {
-	return &SlackExecutor{api: newChatAPI("Slack", slackAPIRoot, policy), sleep: sleepWithContext, retries: 3}
+	return &SlackExecutor{api: newChatAPI("Slack", slackAPIRoot, policy), sleep: awaiting.Pause, retries: 3}
 }
 
 func (executor *SlackExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -299,7 +300,7 @@ func (executor *SlackExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			return nil, err
 		}
 	}
-	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+	return chatItems(ctx, withoutALimitOfNothing(ir), input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		resource, operation := chatOperation(resolved, "message", "post")
 		switch {
 		case resource == "message" && operation == "post":
@@ -528,15 +529,11 @@ func (executor *SlackExecutor) update(ctx context.Context, ir workflow.IRNode, i
 
 // slackLimit reads Return All and Limit: how many to return, with zero for
 // all of them.
-func slackLimit(ir workflow.IRNode) int {
+func slackLimit(ir workflow.IRNode) (int, error) {
 	if boolValue(ir.Parameters["returnAll"]) {
-		return 0
+		return 0, nil
 	}
-	limit := int(numberValue(ir.Parameters["limit"]))
-	if limit <= 0 {
-		limit = 100
-	}
-	return limit
+	return googleLimit(ir, 100)
 }
 
 // slackPages reads a cursor-paged list: it asks for a page, takes the entries
@@ -621,12 +618,20 @@ func (executor *SlackExecutor) conversation(ctx context.Context, ir workflow.IRN
 			base.Set(bound, moment)
 		}
 	}
-	return executor.slackPages(ctx, ir, item, request, apiMethod, "messages", base, slackLimit(ir), what)
+	limit, err := slackLimit(ir)
+	if err != nil {
+		return nil, err
+	}
+	return executor.slackPages(ctx, ir, item, request, apiMethod, "messages", base, limit, what)
 }
 
 // members lists the workspace's members (users.list), one item a member.
 func (executor *SlackExecutor) members(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	return executor.slackPages(ctx, ir, item, request, "users.list", "members", url.Values{}, slackLimit(ir), "the member list")
+	limit, err := slackLimit(ir)
+	if err != nil {
+		return nil, err
+	}
+	return executor.slackPages(ctx, ir, item, request, "users.list", "members", url.Values{}, limit, "the member list")
 }
 
 // member reads one member: their user record (users.info), their presence
@@ -695,7 +700,10 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 	default:
 		return nil, fmt.Errorf("node %q: sort %q is not one Slack's search takes: desc, asc or relevance", ir.Name, sort)
 	}
-	limit := slackLimit(ir)
+	limit, err := slackLimit(ir)
+	if err != nil {
+		return nil, err
+	}
 	// The size stays the same for every page: Slack counts pages in it, so a
 	// smaller last page would be a page of the results read already.
 	size := slackSearchPage

@@ -61,6 +61,13 @@ var fieldByAnotherName = map[string]string{
 	"run-workflow.destinationNodeId":             "--destination-node",
 	"run-workflow.triggerNodeId":                 "--trigger",
 	"run-workflow.workflowVersionId":             "--revision",
+	"stage-workflow.versionId":                   "--revision",
+	"stage-workflow.credentials":                 "--credential",
+	"stage-workflow.dataTables":                  "--data-table",
+	"stage-workflow.workflows":                   "--workflow",
+	"stage-workflow.collections":                 "--collection",
+	"promote-workflow-staging.versionId":         "--revision",
+	"rollback-workflow.versionId":                "--revision",
 }
 
 // bodyIsTheFile are the operations whose whole body is the document --file

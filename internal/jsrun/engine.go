@@ -184,7 +184,8 @@ type vm struct {
 	// clock is the running call's time budget, which await pauses while the
 	// code waits on nothing but the server.
 	clock *clock
-	// files are the IDs a returned item may name: the input's files and the
+	// files are the IDs a returned item may name: the files of the input
+	// and of the nodes it read, and the
 	// ones the code stored.
 	files map[string]bool
 
@@ -365,12 +366,36 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				}
 				return v.rt.ToValue(text)
 			},
+			"items": func(call goja.FunctionCall) goja.Value {
+				text, fileIDs, ok := h.items(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
+				if !ok {
+					return goja.Null()
+				}
+				for _, id := range fileIDs {
+					v.files[id] = true
+				}
+				return v.rt.ToValue(text)
+			},
 			"pair": func(call goja.FunctionCall) goja.Value {
 				index, reason := h.pair(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
 				if index < 0 {
 					return v.rt.ToValue(reason)
 				}
+				if reason != "" {
+					index = -1 - index
+				}
 				return v.rt.ToValue(index)
+			},
+			"previous": func(call goja.FunctionCall) goja.Value {
+				return v.rt.ToValue(h.previous(int(call.Argument(0).ToInteger())))
+			},
+			"query": func(call goja.FunctionCall) goja.Value {
+				// An interrupt ends the query, which goja itself could not stop.
+				answer, err := Query(call.Argument(0).String(), call.Argument(1).String(), v.wake)
+				if err != nil {
+					panic(v.jsError(err))
+				}
+				return v.rt.ToValue(answer)
 			},
 			"console": func(call goja.FunctionCall) goja.Value {
 				return v.rt.ToValue(h.console(call.Argument(0).String(), call.Argument(1).String()))

@@ -21,3 +21,4 @@ Guide: [Loops](/concepts/execution-model/#loops).
 | --- | --- |
 | Batch size<br />`batchSize` | number, default `1`<br />How many items each iteration receives. |
 | Maximum iterations<br />`maxIterations` | number, default `10000`<br />A list with more batches than this fails the run. Lower it to stop a list that is longer than you expect. |
+| Start again<br />`reset` | boolean, default `false`<br />When this is true as items come in, the loop drops what it had left and starts again with them. After its last batch came back, a loop starts again by itself. |

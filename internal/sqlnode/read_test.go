@@ -47,6 +47,8 @@ func TestReadsAnswerTheSameBothWays(t *testing.T) {
 		{statement: "SELECT 'infinity'::date AS a, '-infinity'::timestamptz AS b, '0044-03-15 BC'::date AS c"},
 		{statement: `SELECT '{"a": [1, null]}'::json AS a, '{"b":  2}'::jsonb AS b, 'null'::jsonb AS c, '<a/>'::xml AS d, '\x00ff'::bytea AS e`},
 		{statement: "SELECT ARRAY[1,2,NULL]::int[] AS a, ARRAY['x','y z']::text[] AS b, '{}'::uuid[] AS c, ROW(1,'x')::text AS d"},
+		{statement: `SELECT ARRAY[['a','b'],['c,d',NULL]] AS a, ARRAY[9007199254740993, 7]::bigint[] AS b, ARRAY[1.50]::numeric[] AS c, ARRAY['{"k": "v"}']::jsonb[] AS d, ARRAY['calm']::read_mood[] AS e, '{"id": 9007199254740993}'::jsonb AS f`},
+		{statement: `SELECT '{"a": 1}'::json AS same, 'text' AS same`},
 		{statement: "SELECT '6f2c1f5e-3c55-4f0a-9d8a-1a2b3c4d5e6f'::uuid AS a, '10.0.0.1/24'::inet AS b, '08:00:2b:01:02:03'::macaddr AS c, 42::oid AS d, '(1,2)'::point AS e, '[1,5)'::int4range AS f"},
 		{statement: "SELECT id, mood, note, at FROM read_types ORDER BY id"},
 		{statement: "SELECT mood FROM read_types WHERE mood = $1", parameters: []any{"calm"}},
@@ -66,24 +68,26 @@ func TestReadsAnswerTheSameBothWays(t *testing.T) {
 		{statement: "SELECT $1::int AS a"},
 		{statement: "SELEC 1"},
 	} {
-		plain := openWith(t, live.fields, ordinary)
-		want, wantErr := plain.Query(context.Background(), test.statement, test.parameters, sqlnode.Limits{MaxRows: 20})
-		plain.Close()
-		pooled := live.open(t)
-		// Twice: what the driver learnt the first time is used the second.
-		for range 2 {
-			got, gotErr := pooled.Query(context.Background(), test.statement, test.parameters, sqlnode.Limits{MaxRows: 20})
-			if (gotErr == nil) != (wantErr == nil) || (gotErr != nil && gotErr.Error() != wantErr.Error()) {
-				t.Errorf("%s: error %v, want %v", test.statement, gotErr, wantErr)
+		for _, limits := range []sqlnode.Limits{{MaxRows: 20}, {MaxRows: 20, Nested: true}} {
+			plain := openWith(t, live.fields, ordinary)
+			want, wantErr := plain.Query(context.Background(), test.statement, test.parameters, limits)
+			plain.Close()
+			pooled := live.open(t)
+			// Twice: what the driver learnt the first time is used the second.
+			for range 2 {
+				got, gotErr := pooled.Query(context.Background(), test.statement, test.parameters, limits)
+				if (gotErr == nil) != (wantErr == nil) || (gotErr != nil && gotErr.Error() != wantErr.Error()) {
+					t.Errorf("%s: error %v, want %v", test.statement, gotErr, wantErr)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s:\n got %#v\nwant %#v", test.statement, got, want)
+				}
 			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("%s:\n got %#v\nwant %#v", test.statement, got, want)
+			if wantErr == nil && pooled.NeedsResetForTest() {
+				t.Errorf("%s: went the ordinary way", test.statement)
 			}
+			pooled.Close()
 		}
-		if wantErr == nil && pooled.NeedsResetForTest() {
-			t.Errorf("%s: went the ordinary way", test.statement)
-		}
-		pooled.Close()
 	}
 }
 

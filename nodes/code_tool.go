@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -156,17 +159,17 @@ func codeToolNode() node.Definition {
 			{
 				Key: "jsonSchemaExample", Label: "JSON example", Kind: node.PropertyString, Default: DefaultCodeToolSchemaExample,
 				TypeOptions: &node.TypeOptions{Rows: 6, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
-				Description: "One example of the input; the schema is inferred from it.",
+				Description: "One example of the input; the schema is inferred from it. An expression is read for each item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}, {Key: "schemaType", Equals: CodeToolSchemaFromExample}},
 			},
 			{
 				Key: "inputSchema", Label: "Input schema", Kind: node.PropertyString, Default: DefaultCodeToolInputSchema,
 				TypeOptions: &node.TypeOptions{Rows: 8, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
-				Description: "The input as a JSON Schema object.",
+				Description: "The input as a JSON Schema object. An expression is read for each item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}, {Key: "schemaType", Equals: CodeToolSchemaManual}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(looseDates),
 		ExecutorID:     CodeToolExecutorID,
 		Validate:       validateCodeToolConfiguration,
 		Codex:          toolCodex(),
@@ -225,7 +228,15 @@ func AnalyzeCodeTool(source string) error {
 // The two schema sources read through the output parser's own reader, so an
 // example infers the same shape and a schema is held to the same keywords as
 // a Structured Output Parser's.
+//
+// One that an expression decides is nil here. It is known when the tool is read
+// for an item.
 func CodeToolInputSchema(parameters map[string]any) (map[string]any, error) {
+	for _, key := range codeToolSchemaFields(parameters) {
+		if expression.IsExpression(parameters[key]) {
+			return nil, nil
+		}
+	}
 	if specified, _ := parameters["specifyInputSchema"].(bool); !specified {
 		return nil, nil
 	}
@@ -256,6 +267,24 @@ func CodeToolInputSchema(parameters map[string]any) (map[string]any, error) {
 	return schema, nil
 }
 
+// codeToolSchemaFields are the fields that say what input a Code Tool asks for, as
+// its other settings have it.
+func codeToolSchemaFields(parameters map[string]any) []string {
+	fields := []string{"specifyInputSchema"}
+	if specified := parameters["specifyInputSchema"]; specified != true && !expression.IsExpression(specified) {
+		return fields
+	}
+	fields = append(fields, "schemaType")
+	kind := parameters["schemaType"]
+	if expression.IsExpression(kind) || kind != CodeToolSchemaManual {
+		fields = append(fields, "jsonSchemaExample")
+	}
+	if expression.IsExpression(kind) || kind == CodeToolSchemaManual {
+		fields = append(fields, "inputSchema")
+	}
+	return fields
+}
+
 // codeToolExecutor emits a Code Tool descriptor. It holds the JavaScript
 // executor only to refuse at the tool node itself when the deployment turned
 // JavaScript off, rather than leaving the refusal to the agent's first call.
@@ -263,7 +292,7 @@ type codeToolExecutor struct {
 	javaScript *JSCodeExecutor
 }
 
-func (executor codeToolExecutor) Execute(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func (executor codeToolExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -273,7 +302,34 @@ func (executor codeToolExecutor) Execute(ctx context.Context, ir workflow.IRNode
 	if err := validateCodeToolConfiguration(workflow.Node{Name: ir.Name, Parameters: ir.Parameters}); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	schema, _ := CodeToolInputSchema(ir.Parameters)
+	// What the other settings hide is not read, so an expression left there is not
+	// either.
+	read := map[string]any{"jsCode": codeToolSource(ir.Parameters)}
+	for _, key := range append([]string{"toolName", "toolDescription", "language"}, codeToolSchemaFields(ir.Parameters)...) {
+		if value := ir.Parameters[key]; value != nil && value != "" {
+			read[key] = value
+		}
+	}
+	ir.Parameters = read
+	return orWritten(toolKindCode, executeCodeToolDescriptor)(ctx, ir, input, request)
+}
+
+// executeCodeToolDescriptor emits the descriptor of a Code Tool whose parameters
+// are values.
+func executeCodeToolDescriptor(_ context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+	if !isJavaScript(codeToolLanguage(ir.Parameters)) {
+		return nil, fmt.Errorf("node %q: %s", ir.Name, CodeToolPythonRefusal())
+	}
+	for _, field := range [][2]string{{"jsonSchemaExample", "JSON example"}, {"inputSchema", "Input schema"}} {
+		if value, present := ir.Parameters[field[0]]; present && strings.TrimSpace(textValue(value, "")) == "" &&
+			slices.Contains(codeToolSchemaFields(ir.Parameters), field[0]) {
+			return nil, fmt.Errorf("node %q: the expression in %s gave nothing for this item", ir.Name, field[1])
+		}
+	}
+	schema, err := CodeToolInputSchema(ir.Parameters)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	descriptor := map[string]any{
 		"kind":        toolKindCode,
 		"name":        toolNameFor(ir),
@@ -379,15 +435,16 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
-	item := workflow.Item{JSON: map[string]any{"query": query}, Paired: tool.item.Paired}
+	item := workflow.Item{JSON: tool.itemJSON(query), Paired: tool.item.Paired}
 	input := workflow.NodeInput{"main": []workflow.Item{item}}
 	roots := jsRootsOf(tool.node, input, tool.request)
 	roots.Helpers = &codeHelpers{ctx: ctx, http: tool.javaScript.http, request: tool.request, items: input["main"], node: tool.node.Name}
 	result, err := tool.javaScript.runner.Run(ctx, jsrun.Task{
-		Source: wrapCodeTool(tool.source),
-		Mode:   jsrun.ModeAllItems,
-		Items:  input["main"],
-		Roots:  roots,
+		Source:     wrapCodeTool(tool.source),
+		Mode:       jsrun.ModeAllItems,
+		Items:      input["main"],
+		Roots:      roots,
+		LooseDates: workflow.KeepsOldResults(tool.node.Settings),
 		// A worker pool keeps each tenant's code on workers of its own, the
 		// tool's as much as a Code node's.
 		Tenant: tool.request.Execution.TenantID,
@@ -402,6 +459,18 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 		return "", fmt.Errorf("tool %q: %w", tool.name, inCodeTool(err))
 	}
 	return codeToolAnswer(result.Items)
+}
+
+// itemJSON is the code's `$json`: the item the agent is answering, as in n8n, and in
+// it the query, which is all there was before 0.2.0. The item crosses into the
+// script, so code that reads no input goes without.
+func (tool *codeTool) itemJSON(query any) map[string]any {
+	object := map[string]any{}
+	if slices.ContainsFunc([]string{"$json", "$input", "items"}, func(root string) bool { return strings.Contains(tool.source, root) }) {
+		maps.Copy(object, tool.item.JSON)
+	}
+	object["query"] = query
+	return object
 }
 
 // query is what the code sees as `query`: the object the model sent when the

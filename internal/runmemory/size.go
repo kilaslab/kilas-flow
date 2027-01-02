@@ -407,6 +407,9 @@ func Origin(paired *workflow.PairedItem) int64 {
 		for _, from := range paired.From {
 			size += hopText + int64(len(from.NodeID)+len(from.Port))
 		}
+		for _, between := range paired.Between {
+			size += int64(len(between)) + hopText
+		}
 	}
 	return size
 }
@@ -465,6 +468,12 @@ func textLength(text string) int64 {
 // that text again in the script's process, and the values it is read into there.
 func InScript(value map[string]any) int64 {
 	return (1+scriptTexts)*TextOf(value) + (&levels{}).inScript(value)
+}
+
+// FilesInScript is about what the description of so many files of an item takes in a
+// script: a name, type, extension, size and ID each.
+func FilesInScript(files int) int64 {
+	return scriptField + int64(files)*(2*scriptObject+6*scriptField)
 }
 
 // These are measured. A long text is there up to six times, garbage included. A

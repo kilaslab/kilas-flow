@@ -30,6 +30,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -253,7 +254,7 @@ func qdrantCollectionName(raw any) string {
 }
 
 func (executor *VectorStoreQdrantExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }
@@ -588,7 +589,7 @@ func (connection *qdrantConnection) call(ctx context.Context, method, path strin
 			return nil, err
 		}
 	}
-	response, err := connection.client.Do(httpRequest)
+	response, err := awaiting.Do(connection.client, httpRequest)
 	if err != nil {
 		return nil, connection.redact(safehttp.RedactError(err))
 	}

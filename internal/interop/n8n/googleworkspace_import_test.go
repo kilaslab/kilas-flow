@@ -182,7 +182,6 @@ func TestAGoogleDocsNodeImportsAndGoesBackOutSignedInWithOAuth2(t *testing.T) {
 	}
 
 	for name, refused := range map[string]string{
-		"service account":    `{"authentication":"serviceAccount","operation":"get","documentURL":"doc1"}`,
 		"unknown write mode": `{"operation":"update","documentURL":"doc1","actionsUi":{"actionFields":[]},"updateFields":{"tabId":"t.1"}}`,
 	} {
 		if imported, _ := importNode(t, "n8n-nodes-base.googleDocs", 2, refused); imported.Type != n8n.UnsupportedNodeType {

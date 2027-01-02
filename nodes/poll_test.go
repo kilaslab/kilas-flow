@@ -46,6 +46,11 @@ func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next 
 	return nil
 }
 
+func (store *oneTrigger) Defer(_ context.Context, _ repository.DuePoll, next time.Time, _ string) error {
+	store.row.NextPollAt = &next
+	return nil
+}
+
 func (store *oneTrigger) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
 	return true, nil
 }
@@ -72,7 +77,7 @@ func pollDaily(t *testing.T, handler poller.Handler, node workflow.Node, request
 	var queued []map[string]any
 	service, err := poller.New(poller.Options{
 		Cursors: store, Versions: store, Handlers: map[string]poller.Handler{node.Type: handler}, WorkerID: "w",
-		Queue: func(_ context.Context, _, _, _, _ string, payload json.RawMessage) error {
+		Queue: func(_ context.Context, _, _, _, _, _ string, payload json.RawMessage) error {
 			var item map[string]any
 			if err := json.Unmarshal(payload, &item); err != nil {
 				return err

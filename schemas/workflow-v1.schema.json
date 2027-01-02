@@ -42,6 +42,20 @@
         }
       }
     },
+    "staging": {
+      "type": "object",
+      "readOnly": true,
+      "description": "Written by the server on the revisions staging runs: what stands in for production's credentials, data tables, workflows and vector collections. Never part of a draft; a document that brings one is refused. Choose them with the staging commands.",
+      "properties": {
+        "versionId": { "type": "string" },
+        "revision": { "type": "integer" },
+        "credentials": { "type": "object", "additionalProperties": { "type": "string" } },
+        "dataTables": { "type": "object", "additionalProperties": { "type": "string" } },
+        "workflows": { "type": "object", "additionalProperties": { "type": "string" } },
+        "collections": { "type": "object", "additionalProperties": { "type": "string" } },
+        "allow": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "tags": {
       "type": "array",
       "maxItems": 20,

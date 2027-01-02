@@ -232,7 +232,7 @@ func TestNativePGVectorStoresExportInAModeN8NReadsTheSameWay(t *testing.T) {
 func TestToolVectorStoreReportsALimitItCannotUse(t *testing.T) {
 	t.Parallel()
 
-	for _, topK := range []string{"2.5", "0", "-3", "101", `"={{ $json.k }}"`} {
+	for _, topK := range []string{"2.5", "0", "-3", "101"} {
 		result := importFixture(t, vectorStoreToolWorkflow("1", `{"name": "hr", "description": "HR", "topK": `+topK+`}`))
 		tool := nodeByName(result.Document, "Answer questions with a vector store")
 		if tool.Parameters["topK"] != float64(nodes.DefaultVectorTopK) {

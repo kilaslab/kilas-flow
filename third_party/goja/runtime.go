@@ -185,6 +185,7 @@ type Runtime struct {
 	stringSingleton *stringObject
 	rand            RandSource
 	now             Now
+	looseDates      bool
 	_collator       *collate.Collator
 	parserOptions   []parser.Option
 
@@ -2124,7 +2125,7 @@ func (r *Runtime) toReflectValue(v Value, dst reflect.Value, ctx *objectExportCt
 			}
 		}
 		if et.Kind() == reflect.String {
-			tme, ok := dateParse(v.String())
+			tme, ok := r.dateParse(v.String())
 			if !ok {
 				return fmt.Errorf("could not convert string %v to %v", v, typ)
 			}
@@ -2433,6 +2434,12 @@ func (r *Runtime) SetRandSource(source RandSource) {
 // If not called, the default time.Now() is used.
 func (r *Runtime) SetTimeSource(now Now) {
 	r.now = now
+}
+
+// SetLooseDates makes Date read a text as it did before date_parser_node.go: one that
+// only looks a little like a date is some date.
+func (r *Runtime) SetLooseDates(loose bool) {
+	r.looseDates = loose
 }
 
 // SetParserOptions sets parser options to be used by RunString, RunScript and eval() within the code.
