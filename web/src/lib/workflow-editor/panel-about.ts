@@ -1,3 +1,10 @@
+/**
+ * The notice of a part, a model or an embeddings node, that says which slot it
+ * belongs in (connectNoticeKey in nodes/ai.go). Once it is in one, it says
+ * what the canvas shows.
+ */
+export const CONNECT_NOTICE_KEY = 'connectNotice';
+
 /** How long a node's description may be before the panel folds it. */
 const ABOUT_LENGTH = 240;
 

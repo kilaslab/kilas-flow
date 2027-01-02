@@ -697,6 +697,14 @@
 	}
 }
 
+/* Placed in the canvas's box rather than as tall as it: where the inspector
+   opens beside the canvas, WebKit (Safari, and every browser on an iPhone) took
+   that height for nothing, and every step was gone from the canvas. */
+[data-testid='workflow-canvas'] > .svelte-flow.svelte-flow__container {
+	position: absolute;
+	inset: 0;
+}
+
 /* Svelte Flow ships light-only defaults for its chrome. Bind them to the
    tokens so the canvas follows the active theme, including inside a light
    subtree of a dark page. */

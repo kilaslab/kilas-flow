@@ -399,6 +399,25 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
   If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
 
+### Get a real request while you build
+
+```bash
+# Prints the address to call, and waits there for 5 minutes. Nothing runs
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# The request, once it came
+kilasflow workflow listen-status "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# Stay until the next request comes, or until the time is over
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID" --restart --seconds 10 --wait   # exit 1: nobody called
+
+kilasflow workflow listen-stop "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+```
+
+- It is for a [webhook trigger](/concepts/webhooks/#try-it-with-a-real-request) of a workflow
+  that is not active. An active one answers `409`, because a request runs it.
+- Give `data.request` to `kilasflow run --input` to try the workflow with it.
+
 ### Staging
 
 Serve a revision of a workflow's API beside the published one, [with test credentials and
@@ -1100,10 +1119,10 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
-- **`--tools agent`** offers 29 tools instead of all of them, for an agent that hands work
+- **`--tools agent`** offers about 30 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
-- [The server's own `/mcp`](/guides/connect-an-ai-agent/) offers the same 29, and with
+- [The server's own `/mcp`](/guides/connect-an-ai-agent/) offers the same set, and with
   `?tools=all` every command that a key with scopes may run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`, with
   tools only: no resources, prompts or sampling.

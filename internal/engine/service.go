@@ -2209,6 +2209,11 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 	if record.Trigger != execution.TriggerManual {
 		return workflow.CompileAdmittedUnpinned(document, workflow.CatalogFor(service.catalog, record.TenantID))
 	}
+	if record.DestinationNodeID != "" {
+		return workflow.CompileAdmittedUpTo(document, workflow.CatalogFor(service.catalog, record.TenantID), workflow.StopAt{
+			NodeID: record.DestinationNodeID, Exclusive: record.DestinationMode == execution.DestinationExclusive,
+		})
+	}
 	return workflow.CompileAdmitted(document, workflow.CatalogFor(service.catalog, record.TenantID))
 }
 

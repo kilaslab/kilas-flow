@@ -113,6 +113,9 @@ func runFaults(ctx context.Context, options faultOptions, only, out string) erro
 			fmt.Printf("\n== fault-%s: skipped, it needs root\n", scenario.name)
 			continue
 		}
+		// What the build and the scenario before left for the disk keeps it busy for
+		// seconds, and every run that this one times would wait for it.
+		syscall.Sync()
 		ran++
 		report, err := runFault(ctx, options, scenario)
 		if err != nil {

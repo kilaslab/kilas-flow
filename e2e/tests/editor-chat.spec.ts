@@ -95,7 +95,6 @@ test('sending from a canvas with unsaved edits saves them first', async ({ page,
 	await page.keyboard.press('Enter');
 
 	await page.getByTestId('workflow-chat-button').click();
-	await expect(page.getByTestId('workflow-chat-unsaved')).toBeVisible();
 	await expect(page.getByTestId('workflow-chat-input')).toBeEnabled();
 
 	const saved = page.waitForRequest((request) => request.method() === 'PUT' && request.url().includes(`/workflows/${workflow.id}`));

@@ -20,6 +20,18 @@ func SweepDeliveries(ctx context.Context, pruner DeliveryPruner, interval time.D
 	sweepExpired(ctx, "webhook delivery claim", pruner.PruneExpiredDeliveries, interval, logger, now)
 }
 
+// ListenPruner deletes the windows in which a trigger waited for one request,
+// once they are over, a batch at a time, and says how many went.
+type ListenPruner interface {
+	PruneWebhookListens(ctx context.Context, now time.Time, batch int) (int64, error)
+}
+
+// SweepListens is SweepDeliveries for those windows, which hold the request they
+// got.
+func SweepListens(ctx context.Context, pruner ListenPruner, interval time.Duration, logger *slog.Logger, now func() time.Time) {
+	sweepExpired(ctx, "webhook listen", pruner.PruneWebhookListens, interval, logger, now)
+}
+
 // EndpointAnswerPruner deletes the answers kept for retries that expired
 // before a time, a batch at a time, and says how many went.
 type EndpointAnswerPruner interface {

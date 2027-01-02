@@ -26,6 +26,7 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
 | --- | --- | --- | --- |
 | `limit` | query | integer | Maximum schedules to return (default 100). |
 | `cursor` | query | string | Opaque cursor from the previous page's X-Next-Cursor header. |
+| `locale` | query | string | Language of each description. One of `en` or `id`. |
 
 **Answers** `200`:
 
@@ -35,6 +36,7 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
     "active": false,
     "createdAt": "2026-01-02T15:04:05Z",
     "cron": "string",
+    "description": "string",
     "everyDays": 0,
     "everyHours": 0,
     "everyMinutes": 0,
@@ -50,10 +52,11 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
 ]
 ```
 
-Can be missing: `everyDays`, `everyHours`, `everyMinutes`, `everyMonths`, `everyWeeks`, `lastRunAt`, `nextRunAt`, `nodeId`.
+Can be missing: `description`, `everyDays`, `everyHours`, `everyMinutes`, `everyMonths`, `everyWeeks`, `lastRunAt`, `nextRunAt`, `nodeId`.
 
 | Field | Description |
 | --- | --- |
+| `description` | When it runs, in plain words, with what it counts (every 2 days). It names no zone. |
 | `everyDays` | The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. |
 | `everyHours` | The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. |
 | `everyMinutes` | The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45. |

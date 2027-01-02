@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Braces from '@lucide/svelte/icons/braces';
 	import Copy from '@lucide/svelte/icons/copy';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
@@ -169,6 +170,9 @@
 		route = same ? null : { method: row.method, pattern: row.pattern };
 	}
 
+	let keys = $state<EndpointKeys>();
+	let keyless = $state(0);
+
 	const pending = $derived(endpoints.isPending || stats.isPending);
 	const failed = $derived(endpoints.isError || stats.isError);
 	const segment =
@@ -230,8 +234,8 @@
 					<StatsNotes sampled={stats.data?.sampled ?? false} missing={stats.data?.missing ?? 0} />
 					{#if baseURL}
 						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2" data-testid="api-base-url">
-							<span class="text-xs text-muted-foreground">{m.endpoints_base_url()}</span>
-							<code class="min-w-0 flex-1 truncate font-mono text-xs select-all" title={baseURL}>{baseURL}</code>
+							<span class="basis-full text-xs text-muted-foreground sm:basis-auto">{m.endpoints_base_url()}</span>
+							<code class="min-w-0 basis-full truncate font-mono text-xs select-all sm:flex-1 sm:basis-0" title={baseURL}>{baseURL}</code>
 							<div class="flex shrink-0 items-center gap-1">
 								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
 									<Copy aria-hidden="true" />{m.settings_copy()}
@@ -244,6 +248,14 @@
 									</Button>
 								{/if}
 							</div>
+						</div>
+					{/if}
+					{#if keyless > 0}
+						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-(--kf-warning)/30 bg-(--kf-warning-subtle) px-3 py-2 text-xs" data-testid="api-keyless">
+							<p class="min-w-0 flex-1 basis-60">{m.endpoints_keyless()}</p>
+							<Button variant="outline" size="xs" onclick={() => keys?.openCreate()}>
+								<KeyRound aria-hidden="true" />{m.endpoints_keyless_action()}
+							</Button>
 						</div>
 					{/if}
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
@@ -345,7 +357,7 @@
 						<div class="mt-2 h-(--kf-row-h-2line) kf-skeleton rounded-lg" aria-hidden="true"></div>
 					{/if}
 					{#if requests.length > 0 || gaps.length > 0 || (!loadingRequests && !requestsFailed)}
-						<RequestLog {requests} {gaps} busy={loadingRequests} />
+						<RequestLog {requests} {gaps} busy={loadingRequests} filtered={route !== null || outcome !== ''} />
 					{/if}
 					{#if next !== null}
 						<Button variant="outline" class="mt-2" disabled={loadingRequests} onclick={() => void loadRequests(true)}>
@@ -359,6 +371,6 @@
 	</div>
 
 	<div class="mt-6">
-		<EndpointKeys endpoints={production.isSuccess ? (production.data?.items ?? []) : null} staging={hasStaging ? (staging.data?.items ?? []) : null} {side} />
+		<EndpointKeys bind:this={keys} bind:keyless endpoints={production.isSuccess ? (production.data?.items ?? []) : null} staging={hasStaging ? (staging.data?.items ?? []) : null} {side} />
 	</div>
 </section>

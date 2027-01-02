@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "name": "New order",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "kilasflow.webhook",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 0 },
+      "parameters": { "httpMethod": "POST", "path": "orders" }
+    }
+  ],
+  "connections": [],
+  "settings": {}
+}

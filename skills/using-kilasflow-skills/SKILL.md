@@ -168,6 +168,9 @@ kilasflow workflow restore              restore-workflow-version               a
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
 kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
+kilasflow workflow listen               listen-for-webhook-request             let a webhook trigger of a workflow that is not active take one real request, without running anything (--wait to stay until it comes, --seconds, --restart for another one)
+kilasflow workflow listen-status        get-webhook-listen                     say whether the trigger still waits for its test request, and print the request once it came
+kilasflow workflow listen-stop          stop-webhook-listen                    stop waiting for a test request, and delete the one that came
 kilasflow workflow staging get          get-workflow-staging                   read what is on staging, its address, the revision in production, the one a rollback goes back to, and what staging still needs a counterpart for
 kilasflow workflow staging set          stage-workflow [guarded]               serve a revision's API endpoints at the staging address, with the test credentials and tables chosen for it; production does not change (--revision, --credential, --data-table, --workflow, --collection, --allow, --reason, guarded)
 kilasflow workflow staging stop         unstage-workflow [guarded]             take a workflow off staging; its choices are kept, and production does not change (guarded)
@@ -238,7 +241,7 @@ kilasflow variable list                 list-variables                         l
 kilasflow variable create               create-variable [guarded]              add a variable (--value, --staging-value, guarded)
 kilasflow variable update               update-variable [guarded]              change a variable's values or key; what is left out stays (--value, --staging-value, --key, guarded)
 kilasflow variable delete               delete-variable [guarded]              remove a variable; a workflow that still reads it gets an empty value (guarded)
-kilasflow schedule list                 list-schedules                         list cron schedules (--limit, --cursor)
+kilasflow schedule list                 list-schedules                         list cron schedules, each in plain words too (--limit, --cursor, --locale)
 kilasflow schedule preview              preview-schedule                       read a cron expression in plain words with its next run times, storing nothing (--cron)
 kilasflow schedule timezones            list-schedule-timezones                list the time zones a cron expression's TZ= prefix takes
 kilasflow schedule create               create-schedule [guarded]              run a workflow on a cron expression (--cron, --node, --active, guarded)

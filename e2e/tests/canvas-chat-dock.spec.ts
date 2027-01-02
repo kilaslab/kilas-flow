@@ -605,3 +605,24 @@ test('a question nobody answers within its limit stops asking, and the next mess
 	await expect(messages(page).locator('[data-role="error"]')).toHaveCount(0);
 	expect(runs).toHaveLength(2);
 });
+
+test('a workflow that was all in view stays so while the chat is open, and goes back after', async ({ page, server }) => {
+	const chat = chatWorkflowDocument('E2E Dock View');
+	const lowStep = { id: 'low', name: 'Low step', type: 'kilasflow.noOp', typeVersion: 1, position: { x: 260, y: 340 }, parameters: {} };
+	const workflow = await createWorkflow(server.baseURL, { ...chat, nodes: [...(chat.nodes as object[]), lowStep] });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const low = page.locator('.svelte-flow__node[data-id="low"]');
+	await expect(low).toBeInViewport({ ratio: 1 });
+	const before = (await low.boundingBox())!;
+
+	const open = page.getByTestId('workflow-chat-button');
+	await open.click();
+	const bottom = async (testId: string) => {
+		const box = (await page.getByTestId(testId).boundingBox())!;
+		return box.y + box.height;
+	};
+	await expect.poll(async () => (await low.boundingBox())!.y + (await low.boundingBox())!.height <= (await bottom('workflow-canvas'))).toBe(true);
+
+	await open.click();
+	await expect.poll(async () => Math.abs((await low.boundingBox())!.y - before.y) < 2).toBe(true);
+});

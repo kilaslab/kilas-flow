@@ -9,6 +9,8 @@ import {
 	readSettingsForm,
 	renameWorkflow,
 	timezoneOptions,
+	withReaderZone,
+	workflowZone,
 	type WorkflowSettingsForm
 } from './workflow-settings';
 
@@ -182,5 +184,21 @@ describe('errorWorkflowOptions', () => {
 
 	it('does not mark a listed selection as missing', () => {
 		expect(errorWorkflowOptions(workflows, 'wf_self', 'wf_a').some((option) => option.missing)).toBe(false);
+	});
+});
+
+describe('the zone a Schedule step is read in', () => {
+	const document = (settings?: Record<string, unknown>) => ({ schemaVersion: 1, name: 'W', nodes: [], connections: [], settings }) as unknown as Document;
+
+	it('becomes the one of whoever adds the step, when the workflow names none', () => {
+		expect(workflowZone(withReaderZone(document({}), 'Asia/Jakarta'))).toBe('Asia/Jakarta');
+		expect(workflowZone(withReaderZone(document({ timezone: 'DEFAULT', executionTimeout: 9 }), 'Asia/Jakarta'))).toBe('Asia/Jakarta');
+		expect(withReaderZone(document({ executionTimeout: 9 }), 'Asia/Jakarta').settings).toEqual({ executionTimeout: 9, timezone: 'Asia/Jakarta' });
+	});
+
+	it('stays what the workflow chose', () => {
+		const chosen = document({ timezone: 'Europe/Paris' });
+		expect(withReaderZone(chosen, 'Asia/Jakarta')).toBe(chosen);
+		expect(workflowZone(chosen)).toBe('Europe/Paris');
 	});
 });
