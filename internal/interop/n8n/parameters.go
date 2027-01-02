@@ -6498,6 +6498,13 @@ var telegramAdditionalFieldKeys = map[string]string{
 	"show_alert":               "showAlert",
 	"url":                      "url",
 	"cache_time":               "cacheTime",
+	"protect_content":          "protectContent",
+	"fileName":                 "fileName",
+	"duration":                 "duration",
+	"width":                    "width",
+	"height":                   "height",
+	"performer":                "performer",
+	"title":                    "trackTitle",
 }
 
 // telegramDefaultOperations are what n8n runs for a resource whose node names

@@ -705,8 +705,15 @@ func parsedJSONText(value any) any {
 // it, so it is not here.
 var whatsAppOperations = map[string]map[string]bool{
 	"message": {"send": true, "sendTemplate": true},
-	"media":   {"mediaUpload": true, "mediaUrlGet": true, "mediaUrlDelete": true},
+	"media":   {"mediaUpload": true, "mediaUrlGet": true, whatsAppMediaDelete: true},
 }
+
+const (
+	// n8nWhatsAppMediaDelete is what n8n calls its Delete of media, and
+	// whatsAppMediaDelete what the native node does.
+	n8nWhatsAppMediaDelete = "mediaDelete"
+	whatsAppMediaDelete    = "mediaUrlDelete"
+)
 
 // n8n's default operation for each WhatsApp resource.
 var whatsAppDefaultOperation = map[string]string{"message": "sendTemplate", "media": "mediaUpload"}
@@ -739,6 +746,9 @@ func refuseUnsupportedWhatsApp(node Node) string {
 	operation, operationIsExpression := chatSelector(node, "operation", whatsAppDefaultOperation[resource])
 	if operationIsExpression {
 		return ""
+	}
+	if resource == "media" && operation == n8nWhatsAppMediaDelete {
+		operation = whatsAppMediaDelete
 	}
 	if !whatsAppOperations[resource][operation] {
 		return fmt.Sprintf("this WhatsApp node runs %s: %s, which KilasFlow's WhatsApp node does not: %s", resource, operation, runs) + chatOpsRefusalTail
@@ -815,6 +825,9 @@ func whatsAppToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, present := parameters["operation"]; !present {
 		parameters["operation"] = defaultString(whatsAppDefaultOperation[resource], "sendTemplate")
 	}
+	if parameters["operation"] == n8nWhatsAppMediaDelete {
+		parameters["operation"] = whatsAppMediaDelete
+	}
 	var issues []Unsupported
 	if options, isObject := node.Parameters["requestOptions"].(map[string]any); isObject {
 		for _, key := range sortedKeys(options) {
@@ -858,7 +871,12 @@ func whatsAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters == nil {
 		return nil, nil
 	}
-	if operation, _ := parameters["operation"].(string); operation != whatsAppMediaDownload {
+	switch operation, _ := parameters["operation"].(string); operation {
+	case whatsAppMediaDelete:
+		parameters["operation"] = n8nWhatsAppMediaDelete
+		return parameters, nil
+	case whatsAppMediaDownload:
+	default:
 		return parameters, nil
 	}
 	parameters["operation"] = "mediaUrlGet"

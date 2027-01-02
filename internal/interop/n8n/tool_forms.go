@@ -419,7 +419,7 @@ var gmailDefaultOperations = map[string]string{
 // server's node reads.
 var gmailCarriedOptions = map[string]bool{
 	"attachmentsUi": true, "ccList": true, "bccList": true, "senderName": true, "replyTo": true,
-	"replyToSenderOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
+	"replyToSenderOnly": true, "replyToRecipientsOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
 	"downloadAttachments": true, "dataPropertyAttachmentsPrefixName": true, "includeSpamTrash": true,
 	"returnOnlyMessages": true, "labelListVisibility": true, "messageListVisibility": true,
 }
@@ -476,6 +476,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	operation := stringParameter(node.Parameters, "operation")
+	if versionOne && resource == "messageLabel" {
+		// The labels of a message were a resource of their own in version 1.
+		resource = "message"
+		operation = map[string]string{"": "addLabels", "add": "addLabels", "remove": "removeLabels"}[operation]
+	}
 	if operation == "" {
 		operation = gmailDefaultOperations[resource]
 	}
@@ -484,6 +489,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource != "label" && (operation == "get" || operation == "getAll") {
 		// The expressions after the node read a mail by n8n's names.
 		parameters["messageFields"] = gmailMessageFields
+		if resource == "draft" || (versionOne && resource == "message") {
+			// n8n has no Simplify for these, and gives the mail as it reads with
+			// Simplify off: from.value, text and html.
+			parameters["simple"] = false
+		}
 	}
 	switch operations, known := gmailOperations[resource]; {
 	case !known:
@@ -558,6 +568,9 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 				}
 				carried[key] = deepFromN8NValue(value)
 				continue
+			}
+			if key == "format" && versionOne && (value == "resolved" || value == "full") {
+				continue // what the node gives, in both
 			}
 			if key == "appendAttribution" {
 				if value != false {
@@ -859,6 +872,9 @@ func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := toolFormToKilas(mapping{toKilas: gmailToKilas})(node)
 	// A model reads the mail as it is: the same parts twice only cost tokens.
 	delete(parameters, "messageFields")
+	if parameters["resource"] == "draft" {
+		delete(parameters, "simple")
+	}
 	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
@@ -1027,6 +1043,15 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// This node's default; n8n's is send.
 		operation = "get"
 		parameters["operation"] = operation
+	}
+	if resource == "draft" && (operation == "get" || operation == "getAll") {
+		delete(parameters, "simple")
+		if simple, set := node.Parameters["simple"]; simple != false && (set || node.Type == GmailNodeType) {
+			issues = append(issues, Lossy{
+				Severity: SeverityLossy, Field: "simple",
+				Reason: "n8n gives every draft as this node does with Simplify off: a later node that reads From or To has to read from and to there",
+			})
+		}
 	}
 	if to, present := parameters["to"]; present {
 		delete(parameters, "to")

@@ -205,6 +205,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.GmailNodeType + " messageFields", nodes.GmailToolNodeType + " messageFields", nodes.GmailTriggerNodeType + " messageFields":
 		// n8n has one set of names, and the setting of an import is that one.
 		return text(field) == gmailMessageFields
+	case nodes.GmailNodeType + " simple", nodes.GmailToolNodeType + " simple":
+		// n8n reads a draft in one way, which is this node's with Simplify off.
+		return text("resource") == "draft" && exported.Parameters[field] == false
 	case nodes.StopAndErrorNodeType + " errorObject":
 		// The message comes first, and an object without one is an entry of its own.
 		return true
