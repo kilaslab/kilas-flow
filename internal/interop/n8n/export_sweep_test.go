@@ -144,6 +144,8 @@ var comesBackAsAnother = map[string][]string{
 	"kilasflow.discord": {"", "options.avatar_url", "options.flags", "options.message_reference", "options.tts", "options.username"},
 	// The delimiter and the detail of this test are none.
 	"kilasflow.extractFromFile": {""}, "kilasflow.reddit": {""},
+	// Python is an experiment, and off on the server of this test.
+	"kilasflow.pyCode":           {""},
 	"kilasflow.kilasflow":        {"filters.status"},
 	"kilasflow.microsoftOutlook": {"additionalFields.bodyContentType"},
 	"kilasflow.notion":           {"options.downloadFiles", "options.sort"},
