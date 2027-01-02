@@ -346,7 +346,11 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 	} else {
 		payload.MaxTokens = request.MaxTokens
 	}
-	if request.ResponseFormat != "" {
+	if request.ResponseSchema != nil {
+		payload.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: &responseSchema{
+			Name: "answer", Schema: request.ResponseSchema.Schema, Strict: request.ResponseSchema.Strict,
+		}}
+	} else if request.ResponseFormat != "" {
 		payload.ResponseFormat = &responseFormat{Type: request.ResponseFormat}
 	}
 	if stream && !model.countsStreamsUnasked() {
@@ -791,7 +795,16 @@ func (request chatRequest) picturesApart() (pictures []string) {
 // OpenAI-compatible endpoints refuse the object outright even with a value
 // they would otherwise ignore.
 type responseFormat struct {
-	Type string `json:"type"`
+	Type       string          `json:"type"`
+	JSONSchema *responseSchema `json:"json_schema,omitempty"`
+}
+
+// responseSchema is the schema of a `json_schema` response format. The API
+// requires the name, which nothing reads back.
+type responseSchema struct {
+	Name   string         `json:"name"`
+	Schema map[string]any `json:"schema"`
+	Strict bool           `json:"strict,omitempty"`
 }
 
 // streamOptions asks the provider for the accounting it otherwise withholds.

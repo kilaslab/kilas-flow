@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -82,11 +83,23 @@ const (
 )
 
 // Where else a message's answer is written, for steps that read it where n8n's
-// node puts it. AppAnswerKey and the two shapes are what the importer writes.
+// node puts it. AppAnswerKey and the shapes are what the importer writes.
 const (
 	AppAnswerKey     = "answerAs"
 	AppAnswerMessage = "message"
 	AppAnswerChoices = "choices"
+	// OpenAI's Responses API answers with a list of messages, each with a list
+	// of texts. AppAnswerEntries is that list's entries on the item itself.
+	AppAnswerOutput  = "output"
+	AppAnswerEntries = "entries"
+	// Gemini answers with candidates, each with a list of parts.
+	AppAnswerParts      = "parts"
+	AppAnswerCandidates = "candidates"
+
+	// AppJSONSchemaKey and AppJSONStrictKey hold the JSON Schema of a message's
+	// answer, and whether the provider has to guarantee it.
+	AppJSONSchemaKey = "jsonSchema"
+	AppJSONStrictKey = "jsonSchemaStrict"
 
 	appAnswerContent = "content"
 )
@@ -257,18 +270,45 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 			VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}},
 		},
 	}
+	if !fullSurface {
+		parameters = append(parameters, node.PropertyDefinition{
+			Key: AppAnswerKey, Label: "Write the answer as", Kind: node.PropertyOptions, Default: appAnswerContent,
+			Options: []node.PropertyOption{
+				{Label: "content", Value: appAnswerContent},
+				{Label: "content.parts[0].text", Value: AppAnswerParts},
+				{Label: "candidates[0].content.parts[0].text", Value: AppAnswerCandidates},
+			},
+			Description: "Where the next steps find the answer. Steps made in n8n read it under parts, or under candidates when Simplify Output was off. " +
+				"Both also write the whole text as mergedResponse.",
+		})
+	}
 	if fullSurface {
 		parameters = append(parameters,
+			node.PropertyDefinition{
+				Key: AppJSONSchemaKey, Label: "JSON Schema", Kind: node.PropertyJSON, TypeOptions: &node.TypeOptions{Rows: 6},
+				Description: "The shape the object has to have. Left empty, the model may answer with any JSON object.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}, {Key: "jsonOutput", Equals: true}},
+			},
+			node.PropertyDefinition{
+				Key: AppJSONStrictKey, Label: "Strict schema", Kind: node.PropertyBoolean, Default: false,
+				Description: "OpenAI then guarantees the shape. It takes only schemas that list every property in required and set additionalProperties to false.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}, {Key: "jsonOutput", Equals: true}},
+			},
 			node.PropertyDefinition{
 				Key: AppAnswerKey, Label: "Also write the answer as", Kind: node.PropertyOptions, Default: appAnswerContent,
 				Options: []node.PropertyOption{
 					{Label: "Nothing else, only content", Value: appAnswerContent},
 					{Label: "message.content", Value: AppAnswerMessage},
 					{Label: "choices[0].message.content", Value: AppAnswerChoices},
+					{Label: "output[0].content[0].text", Value: AppAnswerOutput},
+					{Label: "0.content[0].text", Value: AppAnswerEntries},
 				},
-				Description: "The answer is always in content. Steps made in n8n read it as message.content, or under choices when Simplify Output was off, " +
-					"and with JSON output they read the parsed object there.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}},
+				Description: "The answer is always in content. Steps made in n8n read it in one of the other places, which depends on the version of its OpenAI node " +
+					"and on Simplify Output, and with JSON output they read the parsed object there.",
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "resource", Values: []any{appResourceText, appResourceImage}}},
+					Hide: []node.Condition{{Key: "operation", Values: []any{appOperationGenerate}}},
+				},
 			},
 			node.PropertyDefinition{
 				Key: "text", Label: "Prompt", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
@@ -458,6 +498,7 @@ func appModelOptions(provider appModelProvider) node.PropertyDefinition {
 				Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 			},
+			reasoningEffortOption(),
 			{
 				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
@@ -567,6 +608,11 @@ func validateAppModelNode(provider appModelProvider, fullSurface bool) workflow.
 			if err != nil {
 				return err
 			}
+			if schema := n.Parameters[AppJSONSchemaKey]; !expression.IsExpression(schema) {
+				if _, err := jsonObjectParameter(schema, AppJSONSchemaKey); err != nil {
+					return err
+				}
+			}
 			return validateAppMessageRows(rows)
 		case appResourceImage:
 			switch operation {
@@ -665,6 +711,7 @@ type resolvedAppModel struct {
 	topP         *float64
 	frequency    *float64
 	presence     *float64
+	effort       string
 }
 
 // Execute runs the node once per incoming item.
@@ -862,6 +909,7 @@ func (executor *AppModelExecutor) boundModel(ir workflow.IRNode, secret engine.C
 		topP:         presentNumber(options, ModelOptionTopP),
 		frequency:    presentNumber(options, ModelOptionFrequencyPenalty),
 		presence:     presentNumber(options, ModelOptionPresencePenalty),
+		effort:       strings.TrimSpace(textValue(options[ModelOptionReasoningEffort], "")),
 	}, nil
 }
 
@@ -922,14 +970,19 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 	if !said {
 		return workflow.Item{}, fmt.Errorf("node %q: every message came out empty, so there is nothing to send", ir.Name)
 	}
+	schema, err := appResponseSchema(parameters, jsonOutput)
+	if err != nil {
+		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	if len(tools) > 0 {
-		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput)
+		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput, schema)
 	}
 	modelRequest := ai.ModelRequest{
 		Model: bound.name, Messages: messages,
 		Temperature: bound.temperature, TopP: bound.topP,
 		FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
 		MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries, Timeout: bound.timeout,
+		ReasoningEffort: bound.effort, ResponseSchema: schema,
 	}
 	if jsonOutput {
 		modelRequest.ResponseFormat = "json_object"
@@ -941,31 +994,71 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 	return withAnswerAs(parameters, appCompletionItem(bound.name, response, jsonOutput)), nil
 }
 
-// withAnswerAs writes a message's answer a second time in the shape the node
-// asks for: the choice OpenAI answers with, whole or in its list. Its content is
-// the parsed object when the step asked for JSON.
-func withAnswerAs(parameters map[string]any, item workflow.Item) workflow.Item {
-	shape := textValue(parameters[AppAnswerKey], "")
-	if shape != AppAnswerMessage && shape != AppAnswerChoices {
-		return item
+// appResponseSchema is the JSON Schema the node holds its answer to, or nil.
+func appResponseSchema(parameters map[string]any, jsonOutput bool) (*ai.ResponseSchema, error) {
+	if !jsonOutput {
+		return nil, nil
 	}
-	content := item.JSON["content"]
-	if parsed, isJSON := item.JSON["output"]; isJSON {
+	schema, err := jsonObjectParameter(parameters[AppJSONSchemaKey], AppJSONSchemaKey)
+	if err != nil || len(schema) == 0 {
+		return nil, err
+	}
+	return &ai.ResponseSchema{Schema: schema, Strict: parameters[AppJSONStrictKey] == true}, nil
+}
+
+// withAnswerAs writes an answer in the shape the node asks for, which is the
+// one that the provider's own API answers with. Its text is the parsed object
+// when an OpenAI step asked for JSON; Gemini's stays text, as it does in n8n.
+func withAnswerAs(parameters map[string]any, item workflow.Item) workflow.Item {
+	answer := item.JSON["content"]
+	parsed, isJSON := item.JSON["output"]
+	content := answer
+	if isJSON {
 		content = parsed
 	}
+	finish, _ := item.JSON["finishReason"].(string)
 	choice := map[string]any{
 		"index":         float64(0),
 		"message":       map[string]any{"role": item.JSON["role"], "content": content},
-		"finish_reason": item.JSON["finishReason"],
+		"finish_reason": finish,
 	}
-	if shape == AppAnswerChoices {
+	said := map[string]any{
+		"type": "message", "status": "completed", "role": item.JSON["role"],
+		"content": []any{map[string]any{"type": "output_text", "text": content, "annotations": []any{}}},
+	}
+	if finish == "length" {
+		said["status"] = "incomplete"
+	}
+	candidate := map[string]any{
+		"index": float64(0), "finishReason": geminiFinishReason(finish), "mergedResponse": answer,
+		"content": map[string]any{"role": "model", "parts": []any{map[string]any{"text": answer}}},
+	}
+	switch textValue(parameters[AppAnswerKey], "") {
+	case AppAnswerMessage:
+		maps.Copy(item.JSON, choice)
+	case AppAnswerChoices:
 		item.JSON["choices"] = []any{choice}
-		return item
-	}
-	for key, value := range choice {
-		item.JSON[key] = value
+	case AppAnswerOutput:
+		item.JSON["output"] = []any{said}
+	case AppAnswerEntries:
+		item.JSON["0"] = said
+	case AppAnswerParts:
+		maps.Copy(item.JSON, candidate)
+	case AppAnswerCandidates:
+		item.JSON["candidates"] = []any{candidate}
 	}
 	return item
+}
+
+// geminiFinishReason is a finish reason in the word Gemini has for it.
+func geminiFinishReason(reason string) string {
+	switch reason {
+	case "length":
+		return "MAX_TOKENS"
+	case "content_filter":
+		return "SAFETY"
+	}
+	return strings.ToUpper(reason)
 }
 
 // connectedTools builds the tools wired to the node's tools port, once per
@@ -1007,7 +1100,7 @@ func appToolsIterations(parameters map[string]any) int {
 // The bound counts model calls, as n8n's OpenAI node counts its iterations:
 // on the last call it allows, the node answers with that call's own text and
 // the tools the call asked for do not run.
-func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any, messages []ai.Message, tools []ai.Tool, jsonOutput bool) (workflow.Item, error) {
+func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any, messages []ai.Message, tools []ai.Tool, jsonOutput bool, schema *ai.ResponseSchema) (workflow.Item, error) {
 	agentRequest := ai.AgentRequest{
 		Model: bound.model, ModelName: bound.name,
 		Conversation:  messages,
@@ -1017,6 +1110,7 @@ func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workf
 		Temperature:   bound.temperature, TopP: bound.topP,
 		FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
 		MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries,
+		ReasoningEffort: bound.effort, ResponseSchema: schema,
 		RequestTimeout: bound.timeout,
 		Calls:          calls,
 	}
@@ -1068,6 +1162,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 			Temperature: bound.temperature, TopP: bound.topP,
 			FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
 			MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries, Timeout: bound.timeout,
+			ReasoningEffort: bound.effort,
 		}
 	}
 	if addresses := commaSeparated(textValue(parameters["imageUrls"], "")); len(addresses) > 0 {
@@ -1075,7 +1170,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		return appCompletionItem(bound.name, response, false), nil
+		return withAnswerAs(parameters, appCompletionItem(bound.name, response, false)), nil
 	}
 	keys := appPictureFields(parameters, item)
 	references := make([]workflow.BinaryRef, 0, len(keys))
@@ -1114,7 +1209,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return workflow.Item{}, err
 	}
-	return appCompletionItem(bound.name, response, false), nil
+	return withAnswerAs(parameters, appCompletionItem(bound.name, response, false)), nil
 }
 
 // appPictureFields are the binary fields that hold the pictures: one, or

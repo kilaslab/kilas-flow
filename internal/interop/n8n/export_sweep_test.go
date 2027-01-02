@@ -117,7 +117,7 @@ var leftToTheReport = map[string][]string{
 	// Only where the node works out the format by itself, which n8n's asks for.
 	"kilasflow.extractFromFile": {"destinationKey"},
 	"kilasflow.formTrigger":     {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":    {"options.maxRetries"},
+	"kilasflow.googleGemini":    {"options.maxRetries", "options.timeout"},
 	// n8n's tool has no such settings.
 	"kilasflow.httpTool": {
 		"followRedirects", "fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",

@@ -198,6 +198,8 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case OpenAIAppNodeType + " " + nodes.AppAnswerKey:
 		// Where n8n's node writes its answer.
 		return text(field) == nodes.AppAnswerMessage
+	case GoogleGeminiAppNodeType + " " + nodes.AppAnswerKey:
+		return text(field) == nodes.AppAnswerParts
 	case "kilasflow.httpTool " + nodes.ToolItemSourceKey, "kilasflow.workflowTool " + nodes.ToolItemSourceKey:
 		// The agent's item is what `$json` is in every tool there.
 		return true

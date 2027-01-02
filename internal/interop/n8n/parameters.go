@@ -10454,7 +10454,66 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // geminiAppToKilas maps n8n's Google Gemini node, which stores its rows under
 // `values` too and spells the assistant role `model`.
 func geminiAppToKilas(node Node) (map[string]any, []Unsupported) {
-	return appModelToKilas(node, true)
+	converted, issues := appModelToKilas(node, true)
+	if node.Parameters["modelId"] == nil && node.TypeVersion >= 1.2 {
+		converted["modelId"] = modelLocator(nil, geminiAppModelFrom12)
+	}
+	// The steps after it read the answer where n8n's node puts it.
+	converted[nodes.AppAnswerKey] = nodes.AppAnswerParts
+	if node.Parameters["simplify"] == false {
+		converted[nodes.AppAnswerKey] = nodes.AppAnswerCandidates
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	messages, _ := converted["messages"].(map[string]any)
+	if rows, _ := messages["messageValues"].([]any); len(rows) > 0 && !blankSetting(options["systemMessage"]) {
+		messages["messageValues"] = append([]any{map[string]any{"role": "system", "content": fromN8NValue(options["systemMessage"])}}, rows...)
+	}
+	if issue := geminiThinkingToKilas(options["thinkingBudget"], converted); issue != nil {
+		issues = append(issues, *issue)
+	}
+	return converted, issues
+}
+
+// geminiAppModelFrom12 is the model n8n's Gemini node has chosen from version
+// 1.2 on, and leaves out of the file.
+const geminiAppModelFrom12 = "models/gemini-3-flash-preview"
+
+// geminiThinkingBudgets are the tokens that Google says a Gemini 2.5 model may
+// think for at each reasoning effort.
+var geminiThinkingBudgets = map[string]float64{"none": 0, "low": 1024, "medium": 8192, "high": 24576}
+
+// geminiThinkingToKilas writes a thinking budget as the reasoning effort that
+// Google's OpenAI-compatible endpoint has in its place.
+func geminiThinkingToKilas(budget any, converted map[string]any) *Unsupported {
+	tokens, isNumber := budget.(float64)
+	if budget == nil || tokens < 0 {
+		// The model decides, as it does by itself.
+		return nil
+	}
+	if !isNumber {
+		return &Unsupported{Severity: SeverityDropped, Field: "options.thinkingBudget",
+			Reason: "this step read its thinking budget from an expression, which is not carried; set Reasoning effort if the model should think more or less"}
+	}
+	effort := "high"
+	switch {
+	case tokens == 0:
+		effort = "none"
+	case tokens <= geminiThinkingBudgets["low"]:
+		effort = "low"
+	case tokens <= geminiThinkingBudgets["medium"]:
+		effort = "medium"
+	}
+	options, _ := converted["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+		converted["options"] = options
+	}
+	options[nodes.ModelOptionReasoningEffort] = effort
+	if tokens == geminiThinkingBudgets[effort] {
+		return nil
+	}
+	return &Unsupported{Severity: SeverityLossy, Field: "options.thinkingBudget",
+		Reason: fmt.Sprintf("this step gave the model %v tokens to think; here that is the reasoning effort %q, the nearest that Google's OpenAI-compatible endpoint has", tokens, effort)}
 }
 
 // appOptionMaxToolsIterations is the OpenAI node's bound on its tool loop,
@@ -10464,12 +10523,24 @@ const appOptionMaxToolsIterations = "maxToolsIterations"
 // appModelOptions maps n8n's OpenAI-family option keys onto this server's
 // own spellings. Everything carried is renamed; everything dropped is named.
 var appModelOptions = map[string]string{
-	"frequency_penalty": "frequencyPenalty",
-	"presence_penalty":  "presencePenalty",
-	"temperature":       "temperature",
-	"maxTokens":         "maxTokens",
-	"topP":              "topP",
-	"timeout":           "timeout",
+	"frequency_penalty":         "frequencyPenalty",
+	"presence_penalty":          "presencePenalty",
+	"temperature":               "temperature",
+	"maxTokens":                 "maxTokens",
+	"topP":                      "topP",
+	"timeout":                   "timeout",
+	"reasoning_effort":          "reasoningEffort",
+	appOptionMaxToolsIterations: appOptionMaxToolsIterations,
+}
+
+// geminiModelOptions is the same for n8n's Gemini node, which has names of its
+// own. It takes no tools here, so the bound on them is not one of these.
+var geminiModelOptions = map[string]string{
+	"frequencyPenalty": "frequencyPenalty",
+	"presencePenalty":  "presencePenalty",
+	"temperature":      "temperature",
+	"maxOutputTokens":  "maxTokens",
+	"topP":             "topP",
 }
 
 func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
@@ -10504,38 +10575,49 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 		}
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
-	if options != nil {
-		carried := map[string]any{}
-		for n8nKey, kilasKey := range appModelOptions {
-			if value, present := options[n8nKey]; present && value != nil {
-				carried[kilasKey] = fromN8NValue(value)
-			}
-		}
-		// The tool loop's bound is the OpenAI node's alone: its Gemini sibling
-		// takes no tools.
-		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
-			carried[appOptionMaxToolsIterations] = fromN8NValue(value)
-		}
-		if len(carried) > 0 {
-			converted["options"] = carried
-		}
-		for _, dropped := range []string{"n", "reasoning_effort", "reasoningEffort"} {
-			if value, present := options[dropped]; present && value != nil {
-				issues = append(issues, Unsupported{
-					Severity: SeverityDropped, Field: "options." + dropped,
-					Reason: fmt.Sprintf("this node set %s, which this server's model call does not implement; "+
-						"the provider's own default applies", dropped),
-				})
-			}
+	known := appModelOptions
+	if gemini {
+		known = geminiModelOptions
+	}
+	carried, left := map[string]any{}, map[string]bool{}
+	for key, value := range options {
+		switch kilasKey, maps := known[key]; {
+		case value == nil || appOptionSaysNothing(node, key, value, gemini):
+		case maps:
+			carried[kilasKey] = fromN8NValue(value)
+		default:
+			left[key] = true
 		}
 	}
-	if resource := stringParameter(node.Parameters, "resource"); node.Parameters["simplify"] == false && (gemini || resource != "" && resource != "text") {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "simplify",
-			Reason: "this node asked for the provider's raw response shape; the simplified completion is always emitted here",
-		})
+	if len(carried) > 0 {
+		converted["options"] = carried
 	}
-	return converted, issues
+	return converted, append(issues, droppedOptions(left, "the model call")...)
+}
+
+// appOptionSaysNothing reports an option that is read elsewhere, or that asks
+// for what happens anyway.
+func appOptionSaysNothing(node Node, key string, value any, gemini bool) bool {
+	if gemini {
+		switch key {
+		case "systemMessage", "thinkingBudget", "includeMergedResponse", appOptionMaxToolsIterations:
+			return true
+		case "candidateCount":
+			return value == 1.0
+		case "codeExecution":
+			return value == false
+		}
+		return false
+	}
+	switch key {
+	case "language":
+		return stringParameter(node.Parameters, "resource") == "audio"
+	case "detail":
+		return value == "auto"
+	case "n":
+		return value == 1.0
+	}
+	return false
 }
 
 // appMessageRowsToKilas renames the assistant role on Gemini rows and carries
@@ -10618,14 +10700,15 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
 	if options != nil {
+		known := appModelOptions
+		if gemini {
+			known = geminiModelOptions
+		}
 		carried := map[string]any{}
-		for n8nKey, kilasKey := range appModelOptions {
+		for n8nKey, kilasKey := range known {
 			if value, present := options[kilasKey]; present && value != nil {
 				carried[n8nKey] = toN8NValue(value)
 			}
-		}
-		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
-			carried[appOptionMaxToolsIterations] = toN8NValue(value)
 		}
 		if len(carried) > 0 {
 			parameters["options"] = carried
@@ -10670,14 +10753,70 @@ func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		if value != nil && value != "" {
 			parameters["inputType"], parameters["imageUrls"] = "url", toN8NValue(value)
 		}
-	} else if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
+	}
+	if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
 		parameters["simplify"] = false
+	}
+	switch answer := node.Parameters[nodes.AppAnswerKey]; answer {
+	case nodes.AppAnswerOutput, nodes.AppAnswerEntries:
+		lossy = append(lossy, Lossy{Severity: SeverityLossy, Field: nodes.AppAnswerKey,
+			Reason: fmt.Sprintf("the steps after this one read its answer where version 2 of n8n's node has it (answerAs is %v), and the step is written for version %v: "+
+				"let them read $json.message.content, or $json.content after Analyze image", answer, openAiExportVersion)})
 	}
 	return parameters, lossy
 }
 
 func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return appModelToN8N(node, true)
+	parameters, lossy := appModelToN8N(node, true)
+	options, _ := parameters["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	own, _ := node.Parameters["options"].(map[string]any)
+	if budget, known := geminiThinkingBudgets[textOf(own[nodes.ModelOptionReasoningEffort])]; known {
+		options["thinkingBudget"] = budget
+	}
+	// n8n's messages have no system role: what the system says is an option.
+	if messages, _ := parameters["messages"].(map[string]any); messages != nil {
+		rows, _ := messages["values"].([]any)
+		said, kept := make([]string, 0, 1), make([]any, 0, len(rows))
+		for _, entry := range rows {
+			if row, _ := entry.(map[string]any); row["role"] == "system" {
+				said = append(said, textOf(row["content"]))
+				continue
+			}
+			kept = append(kept, entry)
+		}
+		if len(said) > 0 {
+			messages["values"], options["systemMessage"] = kept, joinedTexts(said)
+		}
+	}
+	switch answer := node.Parameters[nodes.AppAnswerKey]; answer {
+	case nodes.AppAnswerParts, nodes.AppAnswerCandidates:
+		options["includeMergedResponse"] = true
+		if answer == nodes.AppAnswerCandidates {
+			parameters["simplify"] = false
+		}
+	}
+	if len(options) > 0 {
+		parameters["options"] = options
+	}
+	return parameters, lossy
+}
+
+// joinedTexts joins n8n texts with an empty line between them. One that is an
+// expression makes the whole one.
+func joinedTexts(texts []string) string {
+	expressed := slices.ContainsFunc(texts, func(text string) bool { return strings.HasPrefix(text, "=") })
+	parts := make([]string, len(texts))
+	for index, text := range texts {
+		parts[index] = strings.TrimPrefix(text, "=")
+	}
+	joined := strings.Join(parts, "\n\n")
+	if expressed {
+		return "=" + joined
+	}
+	return joined
 }
 
 // refuseUnsupportedOpenAiOperation names the resource/operation pairs this
@@ -10688,6 +10827,8 @@ func refuseUnsupportedOpenAiOperation(node Node) string {
 	switch resource + "/" + operation {
 	case "text/message", "image/analyze", "image/generate", "audio/transcribe", "audio/translate", "audio/generate":
 		return ""
+	case "text/response":
+		return refuseOpenAiResponse(node)
 	}
 	if resource == "assistant" || resource == "thread" {
 		// Not a gap here but a service that no longer exists: OpenAI shut the
@@ -10724,7 +10865,10 @@ func refuseUnsupportedGeminiOperation(node Node) string {
 			"the n8n Google Gemini node's %s resource has no equivalent on this server's Gemini node, which runs "+
 				"the chat message only; rebuild the step around the message operation or an HTTP Request before activating", resource)
 	}
-	if tools, _ := node.Parameters["builtInTools"].(map[string]any); geminiToolsEnabled(tools) {
+	tools, _ := node.Parameters["builtInTools"].(map[string]any)
+	options, _ := node.Parameters["options"].(map[string]any)
+	// Version 1 had code execution among its options.
+	if geminiToolsEnabled(tools) || node.TypeVersion < 1.1 && options["codeExecution"] == true {
 		return "this Gemini node switched on built-in tools (Google Search, Maps, URL context, file search or code " +
 			"execution), which this server's Gemini node does not implement: its completion runs without them and would " +
 			"answer differently. Rebuild the step around an HTTP Request or a model with its own tools before activating"
@@ -10732,24 +10876,12 @@ func refuseUnsupportedGeminiOperation(node Node) string {
 	return ""
 }
 
-// geminiToolsEnabled reads the builtInTools collection for any member set
-// away from its off default.
+// geminiToolsEnabled reports whether the builtInTools collection holds a tool.
+// One without settings is on: n8n gives the model each that is there, and a
+// switch only when it is not off.
 func geminiToolsEnabled(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	for _, key := range []string{"googleSearch", "urlContext", "codeExecution"} {
-		if value, _ := tools[key].(bool); value {
-			return true
-		}
-	}
-	if maps, _ := tools["googleMaps"].(map[string]any); maps != nil {
-		if strings.TrimSpace(stringParameter(maps, "latitude")) != "" || strings.TrimSpace(stringParameter(maps, "longitude")) != "" {
-			return true
-		}
-	}
-	if search, _ := tools["fileSearch"].(map[string]any); search != nil {
-		if names := strings.TrimSpace(stringParameter(search, "fileSearchStoreNames")); names != "" && names != "[]" {
+	for _, value := range tools {
+		if value != nil && value != false {
 			return true
 		}
 	}

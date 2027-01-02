@@ -933,9 +933,10 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 
 - These import: messaging a model, reading and drawing images, and transcribing,
   translating and speaking audio.
-- The operation `response`, the default from version 2, becomes a placeholder. Use an
-  OpenAI node, a Basic LLM Chain or an AI Agent with an OpenAI Chat Model, and copy the
-  prompt.
+- From version 2, a message goes out as a chat completion. The steps after it still read
+  the answer under `output[0].content[0].text`. A message with a picture or a file in it, one
+  of OpenAI's own tools, a stored prompt or a conversation that OpenAI keeps becomes a
+  placeholder.
 - The Assistant and Thread resources are `blocking`, because OpenAI shut that API down.
   Rebuild the step as an AI Agent.
 
@@ -948,9 +949,10 @@ Not in the report:
 
 ### Google Gemini
 
-Messaging a model imports. Images, audio, video, documents and files become
-placeholders, and so does a message with a built-in tool such as Google Search. Attach a
-`googleGeminiApi` credential.
+Messaging a model imports, and the steps after it still read the answer under
+`content.parts[0].text`. Images, audio, video, documents and files become placeholders, and
+so does a message with a built-in tool such as Google Search. Attach a `googleGeminiApi`
+credential.
 
 ### Embeddings
 
