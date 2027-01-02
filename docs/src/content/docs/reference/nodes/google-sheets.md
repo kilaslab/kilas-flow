@@ -24,7 +24,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Operation<br />`operation` | options, default `read`<br />One of `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read` or `update`. |
 | Document<br />`documentId` | resourceLocator<br />Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url` and `id`. |
 | Sheet<br />`sheetName` | resourceLocator, required<br />Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id` and `name`. |
-| Title<br />`title` | string<br />The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
+| Title<br />`title` | string<br />The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. If the spreadsheet has that tab already, none is added and the item ends here. |
 | Sheets<br />`sheetsUi` | fixedCollection<br />The tabs the new spreadsheet starts with. With none it starts with one tab, Sheet1. |
 | Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name; manual sets each column. Update and Append or Update need one column to match rows on; for Update, row_number addresses a row directly. |
 | Filters<br />`filtersUI` | fixedCollection<br />Rows whose column holds exactly this text. Without a filter every row is returned. |

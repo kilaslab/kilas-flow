@@ -27,6 +27,7 @@ var sheetsAutoRecalc = map[string]bool{"ON_CHANGE": true, "MINUTE": true, "HOUR"
 
 func (run *sheetsRun) structureOperation(resource, operation string, items []workflow.Item, resolved []workflow.IRNode) ([]workflow.Item, error) {
 	out := make([]workflow.Item, 0, len(items))
+	var there []string
 	for index, item := range items {
 		parameters := resolved[index].Parameters
 		var produced map[string]any
@@ -44,9 +45,28 @@ func (run *sheetsRun) structureOperation(resource, operation string, items []wor
 		if err != nil {
 			return nil, err
 		}
+		if produced == nil {
+			there = append(there, textValue(parameters["title"], ""))
+			continue
+		}
 		out = append(out, workflow.Item{JSON: produced, Paired: clonePaired(item.Paired)})
 	}
+	if len(there) > 0 {
+		warnOnRun(run.ir, run.request, "No tab was added where the spreadsheet has one with that title already: "+fieldList(there))
+	}
 	return out, nil
+}
+
+// isThere reports whether Google refused a new tab because the spreadsheet has one with
+// that title: it says so in words alone, so the tabs are looked at.
+func (run *sheetsRun) isThere(refused error, title string) bool {
+	var refusal *GoogleAPIError
+	if title == "" || !errors.As(refused, &refusal) || refusal.Status != http.StatusBadRequest {
+		return false
+	}
+	run.tabs = nil
+	_, err := run.findTab(sheetRef{name: title})
+	return err == nil
 }
 
 // useDocument aims the run at one item's spreadsheet, forgetting the tabs of
@@ -142,7 +162,10 @@ func (run *sheetsRun) deleteSpreadsheet(parameters map[string]any) (map[string]a
 }
 
 // createTab adds a tab with the title and the options the item names, and
-// answers the new tab's properties.
+// answers the new tab's properties. It answers nothing where the spreadsheet has a
+// tab with that title, as n8n does: a workflow that adds the tab of the month on every
+// run goes on. A step that goes on after an error gets the error, which it may be
+// waiting for.
 func (run *sheetsRun) createTab(parameters map[string]any) (map[string]any, error) {
 	if err := run.useDocument(parameters); err != nil {
 		return nil, err
@@ -184,6 +207,9 @@ func (run *sheetsRun) createTab(parameters map[string]any) (map[string]any, erro
 		} `json:"replies"`
 	}
 	if err := run.call(http.MethodPost, run.documentURL()+":batchUpdate", nil, body, &answer); err != nil {
+		if !run.request.TolerateItemFailures && run.isThere(err, textValue(parameters["title"], "")) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	run.tabs = nil

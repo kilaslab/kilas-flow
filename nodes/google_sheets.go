@@ -244,7 +244,7 @@ func googleSheetsNode() node.Definition {
 			{
 				Key: "title", Label: "Title", Kind: node.PropertyString,
 				Description: "The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), " +
-					"and a spreadsheet with none is Untitled spreadsheet.",
+					"and a spreadsheet with none is Untitled spreadsheet. If the spreadsheet has that tab already, none is added and the item ends here.",
 				VisibleWhen: shownFor(SheetsOperationCreate),
 			},
 			{

@@ -1,7 +1,19 @@
 package nodes_test
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // shopTab is a shop's orders: one without an address, one whose total is nothing and
@@ -53,6 +65,123 @@ func TestSheetsFilterOnAValueThatIsNotThereFindsNoRow(t *testing.T) {
 			setup.shopTab()
 			output := setup.run(t, sheetsParams("read", map[string]any{"filtersUI": test.filters, "combineFilters": test.combine}), sheetItems(test.item))
 			wantJSON(t, "orders", sheetsOrders(jsonOf(output)), test.want)
+		})
+	}
+}
+
+// fakeTabs is a spreadsheet of which only the tabs matter: like Google it refuses a
+// second one with the same title, whatever its capitals.
+type fakeTabs struct {
+	titles []string
+	calls  []string
+}
+
+func (fake *fakeTabs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fake.calls = append(fake.calls, r.Method+" "+r.URL.Path)
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodGet {
+		sheets := []any{}
+		for index, title := range fake.titles {
+			sheets = append(sheets, map[string]any{"properties": map[string]any{"sheetId": index, "title": title}})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"sheets": sheets})
+		return
+	}
+	var body struct {
+		Requests []struct {
+			AddSheet struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"addSheet"`
+		} `json:"requests"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	properties := body.Requests[0].AddSheet.Properties
+	title := fmt.Sprint(properties["title"])
+	for _, known := range fake.titles {
+		if strings.EqualFold(known, title) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprintf(w, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid requests[0].addSheet: A sheet with the name \"%s\" already exists. Please enter another name."}}`, title)
+			return
+		}
+	}
+	if properties["index"] == 99.0 {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid requests[0].addSheet: index is too high"}}`))
+		return
+	}
+	properties["sheetId"] = len(fake.titles)
+	fake.titles = append(fake.titles, title)
+	_ = json.NewEncoder(w).Encode(map[string]any{"spreadsheetId": "doc-1", "replies": []any{map[string]any{"addSheet": map[string]any{"properties": properties}}}})
+}
+
+// A workflow that adds the tab of the month on every run stopped from the second run on,
+// where n8n's goes on without the item.
+func TestSheetsAddsNoTabThatIsThereAlready(t *testing.T) {
+	run := func(fake *fakeTabs, tolerate bool, parameters map[string]any, items ...map[string]any) ([]workflow.Item, []string, error) {
+		server := httptest.NewServer(fake)
+		t.Cleanup(server.Close)
+		t.Cleanup(nodes.SetGoogleSheetsAPIRootForTest(server.URL + "/v4"))
+		parsed, _ := url.Parse(server.URL)
+		var said []string
+		request := engine.Request{
+			TolerateItemFailures: tolerate,
+			Credentials:          googleCreds{typ: nodes.GoogleSheetsCredentialType, host: httptestHost(server.URL)},
+			Events: func(event engine.NodeEvent) {
+				var detail engine.ConsoleDetail
+				if event.Name == engine.ConsoleEventName && json.Unmarshal(event.Detail, &detail) == nil {
+					for _, line := range detail.Lines {
+						said = append(said, line.Text)
+					}
+				}
+			},
+		}
+		parameters["operation"], parameters["documentId"] = "create", sheetsLocator("id", "doc-1")
+		output, err := nodes.NewGoogleSheetsExecutor(sheetsPolicy(t, parsed.Host)).
+			Execute(context.Background(), structureIR(parameters), workflow.NodeInput{"main": sheetItems(items...)}, request)
+		if err != nil {
+			return nil, said, err
+		}
+		return output[0], said, nil
+	}
+	month := func() map[string]any { return map[string]any{"title": sheetsExpr("{{ $json.month }}")} }
+
+	t.Run("the other items get theirs", func(t *testing.T) {
+		fake := &fakeTabs{titles: []string{"Sheet1", "Januari"}}
+		output, said, err := run(fake, false, month(), map[string]any{"month": "Januari"}, map[string]any{"month": "Februari"}, map[string]any{"month": "Februari"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantJSON(t, "tabs", fake.titles, []any{"Sheet1", "Januari", "Februari"})
+		wantJSON(t, "output", jsonOf(output), []any{map[string]any{"title": "Februari", "sheetId": 2}})
+		if output[0].Paired.ItemIndex != 1 {
+			t.Errorf("the new tab is paired with item %d, want the one that named it", output[0].Paired.ItemIndex)
+		}
+		if len(said) != 1 || !strings.Contains(said[0], "Januari") || !strings.Contains(said[0], "Februari") {
+			t.Errorf("the run says %q, want the tabs that are there", said)
+		}
+	})
+	t.Run("a new tab takes one call", func(t *testing.T) {
+		fake := &fakeTabs{titles: []string{"Sheet1"}}
+		if _, _, err := run(fake, false, month(), map[string]any{"month": "Maret"}); err != nil || len(fake.calls) != 1 {
+			t.Errorf("calls = %v, error = %v, want the one that adds it", fake.calls, err)
+		}
+	})
+	t.Run("a step that goes on after an error gets the error", func(t *testing.T) {
+		var batch *engine.BatchFailure
+		_, _, err := run(&fakeTabs{titles: []string{"Januari"}}, true, month(), map[string]any{"month": "Januari"})
+		if !errors.As(err, &batch) || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("error = %v, want Google's as the step's failure", err)
+		}
+	})
+	for name, parameters := range map[string]map[string]any{
+		"another refusal is an error":            {"title": "April", "options": map[string]any{"index": 99.0}},
+		"so is a title that differs by capitals": {"title": "JANUARI"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := run(&fakeTabs{titles: []string{"Januari"}}, false, parameters, map[string]any{})
+			if err == nil || !strings.Contains(err.Error(), "addSheet") {
+				t.Errorf("error = %v, want what Google said", err)
+			}
 		})
 	}
 }
