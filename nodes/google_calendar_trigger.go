@@ -105,10 +105,7 @@ func (handler *GoogleCalendarPoller) Poll(ctx context.Context, claim poller.Clai
 func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
 	ir := irFromNode(claim.Node)
 	parameters := claim.Node.Parameters
-	calendarID := locatorValue(parameters["calendarId"])
-	if calendarID == "" {
-		calendarID = locatorValue(parameters["calendar"])
-	}
+	calendarID := calendarIDFrom(parameters, "calendarId", "calendar")
 	if calendarID == "" {
 		return nil, "", fmt.Errorf("node %q: the calendar to watch is required", ir.Name)
 	}

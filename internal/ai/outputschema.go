@@ -158,6 +158,17 @@ const (
 // an invalid schema fails validation naming the offending path. It also
 // returns the bounded retry count, defaulting when unset.
 func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRetries int, err error) {
+	return parseOutputSchema(parameters, true)
+}
+
+// ParseSavedOutputSchema reads the schema of a version that may have been
+// active before references and impossible ranges were refused. The model reads
+// the whole schema and answers it, so such a version goes on.
+func ParseSavedOutputSchema(parameters map[string]any) (schema map[string]any, maxRetries int, err error) {
+	return parseOutputSchema(parameters, false)
+}
+
+func parseOutputSchema(parameters map[string]any, fresh bool) (schema map[string]any, maxRetries int, err error) {
 	source, _ := parameters[OutputParserSchemaTypeKey].(string)
 	if source == "" {
 		source = OutputSchemaJSONSchema
@@ -165,7 +176,7 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	switch source {
 	case OutputSchemaJSONSchema:
 		var present bool
-		schema, present, err = ReadJSONSchema(parameters, OutputParserSchemaKey)
+		schema, present, err = readJSONSchema(parameters, OutputParserSchemaKey, fresh)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -184,7 +195,7 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	case OutputSchemaItemList:
 		// Either field may describe the item; both are read so an import
 		// carrying either spelling finds its item shape honoured.
-		itemSchema, present, err := ReadJSONSchema(parameters, OutputParserSchemaKey)
+		itemSchema, present, err := readJSONSchema(parameters, OutputParserSchemaKey, fresh)
 		if err == nil && !present {
 			itemSchema, present, err = ReadExampleSchema(parameters, OutputParserExampleKey)
 		}
@@ -215,6 +226,11 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 // shape this package validates against, naming the offending path. A field that
 // is absent or blank is reported as not present.
 func ReadJSONSchema(parameters map[string]any, key string) (schema map[string]any, present bool, err error) {
+	return readJSONSchema(parameters, key, true)
+}
+
+// readJSONSchema is ReadJSONSchema, where fresh is as in checkSchemaShape.
+func readJSONSchema(parameters map[string]any, key string, fresh bool) (schema map[string]any, present bool, err error) {
 	text, present, err := schemaField(parameters, key)
 	if err != nil || !present {
 		return nil, false, err
@@ -222,7 +238,7 @@ func ReadJSONSchema(parameters map[string]any, key string) (schema map[string]an
 	if err := json.Unmarshal([]byte(text), &schema); err != nil {
 		return nil, false, invalidJSON(key, text, err)
 	}
-	if err := checkSchemaShape(schema, key); err != nil {
+	if err := checkSchemaShape(schema, key, fresh); err != nil {
 		return nil, false, err
 	}
 	return schema, true, nil
@@ -327,9 +343,12 @@ func schemaText(value any) (string, error) {
 // Keywords it does not read (format, descriptions) are ignored rather than
 // refused: a schema authored for a fuller validator still constrains what this
 // one checks.
-func checkSchemaShape(schema map[string]any, path string) error {
+//
+// The references and what no answer can meet are refused in a fresh schema
+// only: see ParseSavedOutputSchema.
+func checkSchemaShape(schema map[string]any, path string, fresh bool) error {
 	for _, keyword := range []string{"$ref", "$dynamicRef", "$recursiveRef"} {
-		if _, present := schema[keyword]; present {
+		if _, present := schema[keyword]; present && fresh {
 			return fmt.Errorf("%s.%s: is not supported in an output schema; write the referenced schema in its place", path, keyword)
 		}
 	}
@@ -338,10 +357,10 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			return fmt.Errorf("%s.type %s", path, err)
 		}
 	}
-	if err := checkSubschemaMap(schema, "properties", path); err != nil {
+	if err := checkSubschemaMap(schema, "properties", path, fresh); err != nil {
 		return err
 	}
-	if err := checkSubschemaMap(schema, "patternProperties", path); err != nil {
+	if err := checkSubschemaMap(schema, "patternProperties", path, fresh); err != nil {
 		return err
 	}
 	if patterns, ok := schema["patternProperties"].(map[string]any); ok {
@@ -355,7 +374,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 		switch typed := additional.(type) {
 		case bool:
 		case map[string]any:
-			if err := checkSchemaShape(typed, path+".additionalProperties"); err != nil {
+			if err := checkSchemaShape(typed, path+".additionalProperties", fresh); err != nil {
 				return err
 			}
 		default:
@@ -379,7 +398,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			if !ok {
 				return fmt.Errorf("%s.%s must be an object", path, keyword)
 			}
-			if err := checkSchemaShape(memberSchema, path+"."+keyword); err != nil {
+			if err := checkSchemaShape(memberSchema, path+"."+keyword, fresh); err != nil {
 				return err
 			}
 		}
@@ -399,7 +418,7 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			if !ok {
 				return fmt.Errorf("%s must be an object", memberPath)
 			}
-			if err := checkSchemaShape(memberSchema, memberPath); err != nil {
+			if err := checkSchemaShape(memberSchema, memberPath, fresh); err != nil {
 				return err
 			}
 		}
@@ -455,6 +474,9 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			}
 		}
 	}
+	if !fresh {
+		return nil
+	}
 	return checkSatisfiable(schema, path)
 }
 
@@ -501,7 +523,7 @@ func checkSatisfiable(schema map[string]any, path string) error {
 }
 
 // checkSubschemaMap checks a keyword whose value maps names to schemas.
-func checkSubschemaMap(schema map[string]any, keyword, path string) error {
+func checkSubschemaMap(schema map[string]any, keyword, path string, fresh bool) error {
 	value, present := schema[keyword]
 	if !present {
 		return nil
@@ -524,7 +546,7 @@ func checkSubschemaMap(schema map[string]any, keyword, path string) error {
 		if !ok {
 			return fmt.Errorf("%s.%s.%s must be an object", path, keyword, name)
 		}
-		if err := checkSchemaShape(member, path+"."+keyword+"."+name); err != nil {
+		if err := checkSchemaShape(member, path+"."+keyword+"."+name, fresh); err != nil {
 			return err
 		}
 	}

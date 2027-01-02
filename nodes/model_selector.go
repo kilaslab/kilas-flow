@@ -81,7 +81,7 @@ func modelSelectorNode() node.Definition {
 				}},
 			},
 		},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     ModelSelectorExecutorID,
 		Validate:       validateModelSelector,
 		PortsFor:       modelSelectorPorts,

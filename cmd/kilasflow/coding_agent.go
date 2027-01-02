@@ -108,6 +108,17 @@ func codingAgentsOff(reason string) map[string]string {
 	return map[string]string{nodes.CodingAgentNodeType: reason, nodes.AgentSkillNodeType: reason}
 }
 
+// codingAgentCatalogue is what the node is held to when it is saved. While it is
+// switched off there is nothing to hold it to, and the catalogue says that it is.
+func codingAgentCatalogue(agent config.CodingAgent) []nodes.CatalogueOption {
+	if agent.Mode != config.CodingAgentHost && agent.Mode != config.CodingAgentRunner {
+		return nil
+	}
+	return []nodes.CatalogueOption{nodes.WithCodingAgentCeilings(codingagent.Ceilings{
+		Permission: codingagent.Permission(agent.MaxPermission), Subscription: codingagent.Permission(agent.SubscriptionMaxPermission),
+	})}
+}
+
 func setupCodingAgents(cfg config.Config, configPath string, role processRole, people func(context.Context, string) (int, error), log *slog.Logger) (*codingAgents, error) {
 	off := func() map[string]string { return codingAgentsOff(nodes.CodingAgentOff) }
 	switch cfg.CodingAgent.Mode {

@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -303,6 +304,43 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 		if err := check(test.change); err == nil || !strings.Contains(err.Error(), test.says) {
 			t.Errorf("%s: %v, want %q", name, err, test.says)
 		}
+	}
+
+	// The operator's ceilings, and what every run would refuse. An active
+	// version from before the ceiling was lowered still compiles: its runs say
+	// so, and the steps before this one go on.
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry, nodes.WithCodingAgentCeilings(codingagent.Ceilings{
+		Permission: codingagent.PermissionCommands, Subscription: codingagent.PermissionEdit,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	limited, _ := registry.Lookup(nodes.CodingAgentNodeType, workflow.V(1))
+	commands := map[string]any{"permission": "commands", "commands": "npm test"}
+	for name, test := range map[string]struct {
+		change map[string]any
+		says   string
+	}{
+		"up to the ceiling":     {commands, ""},
+		"over it":               {map[string]any{"permission": "full"}, `"commands" (codingagent.max_permission); choose`},
+		"over a subscription's": {map[string]any{"permission": "commands", "commands": "npm test", "authentication": "subscription"}, `codingagent.subscription_max_permission`},
+		"a word of no list":     {map[string]any{"permission": "write"}, "permission must be one of [readOnly edit commands full]"},
+		"another sign-in":       {map[string]any{"authentication": "oauth"}, "authentication must be"},
+		"no limit at all":       {map[string]any{"options": map[string]any{"maxBudgetUsd": float64(0)}}, "the maximum cost must be a number above zero"},
+		"a limit from an item":  {map[string]any{"options": map[string]any{"maxBudgetUsd": said("{{ $json.most }}")}}, ""},
+	} {
+		asked := workflow.Node{ID: "n", Name: "Fix it", Type: nodes.CodingAgentNodeType, Parameters: agentParameters(test.change)}
+		if err := limited.Validate(asked); err != nil {
+			t.Errorf("%s: an active version stops: %v", name, err)
+		}
+		err := limited.ValidateNew(asked)
+		if (test.says == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.says)) {
+			t.Errorf("%s: %v, want %q", name, err, test.says)
+		}
+	}
+	// Without an operator's word, as in the command line's own catalogue.
+	if err := definition.ValidateNew(workflow.Node{Parameters: agentParameters(map[string]any{"permission": "full"})}); err != nil {
+		t.Errorf("no ceiling known: %v", err)
 	}
 }
 

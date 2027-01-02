@@ -59,6 +59,7 @@ func codeNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CodeExecutorID,
 		Validate:       validateCodeConfiguration,
+		ValidateNew:    checkTimeoutSeconds("scriptTimeoutSeconds"),
 		// "Run once for all items", the default, hands the body its whole
 		// batch: split into one-item calls to tolerate failures item by item,
 		// a body that sums or groups would do it one item at a time. The
@@ -80,9 +81,6 @@ func validateCodeConfiguration(n workflow.Node) error {
 	case "", CodeModeAllItems, CodeModeEachItem:
 	default:
 		return fmt.Errorf("mode %q is not supported", mode)
-	}
-	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
-		return err
 	}
 	return runcode.ValidateSource(source)
 }

@@ -155,11 +155,11 @@ func (executor *RSSFeedReadExecutor) Execute(ctx context.Context, ir workflow.IR
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		feed, err := fetchFeed(ctx, executor.policy, executor.client, textValue(resolved["url"], ""))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		entries := feedEntries(feed, customFieldList(mapValue(resolved["options"])["customFields"]), resolved["entryText"] == rssTextOfFeed)
 		for _, entry := range entries {
@@ -268,14 +268,15 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 }
 
 // entryGUID is a feed entry's own identity: its GUID on RSS, its id on Atom,
-// and its link when the feed declares neither.
+// and its link when the feed declares neither. RSS asks for none of them, so an
+// entry without is known by its title and date; it never started a run before.
 func entryGUID(entry map[string]any) string {
 	for _, key := range []string{"guid", "id", "link"} {
 		if text, isText := entry[key].(string); isText && strings.TrimSpace(text) != "" {
 			return strings.TrimSpace(text)
 		}
 	}
-	return ""
+	return strings.TrimSpace(textValue(entry["title"], "") + " " + textValue(entry["pubDate"], ""))
 }
 
 // cap forgets the oldest identities, but never one of an entry the feed may
@@ -467,12 +468,22 @@ type atomEntry struct {
 		Name string `xml:"name"`
 	} `xml:"author"`
 	Content struct {
-		Type string `xml:"type,attr"`
-		Body string `xml:",chardata"`
+		Type   string `xml:"type,attr"`
+		Body   string `xml:",chardata"`
+		Markup string `xml:",innerxml"`
 	} `xml:"content"`
 	Summary    string    `xml:"summary"`
 	Categories []string  `xml:"category"`
 	Extras     []xmlNode `xml:",any"`
+}
+
+// content is the entry's text: markup that stands in the feed as elements of its own, or
+// the text that the element holds.
+func (entry atomEntry) content() string {
+	if entry.Content.Type == "xhtml" {
+		return strings.TrimSpace(entry.Content.Markup)
+	}
+	return entry.Content.Body
 }
 
 type atomLink struct {
@@ -512,15 +523,22 @@ func parseFeed(body []byte) (any, error) {
 	decode := func(document any) error {
 		decoder := xml.NewDecoder(bytes.NewReader(trimmed))
 		decoder.CharsetReader = charset.NewReaderLabel
+		// Many feeds are not quite XML: a "&" that nobody escaped, or "&nbsp;".
+		decoder.Strict, decoder.Entity = false, xml.HTMLEntity
 		return decoder.Decode(document)
 	}
 	var rss rssDocument
-	if err := decode(&rss); err == nil && rss.Channel.Title != "" || len(rss.Channel.Items) > 0 {
+	if err := decode(&rss); err == nil && (rss.Channel.Title != "" || len(rss.Channel.Items) > 0) {
 		return rss, nil
+	} else if len(rss.Channel.Items) > 0 {
+		// Its first entries alone would look like all there are.
+		return nil, fmt.Errorf("the feed cannot be read after entry %d: %w", len(rss.Channel.Items), err)
 	}
 	var atom atomDocument
 	if err := decode(&atom); err == nil && (atom.Title != "" || len(atom.Entries) > 0) {
 		return atom, nil
+	} else if len(atom.Entries) > 0 {
+		return nil, fmt.Errorf("the feed cannot be read after entry %d: %w", len(atom.Entries), err)
 	}
 	var rdf rdfDocument
 	if err := decode(&rdf); err == nil && (rdf.Channel.Title != "" || len(rdf.Items) > 0) {
@@ -599,12 +617,13 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 				"id":             item.ID,
 				"guid":           item.ID,
 				"creator":        atomAuthor(item),
-				"content":        item.Content.Body,
+				"content":        firstNonEmpty(item.content(), item.Summary),
 				"categories":     toAnySlice(item.Categories),
-				"contentSnippet": contentSnippet(firstNonEmpty(item.Content.Body, item.Summary)),
+				"contentSnippet": contentSnippet(firstNonEmpty(item.content(), item.Summary)),
 			}
 			if asFeed {
-				entry["contentSnippet"] = plainText(firstNonEmpty(item.Content.Body, item.Summary))
+				entry["content"] = item.content()
+				entry["contentSnippet"] = plainText(firstNonEmpty(item.content(), item.Summary))
 				carryText(entry, "author", atomAuthor(item))
 				carryText(entry, "summary", item.Summary)
 			}

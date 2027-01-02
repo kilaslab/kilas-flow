@@ -201,7 +201,8 @@ type Send struct {
 	// PropertyInDotNotation defaults to true, matching the format.
 	PropertyInDotNotation *bool `json:"propertyInDotNotation,omitempty"`
 	// Value overrides what is sent. Usually an expression over `$value`, which
-	// is this property's own value.
+	// is this property's own value. Of a "binary" it names the uploaded file;
+	// empty leaves the file its own name.
 	Value string `json:"value,omitempty"`
 	// DropWhenRefused is a text in the service's own words. When it answers 400
 	// with that text, the request is sent once more without this value: a

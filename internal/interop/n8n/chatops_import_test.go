@@ -66,7 +66,9 @@ func TestChatOpsImportAgreesWithTheNodes(t *testing.T) {
 		// names it, so it is not asked here.
 		for _, operation := range []string{"send", "sendTemplate", "sendAndWait", "mediaUpload", "mediaUrlGet", "mediaUrlDelete", "mediaDelete"} {
 			parameters := `{"resource":"` + resource + `","operation":"` + operation + `"}`
-			if got, want := imports("n8n-nodes-base.whatsApp", 1.1, parameters), nodes.WhatsAppSupports(resource, operation); got != want {
+			// n8n's own name for the deletion of media is another.
+			native := strings.Replace(operation, "mediaDelete", nodes.WhatsAppOperationMediaDelete, 1)
+			if got, want := imports("n8n-nodes-base.whatsApp", 1.1, parameters), nodes.WhatsAppSupports(resource, native); got != want {
 				t.Errorf("whatsApp %s: %s imports as the node = %v, and the node runs it = %v", resource, operation, got, want)
 			}
 		}

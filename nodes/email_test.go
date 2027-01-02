@@ -340,6 +340,28 @@ func TestSendEmailSendsTheFormatItShows(t *testing.T) {
 	}
 }
 
+// A body that an expression was to give and did not is no reason to send the old draft in
+// the field that the form hides. The mails before it are out, which the error says.
+func TestSendEmailFailsAnItemWithoutABodyInItsFormat(t *testing.T) {
+	t.Parallel()
+
+	for format, other := range map[string]string{"text": "html", "html": "text"} {
+		server := startFakeMailSMTP(t)
+		_, err := runEmailSend(t, map[string]any{
+			"fromEmail": "ops@example.test", "toEmail": "alice@example.test",
+			"emailFormat": format, format: expr("{{ $json.body }}"), other: "an old draft",
+		}, smtpCredential(appendMap(server.hostPort(), "secure", "false")), workflow.NodeInput{"main": {
+			{JSON: map[string]any{"body": "the first"}}, {JSON: map[string]any{}},
+		}}, engine.Request{})
+		if err == nil || !strings.Contains(err.Error(), "item 2: ") || !strings.Contains(err.Error(), "no body: "+format+" is empty (the items before it were sent)") {
+			t.Errorf("%s: error = %v, want the field and the item named", format, err)
+		}
+		if sent := server.delivered(); len(sent) != 1 || strings.Contains(sent[0], "an old draft") {
+			t.Errorf("%s: sent %d mails, want the first alone:\n%s", format, len(sent), sent)
+		}
+	}
+}
+
 // An attachment keeps its name, which a customer chose, with the ending that says how
 // to open it.
 func TestSendEmailKeepsTheNameOfAnAttachment(t *testing.T) {

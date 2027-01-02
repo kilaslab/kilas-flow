@@ -49,7 +49,7 @@ func googleDriveNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    googleCredentials(GoogleDriveCredentialType),
 		Parameters:     googleDriveParameters(),
-		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
+		SharedSettings: settingsSince020("A search that finds nothing gives one empty item, and a download puts the file's id, name, type and size in place of the item's own."),
 		ExecutorID:     GoogleDriveExecutorID,
 	}
 }
@@ -140,11 +140,11 @@ func (executor *GoogleDriveExecutor) Execute(ctx context.Context, ir workflow.IR
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}
@@ -339,7 +339,9 @@ const driveFolderMimeType = "application/vnd.google-apps.folder"
 
 func (executor *GoogleDriveExecutor) search(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	params := url.Values{}
-	params.Set("q", driveSearchQuery(ir, item))
+	if query := driveSearchQuery(ir, item); query != "" {
+		params.Set("q", query)
+	}
 	params.Set("fields", "nextPageToken,files("+driveFields(ir, "id,name,mimeType,parents,driveId,modifiedTime,size,webViewLink")+")")
 	driveListScope(ir, params, driveSharedDriveID(ir))
 	limit, err := driveLimit(ir)
@@ -439,8 +441,13 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	// another branch reads.
 	out := item
 	out.JSON = make(map[string]any, len(item.JSON)+len(meta))
-	maps.Copy(out.JSON, item.JSON)
-	maps.Copy(out.JSON, meta)
+	// What came in stays as it was: an order's id and name are not the file's.
+	first, last := meta, item.JSON
+	if workflow.KeepsOldResults(ir.Settings) {
+		first, last = last, first
+	}
+	maps.Copy(out.JSON, first)
+	maps.Copy(out.JSON, last)
 	out.Binary = workflow.WithFile(item.Binary, property, reference)
 	return []workflow.Item{out}, nil
 }
@@ -511,6 +518,13 @@ func (executor *GoogleDriveExecutor) copy(ctx context.Context, ir workflow.IRNod
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
+	options := mapValue(ir.Parameters["options"])
+	if description := textValue(options["description"], ""); description != "" {
+		body["description"] = description
+	}
+	if boolValue(options["copyRequiresWriterPermission"]) {
+		body["copyRequiresWriterPermission"] = true
+	}
 	var payload map[string]any
 	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPost, driveAPIRoot+"/files/"+url.PathEscape(fileID)+"/copy", driveResult(ir), body, &payload); err != nil {
 		return nil, err
@@ -569,6 +583,9 @@ func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workf
 func (executor *GoogleDriveExecutor) createFolder(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(item.JSON["name"], "Untitled folder")))
 	body := map[string]any{"name": name, "mimeType": driveFolderMimeType}
+	if color := strings.TrimSpace(textValue(mapValue(ir.Parameters["options"])["folderColorRgb"], "")); color != "" {
+		body["folderColorRgb"] = color
+	}
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
@@ -587,6 +604,7 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 		// Drive turns the text that follows into the document's own.
 		body["mimeType"] = "application/vnd.google-apps.document"
 	}
+	driveFileProperties(ir, body)
 	if folder := driveParentID(ir, item); folder != "" {
 		body["parents"] = []string{folder}
 	}
@@ -608,10 +626,45 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 	return []workflow.Item{{JSON: created, Paired: item.Paired}}, nil
 }
 
+// driveFileProperties puts the key and value pairs a step keeps with its file in
+// body: properties, which every app sees, and appProperties, which only this one
+// does.
+func driveFileProperties(ir workflow.IRNode, body map[string]any) {
+	options := mapValue(ir.Parameters["options"])
+	for _, kind := range []struct{ field, option, rows string }{
+		{"properties", "propertiesUi", "propertyValues"},
+		{"appProperties", "appPropertiesUi", "appPropertyValues"},
+	} {
+		pairs := map[string]any{}
+		for _, row := range collectionEntries(options[kind.option], kind.rows) {
+			if key := strings.TrimSpace(textValue(row["key"], "")); key != "" {
+				pairs[key] = textValue(row["value"], "")
+			}
+		}
+		if len(pairs) > 0 {
+			body[kind.field] = pairs
+		}
+	}
+}
+
+// driveContentParams adds to query what a step says about a file's contents.
+func driveContentParams(ir workflow.IRNode, query url.Values) url.Values {
+	options := mapValue(ir.Parameters["options"])
+	for _, name := range []string{"keepRevisionForever", "useContentAsIndexableText"} {
+		if boolValue(options[name]) {
+			query.Set(name, "true")
+		}
+	}
+	if language := strings.TrimSpace(textValue(options["ocrLanguage"], "")); language != "" {
+		query.Set("ocrLanguage", language)
+	}
+	return query
+}
+
 // uploadMedia writes a file's bytes through Drive's upload endpoint. It answers
 // the file as it is with them in it, or nil where Drive does not say.
 func (executor *GoogleDriveExecutor) uploadMedia(ctx context.Context, ir workflow.IRNode, request engine.Request, fileID, mediaType string, contents []byte) (map[string]any, error) {
-	query := driveResult(ir)
+	query := driveContentParams(ir, driveResult(ir))
 	query.Set("uploadType", "media")
 	answer, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveUploadAPIRoot+"/files/"+url.PathEscape(fileID), query, googleMedia{mediaType: mediaType, contents: contents})
 	if err != nil {
@@ -645,6 +698,7 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 	// The type goes with the file, or Drive keeps a picture or a PDF as a file
 	// of no kind, which it neither shows nor searches.
 	meta := map[string]any{"name": name, "mimeType": driveFileType(reference)}
+	driveFileProperties(ir, meta)
 	if folder := driveParentID(ir, item); folder != "" {
 		meta["parents"] = []string{folder}
 	}
@@ -682,9 +736,13 @@ func driveFileType(reference workflow.BinaryRef) string {
 // driveInputFile reads the item's file that an upload or an update sends. The
 // caller releases files once the bytes are sent.
 func driveInputFile(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, item workflow.Item, request engine.Request) (workflow.BinaryRef, []byte, error) {
-	property := textValue(ir.Parameters["binaryPropertyName"], textValue(ir.Parameters["inputDataFieldName"], "data"))
-	if property == "" {
-		property = "data"
+	key := "binaryPropertyName"
+	if named, written := ir.Parameters[key]; !written || named == "" {
+		key = "inputDataFieldName"
+	}
+	property, err := fileField(ir.Parameters, key)
+	if err != nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if item.Binary == nil || item.Binary[property].ID == "" {
 		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: incoming item has no binary property %q", ir.Name, property)
@@ -767,7 +825,10 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 	if fileID == "" {
 		return nil, fmt.Errorf("node %q: fileId is required to update", ir.Name)
 	}
-	if boolValue(ir.Parameters["changeFileContent"]) {
+	query := driveResult(ir)
+	if !boolValue(ir.Parameters["changeFileContent"]) {
+		driveContentParams(ir, query)
+	} else {
 		var files engine.HeldFiles
 		defer files.Release(ctx)
 		reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
@@ -788,8 +849,9 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 	if trashed, set := mapValue(ir.Parameters["options"])["trashed"]; set {
 		body["trashed"] = boolValue(trashed)
 	}
+	driveFileProperties(ir, body)
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/files/"+url.PathEscape(fileID), driveResult(ir), body, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/files/"+url.PathEscape(fileID), query, body, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
@@ -807,6 +869,19 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		}
 		return nil
 	}
+	options := mapValue(ir.Parameters["options"])
+	// Drive takes these on an update alone.
+	settings := map[string]any{}
+	if color := strings.TrimSpace(textValue(options["colorRgb"], "")); color != "" {
+		settings["colorRgb"] = color
+	}
+	if restrictions := mapValue(options["restrictions"]); len(restrictions) > 0 {
+		settings["restrictions"] = restrictions
+	}
+	asAdmin := url.Values{}
+	if boolValue(options["useDomainAdminAccess"]) {
+		asAdmin.Set("useDomainAdminAccess", "true")
+	}
 	var payload map[string]any
 	switch operation {
 	case "create":
@@ -821,27 +896,30 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPost, driveAPIRoot+"/drives", query, map[string]any{"name": name}, &payload); err != nil {
 			return nil, err
 		}
+		if created := textValue(payload["id"], ""); created != "" && len(settings) > 0 {
+			path := driveAPIRoot + "/drives/" + url.PathEscape(created)
+			if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, path, nil, settings, &payload); err != nil {
+				// Taken back, or every retry made another.
+				_, _, _ = executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodDelete, path, nil, nil)
+				return nil, err
+			}
+		}
 	case "get":
 		if err := needsID(); err != nil {
 			return nil, err
 		}
-		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, nil, &payload); err != nil {
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/drives/"+url.PathEscape(driveID), asAdmin, nil, &payload); err != nil {
 			return nil, err
 		}
 	case "update":
 		if err := needsID(); err != nil {
 			return nil, err
 		}
-		body := map[string]any{}
-		if name := strings.TrimSpace(textValue(ir.Parameters["name"], "")); name != "" {
-			body["name"] = name
+		// An imported step keeps the name among its options.
+		if name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(options["name"], ""))); name != "" {
+			settings["name"] = name
 		}
-		if options, _ := ir.Parameters["options"].(map[string]any); options != nil {
-			if color := strings.TrimSpace(textValue(options["colorRgb"], "")); color != "" {
-				body["colorRgb"] = color
-			}
-		}
-		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, body, &payload); err != nil {
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, settings, &payload); err != nil {
 			return nil, err
 		}
 	case "deletedrive", "delete":
@@ -853,11 +931,9 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		}
 		payload = map[string]any{"success": true}
 	case "list":
-		params := url.Values{}
-		if options, _ := ir.Parameters["options"].(map[string]any); options != nil {
-			if q := strings.TrimSpace(textValue(options["q"], "")); q != "" {
-				params.Set("q", q)
-			}
+		params := asAdmin
+		if q := strings.TrimSpace(textValue(options["q"], "")); q != "" {
+			params.Set("q", q)
 		}
 		limit, err := driveLimit(ir)
 		if err != nil {
@@ -1084,7 +1160,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			return nil, claim.Cursor.Cursor, fmt.Errorf("node %q: name the file or folder to watch", ir.Name)
 		}
 		var file map[string]any
-		params := driveParams(url.Values{"fields": []string{driveTriggerFields}})
+		params := driveParams(url.Values{"fields": []string{driveTriggerFields + ",trashed"}})
 		if err := pollerHandler.google.json(ctx, claim.Request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/files/"+url.PathEscape(target), params, nil, &file); err != nil {
 			return nil, claim.Cursor.Cursor, err
 		}
@@ -1094,9 +1170,11 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			encoded, _ := json.Marshal(cursor)
 			return nil, string(encoded), nil
 		}
-		if !driveTimeAfter(modified, cursor.ModifiedTime) {
+		// Nothing in the trash starts a workflow, as in a watched folder.
+		if boolValue(file["trashed"]) || !driveTimeAfter(modified, cursor.ModifiedTime) {
 			return nil, claim.Cursor.Cursor, nil
 		}
+		delete(file, "trashed")
 		cursor.ModifiedTime = modified
 		encoded, _ := json.Marshal(cursor)
 		return []workflow.Item{{JSON: file}}, string(encoded), nil

@@ -822,6 +822,17 @@ func TestGitHubCommitsABinaryField(t *testing.T) {
 		t.Errorf("the file holds %v, want the binary field's bytes", file)
 	}
 
+	// A field that an expression was to name and did not is not the one under data.
+	_, err = runGitHub(t, fake, ghRepo(map[string]any{
+		"resource": "file", "operation": "create", "filePath": "img/other.png", "binaryData": true, "commitMessage": "Logo", "binaryPropertyName": expr("{{ $json.missing }}"),
+	}), func(run *ghRun) {
+		run.request.Binaries = store
+		run.input = workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": stored}}}}
+	})
+	if err == nil || !strings.Contains(err.Error(), "binaryPropertyName is an expression that came out empty") || fake.file("main", "img/other.png") != nil {
+		t.Errorf("error = %v, want the field named and nothing committed", err)
+	}
+
 	// A binary field the item does not have is named.
 	_, err = runGitHub(t, fake, ghRepo(map[string]any{
 		"resource": "file", "operation": "create", "filePath": "img/other.png", "binaryData": true, "commitMessage": "Logo",

@@ -7,6 +7,7 @@ package n8n_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,17 +164,14 @@ func TestASendAndWaitIsNotExportedAtVersionOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export() error = %v", err)
 	}
-	for _, node := range exported.Document.Nodes {
-		if node.Name == "Legacy" && node.TypeVersion < 2 {
-			t.Errorf("exported at %v, which has no send and wait", node.TypeVersion)
-		}
+	// 2.2 is the first that keys the answer by the field's custom name.
+	sent := exported.Document.Nodes[slices.IndexFunc(exported.Document.Nodes, func(node n8n.Node) bool { return node.Name == "Legacy" })]
+	if rows := mustJSON(t, sent.Parameters["formFields"]); sent.TypeVersion != 2.2 || !strings.Contains(rows, `"fieldName":"reason"`) {
+		t.Errorf("exported at %v with %s, want 2.2 and the custom name", sent.TypeVersion, rows)
 	}
-	named := false
-	for _, issue := range exported.Lossy {
-		named = named || issue.Field == "formFields"
-	}
-	if !named {
-		t.Errorf("nothing says the field's custom name is ignored: %#v", exported.Lossy)
+	payload, _ := json.Marshal(exported.Document)
+	if back := importFixture(t, string(payload)); !strings.Contains(mustJSON(t, nodeByName(back.Document, "Legacy").Parameters), `"fieldName":"reason"`) {
+		t.Errorf("imported again as %#v, want the custom name", nodeByName(back.Document, "Legacy").Parameters)
 	}
 }
 

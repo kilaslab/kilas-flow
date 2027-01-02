@@ -261,7 +261,7 @@ func TestTheNativeChatModelsRequireTheirOwnCredential(t *testing.T) {
 		if !found {
 			t.Fatalf("%s is not registered", test.nodeType)
 		}
-		err := definition.Validate(workflow.Node{Parameters: test.parameters})
+		err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: test.parameters})
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s Validate(%v) = %v, want an error naming %q", test.nodeType, test.parameters, err, test.want)
 		}
@@ -285,7 +285,7 @@ func TestTheNativeChatModelsRequireTheirOwnCredential(t *testing.T) {
 		{nodes.AzureOpenAIChatModelNodeType, "azureOpenAiApi", "timeout", "prod", float64(0), true},
 	} {
 		definition, _ := registry.Get(test.nodeType, workflow.V(1))
-		err := definition.Validate(workflow.Node{
+		err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{
 			Parameters:  map[string]any{"model": test.model, "options": map[string]any{test.key: test.value}},
 			Credentials: map[string]string{test.credential: "cred"},
 		})

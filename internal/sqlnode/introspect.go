@@ -220,6 +220,33 @@ func (connection *Connection) primaryKey(ctx context.Context, schema, table stri
 	return keys, nil
 }
 
+// MySQLUniqueKeys is the columns of each unique index of a table in the connection's
+// database, with "" for a part that is an expression. It is nil for a view and for what the
+// catalogue does not list, and empty for a table without such an index.
+func (connection *Connection) MySQLUniqueKeys(ctx context.Context, table string) ([][]string, error) {
+	rows, err := connection.introspect(ctx, `SELECT s.index_name AS index_name, s.column_name AS column_name
+		FROM information_schema.tables t
+		LEFT JOIN information_schema.statistics s
+		  ON s.table_schema = t.table_schema AND s.table_name = t.table_name AND s.non_unique = 0
+		WHERE t.table_schema = DATABASE() AND t.table_name = ? AND t.table_type = 'BASE TABLE'
+		ORDER BY s.index_name, s.seq_in_index`, table)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	keys, last := [][]string{}, ""
+	for _, row := range rows {
+		index := rowText(row, "index_name")
+		if index == "" {
+			continue
+		}
+		if index != last {
+			keys, last = append(keys, nil), index
+		}
+		keys[len(keys)-1] = append(keys[len(keys)-1], rowText(row, "column_name"))
+	}
+	return keys, nil
+}
+
 // introspect runs one catalogue query under the introspection deadline.
 func (connection *Connection) introspect(ctx context.Context, statement string, parameters ...any) ([]map[string]any, error) {
 	if connection == nil || connection.db == nil {

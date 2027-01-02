@@ -91,6 +91,31 @@ func TestAirtableAnEmptyValueMatchesNoRecord(t *testing.T) {
 // Requests to one base are paced across runs, not only within one: a run that
 // starts while the last one's pace has not passed waits for it. Another base
 // keeps its own pace.
+// Create or Update sent them to Airtable, which has one record without a value and merged
+// every such item into it, and a batch with the same new value twice made two records.
+func TestAirtableUpsertKeepsOneRecordForAValue(t *testing.T) {
+	t.Parallel()
+	harness := newAirtableHarness(t)
+	harness.fake.add(harness.fake.table(), map[string]any{"Score": 1.0})
+	_, err := harness.run(airtableParameters("upsert", map[string]any{"columns": airtableAutoColumns("Email")}), itemsOf(
+		map[string]any{"Email": "a@example.com", "Score": 2.0},
+		map[string]any{"Email": "", "Score": 3.0},
+		map[string]any{"Email": "a@example.com", "Score": 4.0},
+	), true)
+	var outcomes engine.ItemOutcomes
+	if !errors.As(err, &outcomes) || outcomes[0].Err != nil || outcomes[2].Err != nil ||
+		outcomes[1].Err == nil || !strings.Contains(outcomes[1].Err.Error(), "item 2: the record is found by Email, and this item has no value for it") {
+		t.Fatalf("Execute() error = %v, want the item without a value refused alone", err)
+	}
+	got := []any{}
+	for _, record := range harness.fake.table().records {
+		got = append(got, record.fields["Email"], record.fields["Score"])
+	}
+	if want := []any{nil, 1.0, "a@example.com", 4.0}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the table holds %v, want %v", got, want)
+	}
+}
+
 func TestAirtablePacesRequestsToABaseAcrossRuns(t *testing.T) {
 	t.Parallel()
 	harness := newAirtableHarness(t)

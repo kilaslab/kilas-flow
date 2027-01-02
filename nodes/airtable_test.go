@@ -566,8 +566,8 @@ func TestAirtableAPartlyRefusedBatchFailsOnlyTheItemAtFault(t *testing.T) {
 	}
 	for index, outcome := range outcomes {
 		if index == 3 {
-			if outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "422 INVALID_VALUE_FOR_COLUMN") || !strings.Contains(outcome.Err.Error(), "(item 3)") {
-				t.Errorf("item 3 error = %v, want Airtable's refusal for item 3", outcome.Err)
+			if outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "422 INVALID_VALUE_FOR_COLUMN") || !strings.Contains(outcome.Err.Error(), "item 4: ") {
+				t.Errorf("item 3 error = %v, want Airtable's refusal for the fourth item", outcome.Err)
 			}
 			continue
 		}
@@ -700,6 +700,41 @@ func TestAirtableAddressesATableByNameAndByLink(t *testing.T) {
 	calls := harness.fake.received()
 	if calls[0].Path != "/v0/"+fakeAirtableBase+"/Q1%20%2F%20Leads" || calls[1].Path != "/v0/"+fakeAirtableBase+"/tblSECONDTABLE001" {
 		t.Errorf("paths = %q, %q, want the name escaped and the link's table ID", calls[0].Path, calls[1].Path)
+	}
+}
+
+// Every item went to the table that the first one names.
+func TestAirtableWritesEachItemToTheTableItNames(t *testing.T) {
+	t.Parallel()
+	harness := newAirtableHarness(t)
+	harness.fake.tables = append(harness.fake.tables, &fakeTable{id: "tblSECONDTABLE001", name: "Leads"})
+	output, err := harness.run(airtableParameters("create", map[string]any{
+		"table":   airtableLocator("id", "={{ $json.table }}"),
+		"columns": map[string]any{"mappingMode": "defineBelow", "value": map[string]any{"Name": "={{ $json.name }}"}, "matchingColumns": []any{}, "schema": []any{}},
+	}), itemsOf(
+		map[string]any{"table": fakeAirtableTable, "name": "a"},
+		map[string]any{"table": "tblSECONDTABLE001", "name": "b"},
+		map[string]any{"table": fakeAirtableTable, "name": "c"},
+	), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ""
+	for _, table := range harness.fake.tables {
+		for _, record := range table.records {
+			got += fmt.Sprint(record.fields["Name"])
+		}
+		got += ";"
+	}
+	if got != "ac;b;" || len(output[0]) != 3 || mapOf(output[0][1].JSON["fields"])["Name"] != "b" || output[0][1].Paired.ItemIndex != 1 {
+		t.Errorf("tables = %q, output = %v, want each record in its table and its item's place", got, output[0])
+	}
+	// A table that is not there fails its own item.
+	_, err = harness.run(airtableParameters("deleteRecord", map[string]any{"table": airtableLocator("id", "={{ $json.table }}"), "id": "={{ $json.id }}"}),
+		itemsOf(map[string]any{"table": "tblSECONDTABLE001", "id": output[0][1].JSON["id"]}, map[string]any{"table": "tblNOTTHERE000001", "id": output[0][0].JSON["id"]}), true)
+	var outcomes engine.ItemOutcomes
+	if !errors.As(err, &outcomes) || outcomes[0].Err != nil || outcomes[1].Err == nil || !strings.Contains(outcomes[1].Err.Error(), "item 2: ") {
+		t.Errorf("error = %v, want item 2 alone refused and named", err)
 	}
 }
 

@@ -267,8 +267,13 @@ func microsoftExcelToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if resource == "" {
 		resource = excelDefaultResource
 	}
-	if operation, isText := parameters["operation"].(string); isText && operation == excelV2Default[resource] {
-		delete(parameters, "operation")
+	if operation, isText := parameters["operation"].(string); isText {
+		if selected := resource + "." + operation; excelV2Parameters[selected] != nil {
+			keepRead(parameters, excelV2Parameters[selected], excelV2Collections[selected])
+		}
+		if operation == excelV2Default[resource] {
+			delete(parameters, "operation")
+		}
 	}
 	return parameters, nil
 }

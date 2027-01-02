@@ -225,12 +225,26 @@
   // and Go checks the exact size of whatever gets through.
   function stringify(value, max) {
     var size = 0;
-    return stringifyJSON(value, function (key, current) {
+    var lost = '';
+    var named = { __proto__: null };
+    var text = stringifyJSON(value, function (key, current) {
       size += jsonSize(this, key, current);
       if (size > max) throw outputLimit;
+      if (typeof current === 'number' && !isFiniteNumber(current)) {
+        var name = isArray(this) ? 'a list' : key;
+        if (!named[name] && lost.length < 200) lost += (lost === '' ? '' : ', ') + name;
+        named[name] = true;
+      }
       return current;
     });
+    if (lost !== '') tellLost(lost);
+    return text;
   }
+
+  // tellLost says once in the run's console which fields of a result were NaN
+  // or Infinity: JSON has neither and writes null, which the next steps saved
+  // as if somebody had meant it. install gives it the console.
+  var tellLost = function () {};
 
   // reword gives an error the engine threw V8's words (js/modules/errors.js).
   // It is the errors module's once install has run it; before, there is
@@ -1695,6 +1709,10 @@
     boundAllocations(snapshot.caps, snapshot.advice);
 
     var open = true;
+    tellLost = function (names) {
+      tellLost = function () {};
+      if (open) host.console('warn', 'The code returned NaN or Infinity, which JSON does not have, so null is passed on in: ' + names);
+    };
     var console = {};
     ['log', 'info', 'warn', 'error', 'debug'].forEach(function (level) {
       console[level] = function () {

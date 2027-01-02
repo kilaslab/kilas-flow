@@ -113,7 +113,7 @@ func TestAGoogleCalendarNodeWithAFieldItDoesNotApplyArrivesAsThePlaceholder(t *t
 
 	for name, parameters := range map[string]string{
 		"create field":  `{"operation":"create","additionalFields":{"summary":"x","sendNotifications":true}}`,
-		"get option":    `{"operation":"get","eventId":"e","options":{"returnNextInstance":true}}`,
+		"get option":    `{"operation":"get","eventId":"e","options":{"alwaysIncludeEmail":true}}`,
 		"unknown event": `{"resource":"calendar","operation":"list"}`,
 	} {
 		imported, result := importNode(t, "n8n-nodes-base.googleCalendar", 1.2, parameters)

@@ -253,7 +253,7 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 | No timeout (`-1`) | The server's own limit applies. |
 | Caller policy and other settings | Not carried. |
 | Static data | Not carried. The workflow starts with none. |
-| Pinned files | Only the JSON of a pinned item comes along. This is not in the report. |
+| Pinned files | Only the JSON of a pinned item comes along. The report names each node that had one. |
 | Tags | At most 20, of 24 characters each. |
 | Retries | At most 8 tries, and 300,000 ms between them. Higher values are lowered without an entry in the report. |
 

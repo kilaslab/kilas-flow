@@ -918,7 +918,8 @@ func summaryItemChunks(resolved map[string]any, named bool, item workflow.Item, 
 }
 
 // summarizeChunks runs one summary by the configured method. finish receives
-// the finish reason of the call that wrote the summary, the last one.
+// the finish reason of the call that wrote the summary, the last one, or of one
+// before it that the token limit cut: the summary lacks what that one left out.
 func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, model resolvedModel, settings summarySettings, chunks []string, finish *string) (string, error) {
 	ask := func(template string, values map[string]string) (string, error) {
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
@@ -927,7 +928,9 @@ func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workf
 		if err != nil {
 			return "", err
 		}
-		*finish, _ = answer.JSON["finishReason"].(string)
+		if !ai.CutAtTokenLimit(*finish) {
+			*finish, _ = answer.JSON["finishReason"].(string)
+		}
 		text, _ := answer.JSON["text"].(string)
 		return strings.TrimSpace(text), nil
 	}

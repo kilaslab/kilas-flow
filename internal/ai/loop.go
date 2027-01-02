@@ -88,6 +88,8 @@ type agentLoop struct {
 	summaryFailures        int
 	// spokeIn is the last iteration that streamed text, 0 before any did.
 	spokeIn int
+	// cutCall is the ID of the call the token limit cut on the last turn.
+	cutCall string
 }
 
 func newAgentLoop(ctx context.Context, request AgentRequest, sink EventSink) (*agentLoop, error) {
@@ -212,6 +214,9 @@ func (loop *agentLoop) drive(ctx context.Context, first int) (AgentResult, error
 		assistant := response.Message
 		assistant.Role = RoleAssistant
 		loop.add(assistant)
+		if loop.cutAgain(assistant.ToolCalls) {
+			return loop.failCut(iteration)
+		}
 
 		// A caller counting its bound in model calls ends on the last call the
 		// bound allows, with that call's own answer: the tools it asked for
@@ -233,6 +238,9 @@ func (loop *agentLoop) drive(ctx context.Context, first int) (AgentResult, error
 			value, validationErr := ParseAndValidateOutput(loop.outputSchema, assistant.Content)
 			if validationErr == nil {
 				return loop.finishStructured(ctx, iteration, value)
+			}
+			if CutAtTokenLimit(response.FinishReason) {
+				return loop.failCut(iteration)
 			}
 			loop.outputAttempts++
 			if loop.outputAttempts > loop.outputRetries {
@@ -312,6 +320,32 @@ func (loop *agentLoop) failStructured(iteration int, validationErr error) (Agent
 	return loop.result, err
 }
 
+// failCut fails a run whose answer the token limit cut: a repair would be
+// asked for with the same limit, paid for, and cut again.
+func (loop *agentLoop) failCut(iteration int) (AgentResult, error) {
+	err := TokenLimitError(loop.settings().MaxTokens)
+	loop.sink.Emit(Event{Kind: EventAgentFailed, Iteration: iteration, Model: loop.settings().Model, Error: err.Error()})
+	loop.result.Messages = loop.transcript
+	return loop.result, err
+}
+
+// cutAgain notes the tool call the token limit cut, which is the turn's last
+// and is refused rather than run with what had arrived. It reports whether the
+// turn before was cut in a call too.
+func (loop *agentLoop) cutAgain(calls []ToolCall) bool {
+	before := loop.cutCall
+	loop.cutCall = ""
+	if !CutAtTokenLimit(loop.result.FinishReason) || len(calls) == 0 {
+		return false
+	}
+	last := calls[len(calls)-1]
+	if json.Valid(last.Arguments) || (loop.outputSchema != nil && last.Name == FormatFinalJSONResponse) {
+		return false
+	}
+	loop.cutCall = last.ID
+	return before != ""
+}
+
 // spend adds usage to the run's.
 func (loop *agentLoop) spend(usage Usage) {
 	loop.result.Usage.Add(usage)
@@ -364,6 +398,7 @@ func (loop *agentLoop) settings() ModelRequest {
 		MaxTokens: request.MaxTokens, MaxRetries: request.MaxRetries,
 		ReasoningEffort: request.ReasoningEffort,
 		ResponseFormat:  request.ResponseFormat,
+		ResponseSchema:  request.ResponseSchema,
 		Timeout:         request.RequestTimeout,
 	}
 }
@@ -513,7 +548,7 @@ func (loop *agentLoop) summarize(ctx context.Context, iteration int) {
 	}
 	settings := loop.settings()
 	request := settings
-	request.ResponseFormat = ""
+	request.ResponseFormat, request.ResponseSchema = "", nil
 	request.Messages = []Message{
 		{Role: RoleSystem, Content: summaryInstructions},
 		{Role: RoleUser, Content: "The conversation to summarize:\n\n" + summaryTranscript(replaced, limit*bytesPerToken)},
@@ -623,6 +658,10 @@ func (loop *agentLoop) answerFormat(ctx context.Context, iteration int, parentID
 		return true, result, err
 	}
 	loop.sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: validationErr.Error(), Call: loop.request.Calls.FinishTool(entry, "", validationErr.Error())})
+	if CutAtTokenLimit(loop.result.FinishReason) {
+		result, err := loop.failCut(iteration)
+		return true, result, err
+	}
 	loop.outputAttempts++
 	if loop.outputAttempts > loop.outputRetries {
 		result, err := loop.failStructured(iteration, validationErr)
@@ -664,6 +703,10 @@ func (loop *agentLoop) prepare(call ToolCall) toolAnswer {
 		// names it can call go with the message.
 		definitions, _ := loop.offered(0)
 		answer.refusal = unknownToolMessage(call.Name, definitions)
+		return answer
+	}
+	if loop.cutCall != "" && call.ID == loop.cutCall {
+		answer.refusal = fmt.Sprintf("your answer reached the token limit before this call was complete, so %s did not run; call it again with shorter arguments", call.Name)
 		return answer
 	}
 	// Arguments that do not parse are the model's mistake to correct.

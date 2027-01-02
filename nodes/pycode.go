@@ -95,7 +95,7 @@ func validatePyCodeConfiguration(n workflow.Node) error {
 	if err := checkCodeMode(textParameter(n.Parameters, "mode")); err != nil {
 		return err
 	}
-	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
+	if err := timeoutInRange(n.Parameters, "scriptTimeoutSeconds"); err != nil {
 		return err
 	}
 	for _, problem := range pysource.Problems(source) {

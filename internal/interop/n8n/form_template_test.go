@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -335,6 +337,28 @@ func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 	if file := fields[0].(map[string]any); file["fieldType"] != nodes.FormFieldUpload || file["requiredField"] != true ||
 		file["multipleFiles"] != false || file["acceptFileTypes"] != ".pdf" {
 		t.Errorf("file field = %#v, want it carried whole", file)
+	}
+}
+
+// From 2.4 n8n puts an answer under the Custom Field Name, which a form here does
+// not do, so the report names the expressions to change. Before 2.4 n8n ignores it.
+func TestAFormsCustomFieldNamesAreNamed(t *testing.T) {
+	t.Parallel()
+
+	const rows = `[{"fieldLabel":"Your email","fieldName":"email"},{"fieldLabel":"Age"},{"fieldType":"hiddenField","fieldName":"ref"}]`
+	for _, form := range []struct{ nodeType, field, parameters string }{
+		{"n8n-nodes-base.formTrigger", "formFields", `{"formTitle":"T","formFields":{"values":` + rows + `}}`},
+		{"n8n-nodes-base.form", "formFields", `{"formFields":{"values":` + rows + `}}`},
+		{"n8n-nodes-base.form", "jsonOutput", `{"defineForm":"json","jsonOutput":` + strconv.Quote(rows) + `}`},
+	} {
+		_, result := importOne(t, form.nodeType, 2.5, form.parameters)
+		issue, found := issueOn(result, form.field)
+		if !found || issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, `: "email" is under "Your email". `) {
+			t.Errorf("%s %s: issue = %#v, want the one field's name and label", form.nodeType, form.field, issue)
+		}
+		if _, result = importOne(t, form.nodeType, 2.2, form.parameters); slices.ContainsFunc(result.Unsupported, func(issue n8n.ImportIssue) bool { return issue.Field == form.field }) {
+			t.Errorf("%s %s: 2.2 reported %#v, want nothing of the name", form.nodeType, form.field, result.Unsupported)
+		}
 	}
 }
 

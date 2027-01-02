@@ -422,6 +422,8 @@ func TestSetWritesN8nsValuesForEmptyAndTextualInput(t *testing.T) {
 		"false is a false boolean": {map[string]any{"name": "n", "type": "boolean", "value": "false"}, false},
 		"TRUE is a true boolean":   {map[string]any{"name": "n", "type": "boolean", "value": "TRUE"}, true},
 		"a number is text":         {map[string]any{"name": "n", "type": "string", "value": float64(5)}, "5"},
+		// encoding/json escapes these for a page, and the text was sent to people.
+		"an object is JSON as people write it": {map[string]any{"name": "n", "type": "string", "value": map[string]any{"shop": "Jones & Co <b>"}}, `{"shop":"Jones & Co <b>"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			item := run(t, testCase.row)

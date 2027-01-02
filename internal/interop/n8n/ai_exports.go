@@ -123,7 +123,7 @@ func itemListParserExportMapping(node workflow.Node) (mapping, bool) {
 	if node.Type != "kilasflow.outputParser" || stringParameter(node.Parameters, "schemaType") != ai.OutputSchemaItemList {
 		return mapping{}, false
 	}
-	schema, _, err := ai.ParseOutputSchema(node.Parameters)
+	schema, _, err := ai.ParseSavedOutputSchema(node.Parameters)
 	if err != nil || !reflect.DeepEqual(schema["items"], map[string]any{"type": "string"}) {
 		return mapping{}, false
 	}
@@ -135,7 +135,7 @@ func itemListParserExportMapping(node workflow.Node) (mapping, bool) {
 
 func itemListParserToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{"options": map[string]any{}}
-	if _, retries, err := ai.ParseOutputSchema(node.Parameters); err != nil || retries == 0 {
+	if _, retries, err := ai.ParseSavedOutputSchema(node.Parameters); err != nil || retries == 0 {
 		return parameters, nil
 	}
 	return parameters, []Lossy{{
@@ -151,7 +151,7 @@ func itemListSchema(node workflow.Node) any {
 	if expression.IsExpression(node.Parameters["jsonSchema"]) {
 		return nil
 	}
-	schema, _, err := ai.ParseOutputSchema(node.Parameters)
+	schema, _, err := ai.ParseSavedOutputSchema(node.Parameters)
 	if err != nil {
 		return nil
 	}

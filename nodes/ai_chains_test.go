@@ -498,6 +498,26 @@ func TestChainRetrievalQaAnswersFromTheItemsReferenceText(t *testing.T) {
 		t.Fatalf("prompt = %q, want the reference text beside the question", prompt)
 	}
 
+	// The field's name may come from an expression. One that gives the text
+	// itself, or nothing, was answered from the question alone.
+	fieldFrom := func(text string) error {
+		_, err := runChainKind(t, nodes.ChainRetrievalQaNodeType, map[string]any{
+			"prompt": "Where?", "options": map[string]any{"contextField": map[string]any{"mode": "expression", "value": text}},
+		}, run.provider.URL, workflow.Item{JSON: map[string]any{"which": "manual", "manual": "The Exports tab."}})
+		return err
+	}
+	if err := fieldFrom("{{ $json.which }}"); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if prompt := promptContents(t, (*run.bodies)[1])[1]["content"].(string); !strings.Contains(prompt, "The Exports tab.") {
+		t.Errorf("prompt = %q, want the text of the field the expression names", prompt)
+	}
+	for _, text := range []string{"{{ $json.manual }}", "{{ $json.missing }}"} {
+		if err := fieldFrom(text); err == nil || !strings.Contains(err.Error(), "item 1 has no field named what the expression in Context field gave") {
+			t.Errorf("%s: %v, want the setting named", text, err)
+		}
+	}
+
 	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, map[string]any{"prompt": "hi"},
 		run.provider.URL, workflow.Item{JSON: map[string]any{"context": 41}})
 	if err == nil || !strings.Contains(err.Error(), `context field "context"`) {

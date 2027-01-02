@@ -77,6 +77,9 @@ func (executor *AgentExecutor) agentRequest(ctx context.Context, ir workflow.IRN
 	if systemPrompt == "" {
 		systemPrompt = textValue(parameters["systemPrompt"], "")
 	}
+	if err := checkResolvedOptions(ir.Parameters, parameters); err != nil {
+		return ai.AgentRequest{}, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+	}
 	scope := expressionContext(item, input, request, index)
 	model, err := parts.model.forItem(scope)
 	if err != nil {

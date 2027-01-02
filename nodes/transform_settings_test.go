@@ -384,7 +384,7 @@ func TestDateTimeSettings(t *testing.T) {
 		"several units":        {compare(`,"unit":"hours,months,days"`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
 		"several, computed":    {compare(`,"unit":{"mode":"expression","value":"months,days,hours"}`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
 		"as text":              {compare(`,"isoString":true,"unit":"months,days,hours"`), `[{"t":"P2M4DT12H"}]`},
-		"an unknown unit":      {compare(`,"unit":"moons"`), `error:"Unit" does not know the unit "moons"`},
+		"an unknown unit":      {compare(`,"unit":"moons"`), `error:"Unit" must be one of years, months`},
 		"the item's fields":    {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d"}`, `[{"a":"2026-01-01","b":"2026-03-05T12:00:00","d":1}]`},
 		"the result alone":     {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d","includeInputFields":false}`, `[{"d":1}]`},
 		"without milliseconds": {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false,"milliseconds":false}`, `[{"d":"2026-02-02T00:00:00+07:00"}]`},

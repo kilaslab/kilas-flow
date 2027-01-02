@@ -395,7 +395,7 @@ func executeEditImage(ctx context.Context, ir workflow.IRNode, input workflow.No
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		var built workflow.Item
 		err = memory.holding(func() (err error) {

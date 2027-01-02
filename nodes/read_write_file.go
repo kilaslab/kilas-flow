@@ -195,7 +195,7 @@ func (executor ReadWriteFileExecutor) Execute(ctx context.Context, ir workflow.I
 		context := expressionContext(item, input, request, index)
 		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		var produced []workflow.Item
 		switch operation := textValue(parameters["operation"], ReadWriteFileRead); operation {

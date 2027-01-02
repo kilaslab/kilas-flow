@@ -183,8 +183,9 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and json and array columns are text. A {{ new Date() }} in a DATE column is the day in UTC."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and a written query says 0 whatever it changed. Columns with json or an array are text. A {{ new Date() }} in a DATE column is the day in UTC."),
 		ExecutorID:     PostgresV2ExecutorID,
+		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validatePostgresV2Configuration,
 	}
 }
@@ -256,6 +257,8 @@ type SQLOperationExecutor struct {
 	ceiling        sqlnode.Ceiling
 	// columns are those that tables had a moment ago (newColumns).
 	columns *freshcache.Cache[[]sqlnode.Column]
+	// uniques are the unique indexes of MySQL tables, kept as long.
+	uniques *freshcache.Cache[[][]string]
 }
 
 // NewSQLOperationExecutor builds the operation set's executor for one dialect.
@@ -263,6 +266,7 @@ func NewSQLOperationExecutor(driver sqlnode.Driver, credentialType string, diale
 	return &SQLOperationExecutor{
 		driver: driver, credentialType: credentialType, dialect: dialect,
 		guard: guard, ceiling: ceiling, columns: freshcache.New[[]sqlnode.Column](columnsAge, 256),
+		uniques: freshcache.New[[][]string](columnsAge, 256),
 	}
 }
 
@@ -356,7 +360,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
 			if mode != BatchingIndependently {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			// An item whose expressions do not resolve never produces a
 			// statement, and under this mode that is still that item's failure
@@ -374,6 +378,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 		parameters = columns.addTo(ctx, parameters, item)
 		options.dates = columns.dates(ctx, parameters)
+		options.matching = columns.matching(ctx)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
@@ -444,11 +449,15 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	// ends is where the items of each input item end in out.
 	out, ends := make([]workflow.Item, 0, len(statements)), make([]int, 0, len(statements))
 	// Another operation without a row did its work, and the next step goes on.
-	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
+	operation, keepsOld := textValue(ir.Parameters["operation"], PostgresOperationExecuteQuery), workflow.KeepsOldResults(ir.Settings)
+	endsBranch := operation == PostgresOperationSelect && !keepsOld
 	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
 		if result.Truncated {
 			cutAt = len(result.Rows)
+		}
+		if keepsOld && operation == PostgresOperationExecuteQuery {
+			result.RowsAffected = 0 // An Execute query said so whatever it changed.
 		}
 		out = appendResultItems(out, result, batching, endsBranch)
 		ends = append(ends, len(out))
@@ -639,8 +648,7 @@ func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]an
 		}
 		// Returning, because a query the user wrote is usually a read and a
 		// read that reported only "rows affected" would be useless. A write
-		// through this operation returns its own zero rows, which the executor
-		// turns back into a rowsAffected item.
+		// without RETURNING still says how many rows it changed.
 		return sqlnode.Statement{SQL: query, Parameters: bound, Returning: true}, nil
 	}
 
@@ -692,6 +700,9 @@ func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]an
 				if err := refuseEmptyPattern(whereTemplate, parameters["where"], "%"); err != nil {
 					return sqlnode.Statement{}, err
 				}
+				if err := refuseEmptyComparison(whereTemplate, parameters["where"], false); err != nil {
+					return sqlnode.Statement{}, err
+				}
 			}
 			where = conditions
 			options.compareDates(where)
@@ -713,7 +724,7 @@ func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]an
 		// It has those that the table got since, if an item needs one
 		// (newColumns), and the database itself refuses a column that no
 		// longer exists.
-		values, _ := property.MappedColumns(mapping.Schema, mapping, item.JSON)
+		values, _ := property.MappedColumns(options.matching.schema(operation, mapping, item.JSON), mapping, item.JSON)
 		if len(mapping.Schema) == 0 {
 			// Only the editor stores the copy. A workflow written over the API,
 			// with the CLI or by an agent has the mapping alone, and every
@@ -741,6 +752,9 @@ func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]an
 					values[column] = nil
 				}
 			}
+		}
+		if err := options.matching.check(operation, parameters, mapping, values); err != nil {
+			return sqlnode.Statement{}, err
 		}
 		switch operation {
 		case PostgresOperationInsert:

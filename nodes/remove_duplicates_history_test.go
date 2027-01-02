@@ -106,14 +106,46 @@ func TestRemoveDuplicatesKeepsOnlyHigherIncrementalValues(t *testing.T) {
 	if got := runDedupe(t, store, "n1", parameters, dedupeItems(6.0, 7.0, 8.0, "9")); fmt.Sprint(got) != "[8 9]" {
 		t.Fatalf("second run kept %v, want what is above 7", got)
 	}
-	if mark, _, _ := store.LoadDedupeMark(context.Background(), repository.TenantScope{ID: "tenant-a"}, "wf-1", "node:n1", "incremental"); mark != "9" {
+	if mark, _, _ := store.LoadDedupeMark(context.Background(), repository.TenantScope{ID: "tenant-a"}, "wf-1", "node:n1", "incremental"); mark.Value != "9" {
 		t.Fatalf("mark = %q, want 9", mark)
 	}
 
 	ir := flowNode(t, nodes.RemoveDuplicatesNodeType, parameters)
 	_, err := flowExecutor(t, nodes.RemoveDuplicatesExecutorID).Execute(context.Background(), ir, dedupeItems(10.0, "ten"), dedupeRequest(store))
-	if err == nil || !strings.Contains(err.Error(), "item 1") || !strings.Contains(err.Error(), "not a number") {
-		t.Fatalf("Execute() error = %v, want item 1 named as not a number", err)
+	if err == nil || !strings.Contains(err.Error(), "item 2") || !strings.Contains(err.Error(), "not a number") {
+		t.Fatalf("Execute() error = %v, want the second item named as not a number", err)
+	}
+}
+
+// An ID longer than a float64 holds is compared as it is, whether it is a number or
+// text. Rounded, it was the same as the ones next to it, and those were dropped.
+func TestRemoveDuplicatesTellsLongNumbersApart(t *testing.T) {
+	t.Parallel()
+	store := engine.NewMemoryDedupeStore()
+	parameters := map[string]any{
+		"operation": "removeItemsSeenInPreviousExecutions", "logic": "removeItemsUpToStoredIncrementalKey",
+		"incrementalDedupeValue": "{{ $json.key }}",
+	}
+	for _, test := range []struct {
+		input workflow.NodeInput
+		want  string
+	}{
+		{dedupeItems("1234567890123456789"), "[1234567890123456789]"},
+		{dedupeItems("1234567890123456789", "1234567890123456790"), "[1234567890123456790]"},
+		{dedupeItems(int64(1234567890123456790), int64(1234567890123456791)), "[1234567890123456791]"},
+		{dedupeItems("1234567890123456791.5", 1e18), "[1234567890123456791.5]"},
+		{dedupeItems(2e18), "[2e+18]"},
+	} {
+		if got := runDedupe(t, store, "n1", parameters, test.input); fmt.Sprint(got) != test.want {
+			t.Errorf("kept %v, want %s", got, test.want)
+		}
+	}
+	tenant := repository.TenantScope{ID: "tenant-a"}
+	if swapped, err := store.SwapDedupeMark(context.Background(), tenant, "wf-1", "node:old", "incremental", repository.DedupeMark{}, false, repository.DedupeMark{Value: "1.2345678901234568e+18"}); !swapped || err != nil {
+		t.Fatalf("SwapDedupeMark() = %v, %v", swapped, err)
+	}
+	if got := runDedupe(t, store, "old", parameters, dedupeItems(1e18, 3e18)); fmt.Sprint(got) != "[3e+18]" {
+		t.Errorf("against a mark as 0.1.0 wrote it, kept %v", got)
 	}
 }
 
@@ -140,11 +172,11 @@ type movingMarkStore struct {
 	moved bool
 }
 
-func (store *movingMarkStore) SwapDedupeMark(ctx context.Context, tenant repository.TenantScope, workflowID, scope, kind, previous string, hadPrevious bool, next string) (bool, error) {
+func (store *movingMarkStore) SwapDedupeMark(ctx context.Context, tenant repository.TenantScope, workflowID, scope, kind string, previous repository.DedupeMark, hadPrevious bool, next repository.DedupeMark) (bool, error) {
 	if !store.moved {
 		store.moved = true
 		current, had, _ := store.LoadDedupeMark(ctx, tenant, workflowID, scope, kind)
-		if _, err := store.MemoryDedupeStore.SwapDedupeMark(ctx, tenant, workflowID, scope, kind, current, had, "10"); err != nil {
+		if _, err := store.MemoryDedupeStore.SwapDedupeMark(ctx, tenant, workflowID, scope, kind, current, had, repository.DedupeMark{Value: "10"}); err != nil {
 			return false, err
 		}
 	}
@@ -163,7 +195,7 @@ func TestRemoveDuplicatesJudgesAgainWhenAnotherRunMovedTheMark(t *testing.T) {
 	if got := runDedupe(t, store, "n1", parameters, dedupeItems(4.0, 11.0, 12.0)); fmt.Sprint(got) != "[11 12]" {
 		t.Fatalf("kept %v, want only what is above the other run's 10", got)
 	}
-	if mark, _, _ := store.LoadDedupeMark(context.Background(), repository.TenantScope{ID: "tenant-a"}, "wf-1", "node:n1", "incremental"); mark != "12" {
+	if mark, _, _ := store.LoadDedupeMark(context.Background(), repository.TenantScope{ID: "tenant-a"}, "wf-1", "node:n1", "incremental"); mark.Value != "12" {
 		t.Fatalf("mark = %q, want 12", mark)
 	}
 }

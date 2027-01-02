@@ -301,7 +301,7 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		context := expressionContext(item, input, request, index)
 		resolved, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		operation := textValue(resolved["operation"], redisOperationInfo)
 		required, known := redisRequiredText[operation]
@@ -310,7 +310,7 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		}
 		for _, key := range required {
 			if redisText(resolved, key) == "" {
-				return nil, fmt.Errorf("node %q: %s is required for the %s operation", ir.Name, key, operation)
+				return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %s is required for the %s operation", ir.Name, key, operation))
 			}
 			if label := redisKeyLabels[key]; label != "" && !workflow.KeepsOldResults(ir.Settings) {
 				if err := refuseSharedKey(ir.Parameters[key], redisText(resolved, key), label, context); err != nil {
@@ -345,7 +345,7 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		operation := textValue(parameters["operation"], redisOperationInfo)
 		produced, err := run.one(operation, parameters, items[index])
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %s: %w", ir.Name, operation, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %s: %w", ir.Name, operation, err))
 		}
 		output = append(output, produced...)
 		// Info describes the server, not an item: it is asked once however

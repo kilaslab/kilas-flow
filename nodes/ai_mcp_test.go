@@ -39,6 +39,8 @@ type mcpStubServer struct {
 	// slowTools names tools whose call sleeps before answering, to push a
 	// call over its time budget.
 	slowTools map[string]time.Duration
+	// answers are the whole content of a call, by the tool's name.
+	answers map[string][]map[string]any
 	// sseList serves tools/list as text/event-stream instead of plain JSON.
 	sseList bool
 	// tools replaces the listed tools, and pageSize lists them in pages.
@@ -168,6 +170,10 @@ func (stub *mcpStubServer) serve(w http.ResponseWriter, r *http.Request) {
 
 		if delay := stub.slowTools[name]; delay > 0 {
 			time.Sleep(delay)
+		}
+		if content, scripted := stub.answers[name]; scripted {
+			stub.writeResult(w, id, map[string]any{"content": content})
+			return
 		}
 		if name == "failing_tool" {
 			stub.writeResult(w, id, map[string]any{
@@ -494,6 +500,48 @@ func TestMCPClientToolCallErrorIsReportedToTheModel(t *testing.T) {
 	}
 }
 
+// What the model reads of an answer. A file that came beside a text was left
+// out, and the time and size limits were told as a deadline and as bad JSON.
+func TestMCPClientToolGivesTheWholeAnswerOrSaysWhatIsMissing(t *testing.T) {
+	t.Parallel()
+
+	stub := &mcpStubServer{
+		slowTools: map[string]time.Duration{"slow_tool": 400 * time.Millisecond},
+		answers: map[string][]map[string]any{
+			"read_file": {
+				{"type": "text", "text": "downloaded the file"},
+				{"type": "resource", "resource": map[string]any{"uri": "repo://README.md", "text": "# Title"}},
+				{"type": "image", "data": "aGk=", "mimeType": "image/png"},
+				{"type": "resource_link", "uri": "repo://LICENSE"},
+			},
+			"huge": {{"type": "text", "text": strings.Repeat("x", 5000)}},
+		},
+	}
+	server := startMCPStub(t, stub)
+	policy := localPolicy()
+	policy.MaxResponseBytes = 4096
+	agent := nodes.NewAgentExecutor(ai.NewLoopRuntime(), policy, nil)
+	call := func(name string) (string, error) {
+		tool, err := nodes.VectorStoreAnswerToolFromForTest(t.Context(), agent, workflow.IRNode{Name: "Agent"}, map[string]any{
+			"kind": "mcp", "name": name, "serverUrl": server.URL, "timeoutSeconds": 0.2,
+			"credentials": map[string]any{"httpBearerAuth": "cred-mcp"},
+		}, mcpToolRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tool.Invoke(t.Context(), json.RawMessage(`{}`))
+	}
+	want := "downloaded the file\nrepo://README.md\n# Title\n[A part of the answer that is no text is left out: image]\nLink: repo://LICENSE"
+	if answer, err := call("read_file"); err != nil || answer != want {
+		t.Errorf("answer = %q, %v, want %q", answer, err, want)
+	}
+	for name, want := range map[string]string{"huge": "larger than the 4096 bytes", "slow_tool": "did not answer within 200ms (raise Request timeout"} {
+		if _, err := call(name); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+}
+
 func TestMCPClientToolCallOverBudgetFailsTheCallNotTheRun(t *testing.T) {
 	t.Parallel()
 
@@ -557,6 +605,14 @@ func TestMCPClientToolExcludeListHidesTools(t *testing.T) {
 	// as missing from the server.
 	if got := strings.Join(names(map[string]any{"tools": "echo, get_weather", "excludeTools": "echo"}), ","); got != "get_weather" {
 		t.Errorf("exposed with both lists = %q, want get_weather", got)
+	}
+
+	// An expression may have given a list as well as text.
+	if got := strings.Join(names(map[string]any{"excludeTools": []any{"failing_tool", "slow_tool"}}), ","); got != "get_weather,echo" {
+		t.Errorf("exposed with a list hidden = %q, want get_weather,echo", got)
+	}
+	if got := strings.Join(names(map[string]any{"tools": []any{"echo"}}), ","); got != "echo" {
+		t.Errorf("exposed with a list = %q, want echo", got)
 	}
 
 	_, err := executor.Execute(context.Background(),

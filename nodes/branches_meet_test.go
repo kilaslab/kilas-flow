@@ -20,12 +20,15 @@ import (
 // meeting runs workflows whose branches meet again. Next to the real nodes it
 // has some of its own: mark writes its ID on every item, odd puts out the items
 // whose n is odd on yes and the others on no, fail refuses the odd ones, fixed
-// puts out one item whose n is 9, and pause suspends the run, which goes on from
+// puts out one item whose n is 9, down takes one from n, above sends what is over 0 to
+// yes and the others to no, and pause suspends the run, which goes on from
 // its stored checkpoint.
 type meeting struct {
 	t         *testing.T
 	catalog   *node.Registry
 	executors *engine.Registry
+	// before has a run go on from a checkpoint as it was written before Ways.
+	before bool
 }
 
 func newMeeting(t *testing.T) *meeting {
@@ -61,6 +64,25 @@ func newMeeting(t *testing.T) *meeting {
 			}
 			return output, nil
 		},
+		"test.down": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			output := make([]workflow.Item, 0, len(input["main"]))
+			for _, item := range input["main"] {
+				n, _ := item.JSON["n"].(float64)
+				output = append(output, workflow.Item{JSON: map[string]any{"n": n - 1}, Paired: item.Paired})
+			}
+			return workflow.NodeOutput{output}, nil
+		},
+		"test.above": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			output := workflow.NodeOutput{{}, {}}
+			for _, item := range input["main"] {
+				port := 1
+				if n, _ := item.JSON["n"].(float64); n > 0 {
+					port = 0
+				}
+				output[port] = append(output[port], item)
+			}
+			return output, nil
+		},
 		"test.fail": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 			for _, item := range input["main"] {
 				if n, _ := item.JSON["n"].(float64); int(n)%2 == 1 {
@@ -78,7 +100,7 @@ func newMeeting(t *testing.T) *meeting {
 	}
 	for id, executor := range own {
 		outputs := main
-		if id == "test.odd" {
+		if id == "test.odd" || id == "test.above" {
 			outputs = []workflow.Port{{Name: "yes", Kind: workflow.ConnectionMain}, {Name: "no", Kind: workflow.ConnectionMain}}
 		}
 		if err := bench.catalog.Register(node.Definition{Type: id, Version: workflow.V(1), DisplayName: id, Category: "Test",
@@ -109,6 +131,8 @@ func (bench *meeting) graph(wires ...string) workflow.Document {
 		{"compare", nodes.CompareDatasetsNodeType, map[string]any{"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "n", "field2": "n"}}},
 			"options": map[string]any{"skipFields": "by"}}},
 		{"odd", "test.odd", nil},
+		{"down", "test.down", nil},
+		{"above", "test.above", nil},
 		{"pause", "test.pause", nil},
 		{"fixed", "test.fixed", nil},
 		{"fail", "test.fail", nil},
@@ -203,6 +227,12 @@ func (bench *meeting) run(document workflow.Document, numbers ...any) []engine.N
 		if err := json.Unmarshal(suspended.Checkpoint, &checkpoint); err != nil {
 			bench.t.Fatalf("decode the checkpoint: %v", err)
 		}
+		if bench.before {
+			checkpoint.Ways = nil
+			for index := range checkpoint.Pending {
+				checkpoint.Pending[index].From = 0
+			}
+		}
 		request := request()
 		request.TriggerNodeID = checkpoint.TriggerNodeID
 		result, err = runner.Resume(context.Background(), ir, request, checkpoint, workflow.NodeOutput{checkpoint.Input["main"]})
@@ -270,6 +300,153 @@ func TestBranchesMeetWithoutTheArmNotTaken(t *testing.T) {
 				t.Errorf("%s put out %s, want %s", test.node, got, test.want)
 			}
 		})
+	}
+}
+
+// A node that two branches feed runs once for each, and a Merge behind it gets what
+// every one of those runs put out. It got the last one alone, and the items of the
+// other branch were gone without a word. A node that a loop went back to still
+// gives its last pass.
+func TestAMergeGetsEveryBranchThatANodeBeforeItRanFor(t *testing.T) {
+	bench := newMeeting(t)
+	parts := []string{"odd.yes>a", "odd.no>b", "a>x", "b>x"}
+	for _, test := range []struct {
+		name  string
+		wires []string
+		want  string
+	}{
+		{"right before it", []string{"x>merge.input1", "numbers>merge.input2", "merge>end"}, "[1:a>x>end 3:a>x>end 2:b>x>end 1:end 2:end 3:end]"},
+		{"a step further", []string{"x>y", "y>merge.input1", "numbers>merge.input2", "merge>end"}, "[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:end 2:end 3:end]"},
+		{"a pause after one of them", []string{"x>y", "y>merge.input1", "numbers>c", "c>pause", "pause>merge.input2", "merge>end"},
+			"[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:c>end 2:c>end 3:c>end]"},
+		{"a pause in each of them", []string{"x>pause", "pause>y", "y>merge.input1", "numbers>merge.input2", "merge>end"},
+			"[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:end 2:end 3:end]"},
+		{"one of them from a Merge", []string{"a>merge1.input1", "b>merge1.input2", "merge1>y", "numbers>c", "c>y", "y>merge2.input1", "numbers>merge2.input2", "merge2>end"},
+			"[1:c>y>end 2:c>y>end 3:c>y>end 1:a>y>end 3:a>y>end 2:b>y>end 1:end 2:end 3:end]"},
+		{"a loop that both start", []string{"x>loop", "loop.loop>c", "c>loop", "loop.done>y", "y>merge.input1", "numbers>merge.input2", "merge>end"},
+			"[1:a>x>c>y>end 3:a>x>c>y>end 2:b>x>c>y>end 1:end 2:end 3:end]"},
+		{"Compare Datasets", []string{"x>compare.input1", "numbers>odd2", "odd2.yes>compare.input2", "compare.onlyInA>end"}, "[2:b>x>end]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := bench.graph(append(append([]string{"start>numbers", "numbers>odd"}, parts...), test.wires...)...)
+			if got := outputs(bench.run(document, 1.0, 2.0, 3.0), "end", 0); got != test.want {
+				t.Errorf("the node after put out %s, want %s", got, test.want)
+			}
+		})
+	}
+	// Every batch of a loop has its own, and after the loop it is the last one's.
+	for _, test := range []struct {
+		name  string
+		wires []string
+		want  string
+	}{
+		{"in the loop", []string{"x>merge.input1", "loop.loop>merge.input2", "merge>loop", "loop.done>end"},
+			"[1:a>x>end 2:b>x>end 1:end 2:end 3:a>x>end 4:b>x>end 3:end 4:end]"},
+		{"after the loop", []string{"x>loop", "x>merge.input1", "loop.done>c", "c>merge.input2", "merge>end"},
+			"[3:a>x>end 4:b>x>end 1:a>x>c>end 2:b>x>c>end 3:a>x>c>end 4:b>x>c>end]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := batches(bench.graph(append(append([]string{"start>numbers", "numbers>loop", "loop.loop>odd"}, parts...), test.wires...)...), 2)
+			if got := outputs(bench.run(document, 1.0, 2.0, 3.0, 4.0), "end", 0); got != test.want {
+				t.Errorf("the node after put out %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// A run that waited while the server was updated has no ways in its checkpoint. It ends as
+// it would have before, and does not give a Merge anything twice: here, what is gone
+// back to until it is done.
+func TestARunParkedBeforeTheUpdateEndsAsItWouldHave(t *testing.T) {
+	bench := newMeeting(t)
+	bench.before = true
+	document := bench.graph("start>numbers", "numbers>down", "down>above", "above.yes>pause", "pause>down", "above.no>ready", "ready>merge.input1", "numbers>merge.input2", "merge>end")
+	if got, want := outputs(bench.run(document, 1.0, 2.0, 3.0), "merge", 0), "[0:ready 1 2 3]"; got != want {
+		t.Errorf("the Merge put out %s, want %s", got, want)
+	}
+}
+
+// However branches part and meet, every item reaches the end once by every way that
+// leads there. The cases above are single shapes; this draws them.
+func TestNoItemIsLostOnItsWayToAMerge(t *testing.T) {
+	bench := newMeeting(t)
+	for seed := range uint64(300) {
+		draw := rand.New(rand.NewPCG(seed, 7))
+		// What has come out of each port so far: every item with the nodes it went through.
+		arrived := map[string][]string{"numbers": {"1", "2", "3"}}
+		ports, wires := []string{"numbers"}, []string{"start>numbers"}
+		into := func(target string, most int) (items []string) {
+			for _, at := range draw.Perm(len(ports))[:min(len(ports), 1+draw.IntN(most))] {
+				wires = append(wires, ports[at]+">"+target)
+				items = append(items, arrived[ports[at]]...)
+			}
+			return items
+		}
+		through := func(id string, items []string) []string {
+			marked := make([]string, 0, len(items))
+			for _, item := range items {
+				separator := ">"
+				if !strings.Contains(item, ":") {
+					separator = ":"
+				}
+				marked = append(marked, item+separator+id)
+			}
+			return marked
+		}
+		for step := range 9 {
+			switch kind := draw.IntN(5); {
+			case kind == 0:
+				id := fmt.Sprintf("odd%d", step)
+				for _, item := range into(id, 1) {
+					port := id + ".no"
+					if item[0] != '2' {
+						port = id + ".yes"
+					}
+					arrived[port] = append(arrived[port], item)
+				}
+				ports = append(ports, id+".yes", id+".no")
+			case kind == 1 && len(ports) > 1:
+				id := fmt.Sprintf("merge%d", step)
+				arrived[id] = append(into(id+".input1", 2), into(id+".input2", 2)...)
+				ports = append(ports, id)
+			default:
+				id := string(rune('a' + step))
+				arrived[id] = through(id, into(id, 2))
+				ports = append(ports, id)
+			}
+		}
+		last := append(into("merge.input1", 3), into("merge.input2", 3)...)
+		wires = append(wires, "merge>end")
+		want := through("end", last)
+		var got []string
+		for _, run := range bench.run(bench.graph(wires...), 1.0, 2.0, 3.0) {
+			if run.NodeID == "end" {
+				for _, item := range run.Output[0] {
+					got = append(got, fmt.Sprintf("%v:%v", item.JSON["n"], item.JSON["by"]))
+				}
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("seed %d: the end got %d items, want %d\n%v\n%v\nof %v", seed, len(got), len(want), got, want, wires)
+		}
+	}
+}
+
+// Of several Merges that wait, the one that leads to the others runs first, also
+// over a step that leads to both.
+func TestAMergeWaitsForTheOneBeforeIt(t *testing.T) {
+	bench := newMeeting(t)
+	runs := bench.run(bench.graph("start>numbers", "numbers>merge1.input1", "numbers>a", "a>merge1.input2", "merge1>b", "b>c", "b>merge2.input1",
+		"numbers>merge2.input2", "merge2>c", "c>x", "numbers>x", "x>merge.input1", "numbers>merge.input2", "merge>end"), 1.0)
+	if got, want := ran(runs), "start numbers a x merge1 b c x merge2 c x merge end"; got != want {
+		t.Errorf("ran %s, want %s", got, want)
+	}
+	if got, want := outputs(runs, "merge2", 0), "[1:b 1:a>b 1]"; got != want {
+		t.Errorf("the second Merge put out %s, want %s", got, want)
 	}
 }
 
@@ -695,6 +872,54 @@ func TestBranchesMeetInNestedLoops(t *testing.T) {
 	runs = bench.run(document, 1.0, 2.0)
 	if got, want := outputs(runs, "merge1", 0), "[1:order>lines>a 1:order] [2:order>lines>a 2:order]"; got != want {
 		t.Errorf("the inner Merge put out %s, want %s", got, want)
+	}
+}
+
+// A loop that was left in the middle of a list begins with the next one it gets.
+// It took the new items for what came back, so they left by done without having
+// been through its body, and the rest of the old list went on in their place.
+// Apart from the test before this one, which has loops that come to their end.
+func TestALoopThatWasLeftBeginsAnew(t *testing.T) {
+	bench := newMeeting(t)
+	for _, test := range []struct {
+		name    string
+		wires   []string
+		numbers []any
+		// What its body got, and what came out at done.
+		body, done string
+	}{
+		// The next order comes although a line of this one failed.
+		{"by an error output", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>fail", "fail>loop2", "fail.error>loop", "loop2.done>loop"},
+			[]any{2.0, 1.0, 2.0}, "[20] [21] [10] [20] [21]", "[10]"},
+		{"by a step that dropped its items", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop.loop>x", "x>loop", "loop2.loop>odd", "odd.no>loop2"},
+			[]any{2.0, 1.0}, "[20] [21] [10]", "[10]"},
+		{"by a step that dropped its items, with a Merge", []string{"numbers>loop", "loop.loop>x", "x>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>odd",
+			"odd.no>a", "odd.no>merge.input1", "a>merge.input2", "merge>loop2"}, []any{2.0, 1.0}, "[20] [21] [10]", "[10 10:a]"},
+		{"with no loop around it", []string{"numbers>a", "numbers>b", "a>loop2", "b>loop2", "loop2.loop>odd", "odd.yes>loop2"}, []any{2.0, 1.0}, "[2:a] [2:b]", ""},
+		{"because it failed", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>a", "a>loop2", "loop2.error>loop", "loop2.done>loop"},
+			[]any{3.0, 1.0, 2.0}, "[30] [31] [10] [20] [21]", "[10:a] [20:a 21:a]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := bench.graph(append([]string{"start>numbers"}, test.wires...)...)
+			for index := range document.Nodes {
+				switch node := &document.Nodes[index]; node.ID {
+				case "lines":
+					node.Type = nodes.JSCodeNodeType
+					node.Parameters = map[string]any{"jsCode": "return $input.all().flatMap((item) => Array.from({ length: item.json.n }, (_, line) => ({ json: { n: item.json.n * 10 + line } })));"}
+				case "loop2":
+					node.Parameters = map[string]any{"maxIterations": 2.0}
+					if test.name == "because it failed" {
+						node.Settings = map[string]any{"onError": "continueErrorOutput"}
+					}
+				}
+			}
+			runs := bench.run(document, test.numbers...)
+			done := strings.Join(strings.Fields(strings.ReplaceAll(outputs(runs, "loop2", 0), "[]", "")), " ")
+			if body := outputs(runs, "loop2", 1); strings.Join(strings.Fields(strings.ReplaceAll(body, "[]", "")), " ") != test.body || done != test.done {
+				t.Errorf("the body got %s, want %s\ndone gave %s, want %s\nin %s", body, test.body, done, test.done, ran(runs))
+			}
+		})
 	}
 }
 

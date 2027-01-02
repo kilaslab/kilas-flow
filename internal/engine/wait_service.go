@@ -774,6 +774,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
 			ResumeFormURL: resume.formURL, questionSecret: resume.secret,
+			claims: service.claimsOf(record),
 		},
 		Workflow:    service.workflowContext(document),
 		Trigger:     triggerOf(document, record.TriggerNodeID),

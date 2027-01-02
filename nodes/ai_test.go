@@ -196,7 +196,7 @@ func TestChatModelNeedsNoCredentialButInventsNone(t *testing.T) {
 		for key, value := range test.parameters {
 			parameters[key] = value
 		}
-		err := test.definition.Validate(workflow.Node{Parameters: parameters, Credentials: withKey})
+		err := checkOnTheWayIn(test.definition.Validate, test.definition.ValidateNew, workflow.Node{Parameters: parameters, Credentials: withKey})
 		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
 			t.Errorf("%s %v: Validate() = %v, want %q", test.definition.Type, test.parameters, err, test.want)
 		}
@@ -1822,6 +1822,29 @@ func TestMemorySessionKeyIsResolvedPerItem(t *testing.T) {
 		if len(sessions[sessionID]) != 2 {
 			t.Errorf("session %q = %#v, want the item's own exchange", sessionID, sessions[sessionID])
 		}
+	}
+}
+
+// Two memory nodes named in another script each keep their own conversation. A node saved
+// before 0.2.0 goes on with the key its conversations are under.
+func TestMemoryNodesNamedInAnotherScriptKeepApart(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string]bool{}
+	for _, name := range []string{"記憶", "会話"} {
+		descriptor := memoryDescriptorFor(t, name, map[string]any{"sessionIdType": "fromInput", "sessionKey": "alice"})
+		for _, old := range []bool{false, true} {
+			descriptor["sharedKey"] = old
+			for key := range agentSessionsFor(t, descriptor, nil, workflow.Item{JSON: map[string]any{}}) {
+				if old != (key == "alice____") {
+					t.Errorf("%s, saved before 0.2.0 = %v: the conversation is under %q", name, old, key)
+				}
+				keys[key] = true
+			}
+		}
+	}
+	if len(keys) != 3 {
+		t.Errorf("keys = %v, want one for each node and the one they shared", keys)
 	}
 }
 

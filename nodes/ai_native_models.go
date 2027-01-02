@@ -116,7 +116,8 @@ func anthropicChatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
+		Validate:       validateProviderChatModel(provider),
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -258,7 +259,8 @@ func azureOpenAIChatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AzureOpenAIChatModelExecutorID,
-		Validate:       withModelOptionChecks(validateAzureOpenAIChatModel),
+		Validate:       validateAzureOpenAIChatModel,
+		ValidateNew:    checkModelOptions,
 	}
 }
 

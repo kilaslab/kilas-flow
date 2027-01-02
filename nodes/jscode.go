@@ -82,6 +82,7 @@ func jsCodeNode() node.Definition {
 		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing. " + looseDates),
 		ExecutorID:     JSCodeExecutorID,
 		Validate:       validateJSCodeConfiguration,
+		ValidateNew:    checkTimeoutSeconds("scriptTimeoutSeconds"),
 		// The body sees its whole batch, so the runner must never split it
 		// into one-item calls, not even to tolerate failures item by item.
 		WholeBatch: true,
@@ -100,9 +101,6 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 	}
 	mode := textParameter(n.Parameters, "mode")
 	if err := checkCodeMode(mode); err != nil {
-		return err
-	}
-	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
 		return err
 	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))

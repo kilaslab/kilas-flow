@@ -195,7 +195,7 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 	for index, item := range items {
 		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced = append(produced, outputs...)
 		ends = append(ends, len(produced))
@@ -518,7 +518,7 @@ func (request Request) target() (*url.URL, error) {
 		return nil, fmt.Errorf("routing produced an unusable URL %q: %w", joined, err)
 	}
 	if len(request.Query) > 0 {
-		query := target.Query()
+		query := safehttp.Query(target.RawQuery)
 		for key, value := range request.Query {
 			query.Set(key, stringOf(value))
 		}

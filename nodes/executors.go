@@ -419,11 +419,11 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		scope := expressionContext(item, input, request, index)
 		resolved, err := expression.Resolve(node.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", node.Name, request.ItemOffset+index+1, err)
 		}
 		built, err := setItem(ctx, node, resolved, item, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", node.Name, request.ItemOffset+index+1, err)
 		}
 		if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
@@ -711,15 +711,15 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		scope := comparisonContext(item, input, request, index)
 		resolved, err := expression.Resolve(node.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", node.Name, request.ItemOffset+index+1, err)
 		}
 		filter, err := readFilter(resolved["conditions"], item)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("node %q: item %d: %w", node.Name, request.ItemOffset+index+1, err)
 		}
 		matched, err := filterPasses(ctx, filter, &scope, node.Settings)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", node.Name, request.ItemOffset+index+1, err)
 		}
 		routed := passItem(item)
 		if routed.Paired == nil {

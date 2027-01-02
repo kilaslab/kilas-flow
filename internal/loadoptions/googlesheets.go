@@ -51,7 +51,7 @@ var (
 )
 
 var (
-	spreadsheetLink = regexp.MustCompile(`/spreadsheets/d/([A-Za-z0-9_-]+)`)
+	spreadsheetLink = regexp.MustCompile(`/spreadsheets/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]+)`)
 	spreadsheetID   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	gidInText       = regexp.MustCompile(`(?:^|[#?&])gid=([0-9]+)`)
 )
@@ -280,7 +280,7 @@ type spreadsheetTab struct {
 // spreadsheetTabs reads a spreadsheet's tab list. ok is false, with a reason
 // the picker can show, when Google would not say.
 func spreadsheetTabs(ctx context.Context, google googleReader, scope Scope, documentID string) (tabs []spreadsheetTab, reason string, err error) {
-	query := url.Values{"fields": []string{"sheets.properties(sheetId,title)"}}
+	query := url.Values{"fields": []string{"sheets.properties(sheetId,title,sheetType)"}}
 	body, status, err := googleGet(ctx, google, scope, googleSheetsBase+"/spreadsheets/"+url.PathEscape(documentID), query)
 	if err != nil {
 		return nil, "", err
@@ -293,6 +293,7 @@ func spreadsheetTabs(ctx context.Context, google googleReader, scope Scope, docu
 			Properties struct {
 				SheetID int64  `json:"sheetId"`
 				Title   string `json:"title"`
+				Type    string `json:"sheetType"`
 			} `json:"properties"`
 		} `json:"sheets"`
 	}
@@ -300,6 +301,10 @@ func spreadsheetTabs(ctx context.Context, google googleReader, scope Scope, docu
 		return nil, "", fmt.Errorf("Google's list of tabs was not JSON")
 	}
 	for _, sheet := range payload.Sheets {
+		if sheet.Properties.Type == "OBJECT" {
+			// A chart on a tab of its own has no cells to read or write.
+			continue
+		}
 		tabs = append(tabs, spreadsheetTab{gid: sheet.Properties.SheetID, title: sheet.Properties.Title})
 	}
 	return tabs, "", nil

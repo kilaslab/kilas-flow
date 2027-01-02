@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -228,8 +229,15 @@ func youTubeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if resource == "" {
 		resource = youTubeDefaultResource
 	}
-	if operation, isText := parameters["operation"].(string); isText && operation == youTubeDefaultOperation[resource] {
-		delete(parameters, "operation")
+	if operation, isText := parameters["operation"].(string); isText {
+		if youTubeOperations[resource][operation] {
+			read := map[string]map[string]bool{"filters": nil, "options": nil, "updateFields": nil}
+			maps.Copy(read, youTubeCollections[resource][operation])
+			keepRead(parameters, nil, read)
+		}
+		if operation == youTubeDefaultOperation[resource] {
+			delete(parameters, "operation")
+		}
 	}
 	if resource == youTubeDefaultResource {
 		delete(parameters, "resource")
@@ -255,6 +263,14 @@ func youTubeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	var lossy []Lossy
 	if fields, isMap := parameters["updateFields"].(map[string]any); isMap && resource == "video" {
+		for _, key := range youTubeUpdateSwitches {
+			if fields[key] == false {
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: "updateFields." + key,
+					Reason: "this switches the setting off on YouTube; n8n's YouTube node sends it only when it is on, so the video keeps what it has",
+				})
+			}
+		}
 		if _, present := fields["onBehalfOfContentOwner"]; present {
 			lossy = append(lossy, Lossy{
 				Severity: SeverityLossy, Field: "updateFields.onBehalfOfContentOwner",

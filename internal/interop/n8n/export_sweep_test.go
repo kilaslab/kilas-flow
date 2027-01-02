@@ -78,6 +78,81 @@ func TestNoExportLosesAFieldInSilence(t *testing.T) {
 	}
 }
 
+// A node of every type comes back from its own export as the same type, for each
+// of its operations and with each option of its form set, and as one the node
+// accepts when it accepted the first. It is not part of the sweeps above, which
+// look at the file alone and at nodes without the defaults the editor stores.
+func TestEveryNodeComesBackFromItsExport(t *testing.T) {
+	t.Parallel()
+	catalogue := registry(t)
+	// A node of an installed pack, which n8n does not have.
+	pack, _ := catalogue.Get("kilasflow.noOp", workflow.V(1))
+	pack.Type = "pack.acme.crm"
+	if err := catalogue.RegisterFrom(node.SourcePack, pack); err != nil {
+		t.Fatal(err)
+	}
+	for _, definition := range catalogue.List() {
+		stored := map[string]any{}
+		for _, parameter := range definition.Parameters {
+			if stored[parameter.Key] = parameter.Initial; parameter.Initial == nil {
+				stored[parameter.Key] = parameter.Default
+			}
+		}
+		for _, chosen := range selectorChoices(definition) {
+			if !offeredTogether(definition, chosen) {
+				continue
+			}
+			parameters := maps.Clone(stored)
+			maps.Copy(parameters, filledParameters(definition, chosen))
+			comeBack := func(set string, parameters map[string]any) {
+				held := asJSON(t, parameters)
+				exported, lossy := exportOf(t, catalogue, workflow.Node{ID: "a", Name: "N", Type: definition.Type, TypeVersion: definition.Version, Parameters: parameters})
+				if asJSON(t, parameters) != held {
+					t.Errorf("%s %v %s: the export changed the node itself", definition.Type, chosen, set)
+				}
+				payload, err := json.Marshal(n8n.Document{Nodes: []n8n.Node{exported}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := n8n.Import(payload, catalogue)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if back := result.Document.Nodes[0]; back.Type != definition.Type && !slices.Contains(comesBackAsAnother[definition.Type], set) {
+					t.Errorf("%s %v %s comes back as %s: %s\nexport report: %v", definition.Type, chosen, set, back.Type, back.Parameters["reason"], lossy)
+				}
+			}
+			comeBack("", parameters)
+			for _, parameter := range definition.Parameters {
+				if parameter.Kind != property.KindCollection || !property.VisibleProperty(parameter, parameters, definition.Version.String()) {
+					continue
+				}
+				for _, field := range parameter.Fields {
+					for _, value := range otherValues(field) {
+						comeBack(parameter.Key+"."+field.Key, with(parameters, parameter.Key, map[string]any{field.Key: value}))
+					}
+				}
+			}
+		}
+	}
+}
+
+// comesBackAsAnother are the settings with which the import refuses what the
+// node here does not run either, or what the export report says n8n cannot do.
+var comesBackAsAnother = map[string][]string{
+	// Sent through a webhook, and this is a bot's.
+	"kilasflow.discord": {"", "options.avatar_url", "options.flags", "options.message_reference", "options.tts", "options.username"},
+	// The delimiter and the detail of this test are none.
+	"kilasflow.extractFromFile": {""}, "kilasflow.reddit": {""},
+	// Python is an experiment, and off on the server of this test.
+	"kilasflow.pyCode":           {""},
+	"kilasflow.kilasflow":        {"filters.status"},
+	"kilasflow.microsoftOutlook": {"additionalFields.bodyContentType"},
+	"kilasflow.notion":           {"options.downloadFiles", "options.sort"},
+	// Each category is an output, so an expression for them runs nowhere.
+	"kilasflow.sentimentAnalysis": {"options.categories"},
+}
+
 // filled is what a text of each field starts with, and its key what it ends in.
 const filled = "written_in_"
 
@@ -114,10 +189,8 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.chainLlm":       {"passthroughBinaryImages"},
 	"kilasflow.dateTime":       {"locale"},
 	"kilasflow.dateTimeTool":   {"locale"},
-	// Only where the node works out the format by itself, which n8n's asks for.
-	"kilasflow.extractFromFile": {"destinationKey"},
-	"kilasflow.formTrigger":     {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":    {"options.maxRetries"},
+	"kilasflow.formTrigger":    {"formMethods", "options.allowedOrigins"},
+	"kilasflow.googleGemini":   {"options.maxRetries", "options.timeout"},
 	// n8n's tool has no such settings.
 	"kilasflow.httpTool": {
 		"followRedirects", "fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",
@@ -137,12 +210,11 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.outputParser": {"maxRetries"},
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.postgresTool": {"maxRows", "statementTimeoutSeconds"},
-	"kilasflow.vectorStore":  {"indexType"},
-	// Only where documents are put in: a search has it in n8n too.
-	"kilasflow.vectorStorePGVector": {"distanceStrategy"},
-	"kilasflow.webhook":             {"deliveryIdHeader", "triggerFilter"},
-	"kilasflow.whatsApp":            {"mediaPropertyName"},
-	"pack.wahaTrigger":              {"triggerFilter"},
+	// n8n's write the description themselves.
+	"kilasflow.serpApiTool": {"toolDescription"}, "kilasflow.wikipediaTool": {"language", "toolDescription"},
+	"kilasflow.vectorStore": {"indexType"},
+	"kilasflow.webhook":     {"deliveryIdHeader", "triggerFilter"},
+	"pack.wahaTrigger":      {"triggerFilter"},
 }
 
 // Every setting of every node type, changed alone from what it was, makes the
@@ -150,7 +222,7 @@ var leftToTheReport = map[string][]string{
 func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 	t.Parallel()
 	catalogue := registry(t)
-	reported := map[string][]string{}
+	reported, written := map[string][]string{}, map[string]bool{}
 	for _, definition := range catalogue.List() {
 		version := definition.Version.String()
 		for _, chosen := range selectorChoices(definition) {
@@ -170,6 +242,9 @@ func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 					return
 				}
 				after, said := export(changed)
+				if !reflect.DeepEqual(before, after) {
+					written[definition.Type+" "+field] = true
+				}
 				for _, loss := range said {
 					if loss.Field == field && strings.Contains(loss.Reason, "was not written to the n8n node; set it there") && !slices.Contains(reported[definition.Type], field) {
 						reported[definition.Type] = append(reported[definition.Type], field)
@@ -202,8 +277,14 @@ func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 			}
 		}
 	}
-	for _, fields := range reported {
-		slices.Sort(fields)
+	for nodeType, fields := range reported {
+		// One that another operation writes is left out where it is not read.
+		fields = slices.DeleteFunc(fields, func(field string) bool { return written[nodeType+" "+field] })
+		if slices.Sort(fields); len(fields) == 0 {
+			delete(reported, nodeType)
+		} else {
+			reported[nodeType] = fields
+		}
 	}
 	if !reflect.DeepEqual(reported, leftToTheReport) {
 		encoded, _ := json.MarshalIndent(reported, "", " ")
@@ -240,6 +321,8 @@ var changesNothing = map[string][]string{
 	"kilasflow.foreignCode": {"language", "mode", "jsCode", "pythonCode"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// The mode says what the store does, and a transaction's values are in its statements.
 	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
+	// A node of n8n's that is none here, as it came.
+	"kilasflow.unsupported": {"originalTypeVersion"},
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.datastoreTool": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
@@ -274,11 +357,11 @@ func otherValues(field node.PropertyDefinition) []any {
 	case node.PropertyBoolean:
 		return []any{field.Default != true}
 	case node.PropertyNumber:
-		return []any{7.0}
+		return []any{7.0, map[string]any{"mode": "expression", "value": "{{ $json.other_" + field.Key + " }}"}}
 	case node.PropertyJSON:
 		return []any{`{"other_` + field.Key + `":1}`}
 	case node.PropertyString, property.KindResourceLocator:
-		return []any{"other_" + field.Key}
+		return []any{"other_" + field.Key, map[string]any{"mode": "expression", "value": "{{ $json.other_" + field.Key + " }}"}}
 	case property.KindDateTime:
 		return []any{"2026-03-01T09:00:00"}
 	case property.KindKeyValue:

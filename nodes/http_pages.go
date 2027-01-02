@@ -720,7 +720,7 @@ func (page *httpPage) sent(address string, request *http.Request, body any) {
 	for name, values := range request.Header {
 		headers[strings.ToLower(name)] = strings.Join(values, ", ")
 	}
-	page.shown = map[string]any{"url": address, "method": request.Method, "qs": firstValues(safehttp.Query(request.URL)), "headers": headers, "body": body}
+	page.shown = map[string]any{"url": address, "method": request.Method, "qs": firstValues(safehttp.Query(request.URL.RawQuery)), "headers": headers, "body": body}
 }
 
 // firstValues is a query or a form as an object.
