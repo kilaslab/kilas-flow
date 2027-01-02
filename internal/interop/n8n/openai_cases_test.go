@@ -229,3 +229,15 @@ func TestTheGeminiNodesSettingsGoBack(t *testing.T) {
 		t.Errorf("a version 2 message goes out with %+v, want where its answer is now", exported.Lossy)
 	}
 }
+
+// A chat model that names none runs another model here than in n8n, whose own default
+// moves with its version. The report has to say so.
+func TestAnOpenAIChatModelWithoutAModelIsNamedInTheReport(t *testing.T) {
+	model, own := importOne(t, "@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"options":{}}`)
+	if len(own.Unsupported) != 1 || own.Unsupported[0].Field != "model" || !strings.Contains(own.Unsupported[0].Reason, "gpt-5-mini") {
+		t.Errorf("issues = %+v with the model %v, want the model that it runs", own.Unsupported, model.Parameters["model"])
+	}
+	if _, named := importOne(t, "@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"list","value":"gpt-5-mini"},"options":{}}`); len(named.Unsupported) != 0 {
+		t.Errorf("a model that is named gives %+v", named.Unsupported)
+	}
+}
