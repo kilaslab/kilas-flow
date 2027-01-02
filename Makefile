@@ -198,7 +198,7 @@ goja-test: ## Test the JavaScript engine in third_party/goja, with the ECMAScrip
 python-test: ## Test the Python interpreter in third_party/go-python, and audit its memory accesses
 	cd third_party/go-python && $(GO) vet . ./internal ./audit && $(GO) test ./... && $(GO) run ./audit
 	CGO_ENABLED=0 $(GO) test -count=1 ./internal/pyrun ./internal/pysource
-	CGO_ENABLED=0 $(GO) test -count=1 -run 'Python|ConfinedWorker' ./internal/jsworker
+	CGO_ENABLED=0 $(GO) test -count=1 -run 'Python|ConfinedWorker' ./internal/jsworker ./cmd/kilasflow
 
 .PHONY: web-test
 web-test: ## Run the frontend test suite

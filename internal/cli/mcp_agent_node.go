@@ -20,7 +20,7 @@ import (
 // agentNode renders one definition. A key it does not know is dropped: the
 // definition's owner is the editor, and `node describe` still has it whole.
 func agentNode(definition map[string]any) map[string]any {
-	node := keep(definition, "type", "version", "displayName", "description", "inputs", "outputs", "credentials", "unavailable")
+	node := keep(definition, "type", "version", "displayName", "description", "inputs", "outputs", "credentials", "unavailable", "trial")
 	node["parameters"] = agentParameters(definition["parameters"])
 	if definition["portsFromParameters"] == true {
 		node["ports"] = "These inputs and outputs are those of a node with nothing set. Yours depend on its parameters, for example one output per rule, " +

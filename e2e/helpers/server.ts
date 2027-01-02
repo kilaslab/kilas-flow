@@ -32,6 +32,9 @@ export interface E2EServerOptions {
 	codingAgent?: string;
 	// Lets Execute Command run though nobody signs in, with a folder for files.
 	commands?: boolean;
+	// Switches Python on. It runs only where the kernel confines its workers: CI
+	// allows that, and elsewhere the node says why it does not run.
+	python?: boolean;
 	// Lets an app connect to /mcp with a sign-in, which needs the address that
 	// people type. Goes with signIn: such a server has accounts.
 	connectedApps?: boolean;
@@ -137,6 +140,7 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 						KILASFLOW_FILES_ROOT: join(dataDir, 'files')
 					}
 				: {}),
+			...(options.python ? { KILASFLOW_CODE_PYTHON_ENABLED: 'true' } : {}),
 			...(options.connectedApps
 				? { KILASFLOW_MCP_OAUTH: 'true', KILASFLOW_SERVER_PUBLIC_URL: baseURL }
 				: {}),

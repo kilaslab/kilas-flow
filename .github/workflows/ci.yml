@@ -700,6 +700,10 @@ jobs:
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
 
+      # Python runs only in a worker that the kernel confines wholly, and Ubuntu keeps
+      # user namespaces from programs it does not know.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # Builds once in global-setup, then boots one isolated instance per
       # test — the same command a laptop runs. global-setup writes only
       # gitignored output, so running the suite no longer leaves the checkout

@@ -27,6 +27,8 @@
 	"canvas_picker_title_trigger": "Pilih trigger",
 	"canvas_picker_title_connected": "Tambah langkah tersambung",
 	"canvas_picker_title_replace": "Ganti node",
+	"canvas_trial_badge": "Percobaan",
+	"canvas_picker_trial_off": "{name} tidak aktif. {reason}",
 	"canvas_picker_suggested": "Disarankan",
 	"canvas_picker_parts": "Komponen {category}",
 	"canvas_picker_close_aria": "Tutup pemilih node",

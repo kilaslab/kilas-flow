@@ -53,8 +53,9 @@ A coding agent can read these pages as [`llms.txt`](/llms.txt).
   call ends after 24 hours. A workflow that another one waits for cannot wait itself.
 - **Results go to one address per tenant.** KilasFlow can [post an
   event](/guides/get-notified/) to your backend when a run ends.
-- **No Python.** An imported Python step is kept, so you can rewrite it in
-  JavaScript. Go steps need a Go toolchain, which the Docker image does not have.
+- **Python is an experiment.** It is [off by default](/guides/code-python/) and has no
+  packages from pip. While it is off, an imported Python step is kept, so you can rewrite it
+  in JavaScript. Go steps need a Go toolchain, which the Docker image does not have.
 - **Version 0.x.** A release can change how something works. The
   [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) lists
   every change you could notice.

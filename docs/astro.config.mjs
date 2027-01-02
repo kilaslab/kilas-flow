@@ -72,6 +72,7 @@ const sidebar = [
 			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'Transactions', slug: 'guides/transactions' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
+			{ label: 'Python code', slug: 'guides/code-python' },
 			{ label: 'Ask a person and wait', slug: 'guides/ask-a-person' },
 			{ label: 'AI agents', slug: 'guides/ai-agents' },
 			{ label: 'Vector search', slug: 'guides/vector-search' },

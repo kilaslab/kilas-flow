@@ -345,6 +345,7 @@ Do one of these if you run code you don't trust:
   cannot start a worker as that user.
 
 [Safety boundaries](/concepts/safety-boundaries/#what-confines-a-worker) lists the layers.
+[Python](/guides/code-python/#switch-it-on) needs all of them, or it does not run.
 
 ## Optional parts
 
