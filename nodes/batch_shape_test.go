@@ -23,6 +23,7 @@ var batchShapedNodes = map[string]string{
 	nodes.RemoveDuplicatesNodeType:   "compares items with each other",
 	nodes.SortNodeType:               "orders the batch",
 	nodes.JSCodeNodeType:             "the body sees $input.all()",
+	nodes.PyCodeNodeType:             "the body sees _items",
 	nodes.ForeignCodeNodeType:        "the body sees the whole batch",
 	nodes.RespondNodeType:            "answers the caller once, with the first item or all of them",
 	nodes.CodeNodeType:               "runs once for all items by default",

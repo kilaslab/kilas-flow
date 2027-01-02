@@ -4,6 +4,8 @@ import json as _json
 
 _SHELL = "def __code__(_items, _item, _itemIndex, _input, _json, _binary):\n pass\n"
 _SOURCE = "<code>"
+_OLDER = {"_node", "_now", "_today", "_workflow", "_execution", "_prevNode", "_vars", "_env", "_jmespath",
+          "_getWorkflowStaticData", "_runIndex", "_secrets", "_query"}
 
 
 class _Record(dict):
@@ -149,6 +151,8 @@ def _failure(error, item):
             text = "this Python was built without the module %r" % module.lstrip("_")
         else:
             text = "there is no module %r here: this Python has its standard library and no packages from pip" % module
+    if isinstance(error, NameError) and error.name in _OLDER:
+        text = "%s is a name of n8n's older Python; code here gets _items, or _item when it runs once for each item" % error.name
     if isinstance(error, SystemExit):
         text = "the code left with sys.exit() or exit(); use return"
     return {"kind": "script", "script": {"Name": name, "Message": text[:10000], "Line": _line(error), "ItemIndex": item}}

@@ -39,6 +39,9 @@ type Problem struct {
 	What string
 	// Line is the line it is on, counted from 1.
 	Line int
+	// Certain says that the code cannot run. A name is not certain: the code may make
+	// it in a way that is not seen here.
+	Certain bool
 }
 
 // n8nNames are the names n8n gave code in its older Python, and has no more, that are
@@ -54,25 +57,25 @@ var n8nNames = map[string]string{
 func Problems(source string) []Problem {
 	var found []Problem
 	seen := map[string]bool{}
-	note := func(what string, line int) {
-		if !seen[what] {
-			seen[what] = true
-			found = append(found, Problem{What: what, Line: line})
+	note := func(problem Problem) {
+		if !seen[problem.What] {
+			seen[problem.What] = true
+			found = append(found, problem)
 		}
 	}
 	for _, statement := range statements(source) {
 		if !statement.indented {
 			for _, name := range imports(statement.words) {
 				if has, known := standard()[name]; !known {
-					note("imports "+name+", a package from outside Python's standard library", statement.line)
+					note(Problem{What: "imports " + name + ", a package from outside Python's standard library", Line: statement.line, Certain: true})
 				} else if !has {
-					note("imports "+name+", which Python here was built without", statement.line)
+					note(Problem{What: "imports " + name + ", a part of Python that is left out here", Line: statement.line, Certain: true})
 				}
 			}
 		}
 		for index, word := range statement.words {
 			if what := n8nNames[word.text]; what != "" && !(index > 0 && statement.words[index-1].text == ".") && !assigned(source, word.text) {
-				note("uses "+word.text+", n8n's older name for "+what, word.line)
+				note(Problem{What: "uses " + word.text + ", n8n's older name for " + what, Line: word.line})
 			}
 		}
 	}

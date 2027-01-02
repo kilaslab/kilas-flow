@@ -9,7 +9,7 @@ func TestProblems(t *testing.T) {
 	for _, test := range []struct{ name, source, want string }{
 		{"nothing wrong", "import json, re\nfrom datetime import (\n  date,\n  time as t,\n)\nreturn _items", ""},
 		{"packages", "import pandas as pd, json, numpy.linalg\nfrom bs4 import BeautifulSoup", "imports pandas@1 imports numpy@1 imports bs4@2"},
-		{"a module left out", "x = 1\nimport zlib; import ssl", "imports zlib, which Python here was built without@2 imports ssl, which Python here was built without@2"},
+		{"a module left out", "x = 1\nimport zlib; import ssl", "imports zlib, a part of Python that is left out here@2 imports ssl, a part of Python that is left out here@2"},
 		{"over a continued line", "import json, \\\n  requests", "imports requests@1"},
 		{"an answer to it is there", "try:\n  import orjson as json\nexcept ImportError:\n  import json\ndef f():\n\timport pandas", ""},
 		{"only text and comments", "# import pandas\nx = 'import pandas'\ny = \"\"\"\nimport pandas\n_node\n\"\"\"\nz = f'{_node}' + r'\\'\nreturn {'import': 1, 'from': '_now'}", ""},

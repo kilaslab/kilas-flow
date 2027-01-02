@@ -189,6 +189,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
+		PyCodeExecutorID:                 &PyCodeExecutor{runner: settings.pyRunner, catalog: settings.nodeCatalog, off: settings.pyOff},
 		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy, agent),
 		ExecuteCommandExecutorID:         NewExecuteCommandExecutor(settings.commands),
 		AgentSkillExecutorID:             engine.ExecutorFunc(executeAgentSkill),
@@ -237,6 +238,10 @@ type executorSettings struct {
 	// this process.
 	jsRunner   jsrun.Engine
 	jsDisabled string
+	// pyRunner runs the Python Code node, and pyOff is why it does not. A nil
+	// runner refuses every run.
+	pyRunner jsrun.Engine
+	pyOff    string
 	// nodeCatalog is where the agent finds a tool form's base node: its
 	// executor and its credential order. Nil leaves tool forms refusing with
 	// that reason.
@@ -291,6 +296,18 @@ func WithJSRunner(runner jsrun.Engine) ExecutorOption {
 // with reason, which the node catalogue also shows.
 func WithoutJavaScript(reason string) ExecutorOption {
 	return func(settings *executorSettings) { settings.jsDisabled = reason }
+}
+
+// WithPython hands the Python Code node its worker pool. Without it the node
+// refuses every run.
+func WithPython(runner jsrun.Engine) ExecutorOption {
+	return func(settings *executorSettings) { settings.pyRunner = runner }
+}
+
+// WithoutPython is why the Python Code node does not run, which the node
+// catalogue shows too.
+func WithoutPython(reason string) ExecutorOption {
+	return func(settings *executorSettings) { settings.pyOff = reason }
 }
 
 // jsCodeExecutorOf binds the JavaScript Code node to the deployment's

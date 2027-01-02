@@ -1544,6 +1544,53 @@ server logs once which it got. Zero means unset.
 The group every JavaScript worker process runs
 as, set together with javascript_worker_uid. Zero means unset.
 
+### code.python_enabled
+
+`KILASFLOW_CODE_PYTHON_ENABLED` (bool). Default: `false`.
+
+Runs Python Code nodes, including the ones imported from
+n8n. It is an experiment: what it can do may still change. Python has its
+standard library, and no pip, network, files or threads. It is there for the
+server's own workspace alone, never for another tenant or an embed
+session. It runs on Linux only, and only where the kernel grants a worker
+every layer of confinement, as javascript_engine: node does, so not in a
+container under Docker's default seccomp profile. Where it cannot run, the
+server starts without it and says why in its log and on the node. Turned
+off, it costs no memory, and an imported Python node is kept as it is,
+without running.
+
+### code.python_timeout
+
+`KILASFLOW_CODE_PYTHON_TIMEOUT` (duration). Default: `10s`.
+
+Bounds the running time of the code in one Python Code
+node run. A node's own time limit may lower it, never raise it. At most
+5m.
+
+### code.python_memory_mb
+
+`KILASFLOW_CODE_PYTHON_MEMORY_MB` (integer). Default: `0`.
+
+The memory, in MiB, that the code of one Python Code
+node may fill, from 64 to 2048; the interpreter takes about 20 of it.
+Code that needs more is stopped with a memory-limit error. Budget up to
+python_max_concurrent workers of this size. Zero means 512, or half the
+container's memory limit where that is less.
+
+### code.python_max_concurrent
+
+`KILASFLOW_CODE_PYTHON_MAX_CONCURRENT` (integer). Default: `0`.
+
+Bounds how many Python Code nodes run at once, and
+so how many worker processes run them; more wait their turn. Zero means
+one per CPU, and in a container with a memory limit no more than one per
+128 MiB of it.
+
+Python workers run as javascript_worker_uid and javascript_worker_gid
+where those are set, and the javascript_max_input_bytes,
+javascript_max_output_bytes and javascript_max_console_bytes limits hold
+for Python too.
+
 ## ai
 
 This section holds the deployment decisions the AI nodes need.
