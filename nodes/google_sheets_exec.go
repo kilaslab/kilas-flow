@@ -563,6 +563,10 @@ func clonePaired(origin *workflow.PairedItem) *workflow.PairedItem {
 type sheetsFilter struct {
 	column string
 	value  string
+	// nothing is a value that an expression did not find, such as a field the item
+	// does not have. No row has it: read as empty text it would be every row whose
+	// cell is empty, and a customer looked up without an address is not one of those.
+	nothing bool
 }
 
 func (run *sheetsRun) readAll(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
@@ -767,7 +771,8 @@ func readFilters(raw any) []sheetsFilter {
 		if column == "" {
 			continue
 		}
-		filters = append(filters, sheetsFilter{column: column, value: sheetsCellText(fields["lookupValue"])})
+		value, set := fields["lookupValue"]
+		filters = append(filters, sheetsFilter{column: column, value: sheetsCellText(value), nothing: set && value == nil})
 	}
 	return filters
 }
@@ -777,6 +782,9 @@ func readFilters(raw any) []sheetsFilter {
 // the first row found at all. AND walks the rows once.
 func matchFilters(candidates []map[string]any, filters []sheetsFilter, anyOf, firstOnly bool) []map[string]any {
 	matches := func(candidate map[string]any, filter sheetsFilter) bool {
+		if filter.nothing {
+			return false
+		}
 		if checked, isBool := candidate[filter.column].(bool); isBool {
 			// A checkbox reads TRUE in the sheet and true here.
 			return strings.EqualFold(filter.value, strconv.FormatBool(checked))
