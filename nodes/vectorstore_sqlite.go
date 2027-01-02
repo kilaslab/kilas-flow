@@ -49,6 +49,9 @@ const sqliteVectorScanPage = 256
 // collection, which insert's Clear Store option needs.
 type VectorCollectionClearer interface {
 	ClearCollection(ctx context.Context, tenant, collection string) error
+	// checkShape is asked first: a collection that cannot be stored again is
+	// not cleared.
+	checkShape(dimension int, distance, indexType string) error
 }
 
 // SQLiteVectorStore is the VectorStore over the install's own SQLite
@@ -115,6 +118,20 @@ func (store *SQLiteVectorStore) existingCollection(ctx context.Context, tenant, 
 	return collection, nil
 }
 
+// checkShape reports a collection this store cannot hold.
+func (store *SQLiteVectorStore) checkShape(dimension int, distance, indexType string) error {
+	if dimension <= 0 {
+		return fmt.Errorf("dimension must be a positive number")
+	}
+	if err := checkVectorDistance(distance); err != nil {
+		return err
+	}
+	if distance != VectorDistanceCosine {
+		return fmt.Errorf("the vector store on SQLite searches by %s distance only, not %s; PostgreSQL with pgvector offers the other distances", VectorDistanceCosine, distance)
+	}
+	return checkVectorIndexType(indexType)
+}
+
 // EnsureCollection implements VectorStore. The dimension is recorded with the
 // collection and every later insert and search is checked against it. Any
 // positive dimension is accepted, because nothing here is indexed by width.
@@ -127,16 +144,7 @@ func (store *SQLiteVectorStore) EnsureCollection(ctx context.Context, tenant, na
 	if strings.TrimSpace(name) == "" {
 		return VectorCollection{}, fmt.Errorf("collection is required")
 	}
-	if dimension <= 0 {
-		return VectorCollection{}, fmt.Errorf("dimension must be a positive number")
-	}
-	if err := checkVectorDistance(distance); err != nil {
-		return VectorCollection{}, err
-	}
-	if distance != VectorDistanceCosine {
-		return VectorCollection{}, fmt.Errorf("the vector store on SQLite searches by %s distance only, not %s; PostgreSQL with pgvector offers the other distances", VectorDistanceCosine, distance)
-	}
-	if err := checkVectorIndexType(indexType); err != nil {
+	if err := store.checkShape(dimension, distance, indexType); err != nil {
 		return VectorCollection{}, err
 	}
 	match := func(collection VectorCollection) (VectorCollection, error) {

@@ -155,8 +155,9 @@ func mysqlV2Node() node.Definition {
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and JSON columns are text. A column with a default, such as CURRENT_TIMESTAMP, can stay unwritten, and the run names it."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and a written query says 0 whatever it changed. JSON columns are text. A column with a default, such as CURRENT_TIMESTAMP, can stay unwritten, and the run names it."),
 		ExecutorID:     MySQLV2ExecutorID,
+		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validateMySQLV2Configuration,
 	}
 }

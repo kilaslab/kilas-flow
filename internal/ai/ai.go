@@ -118,6 +118,14 @@ func (usage Usage) Since(before Usage) Usage {
 	}
 }
 
+// ResponseSchema is a JSON Schema that the provider holds an answer to.
+type ResponseSchema struct {
+	Schema map[string]any
+	// Strict makes the provider guarantee the shape. It then takes only schemas
+	// that require every property and allow no others, and refuses the rest.
+	Strict bool
+}
+
 // ModelRequest is one completion request.
 //
 // Every sampling knob is a pointer because absent and zero are different
@@ -151,6 +159,10 @@ type ModelRequest struct {
 	// sampling knob, which is why it is a word rather than a pointer: there
 	// is no meaningful zero to preserve.
 	ResponseFormat string
+	// ResponseSchema, when set, is the JSON Schema the answer has to follow. It
+	// goes out as the `json_schema` response format, in place of ResponseFormat.
+	// Only the OpenAI-compatible adapter reads it.
+	ResponseSchema *ResponseSchema
 	// ToolChoice says whether this turn may, must or must not call a tool.
 	// Empty sends nothing, which is every provider's "may".
 	ToolChoice ToolChoice
@@ -358,6 +370,9 @@ type AgentRequest struct {
 	// ResponseFormat goes to every model request of the run; see
 	// ModelRequest.ResponseFormat. Empty sends nothing.
 	ResponseFormat string
+	// ResponseSchema goes to every model request of the run; see
+	// ModelRequest.ResponseSchema. Nil sends nothing.
+	ResponseSchema *ResponseSchema
 	// Controls are the loop's opt-in abilities. The zero value is the loop
 	// without any of them.
 	Controls Controls

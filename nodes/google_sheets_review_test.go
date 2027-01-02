@@ -146,7 +146,7 @@ func TestSheetsErrorsSayWhatToFix(t *testing.T) {
 				return sheetsParams("append", map[string]any{"columns": columnsParam("defineBelow", map[string]any{})})
 			},
 			build: func(setup *sheetsSetup) { setup.peopleTab() },
-			want:  []string{"item 0", "maps no columns"},
+			want:  []string{"item 1", "maps no columns"},
 		},
 		"a mapped column the sheet has lost": {
 			parameters: func() map[string]any {

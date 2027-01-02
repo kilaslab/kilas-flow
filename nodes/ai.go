@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -307,7 +308,8 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
+		Validate:       validateProviderChatModel(provider),
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -504,7 +506,8 @@ func chatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChatModelExecutorID,
-		Validate:       withModelOptionChecks(validateChatModelConfiguration),
+		Validate:       validateChatModelConfiguration,
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -552,6 +555,7 @@ func memoryNode() node.Definition {
 		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryExecutorID,
 		Validate:       validateMemoryConfiguration,
+		ValidateNew:    checkMemoryNumbers,
 	}
 }
 
@@ -689,6 +693,7 @@ func agentNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AgentExecutorID,
 		Validate:       validateAgentConfiguration,
+		ValidateNew:    checkAgentIterations,
 	}
 	definition.PortsFor = withFallbackPort(definition.Inputs, definition.Outputs)
 	return definition
@@ -1134,6 +1139,9 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
 	}
+	if kept, _ := descriptor[sharedKeyKey].(bool); !kept {
+		memoryNode = memoryNodeInKey(memoryNode)
+	}
 	sessionID, err := resolveSessionKey(memoryNode, resolved)
 	if err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
@@ -1142,6 +1150,18 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 		MaxMessages: int(numberValue(resolved["maxMessages"])),
 		MaxAge:      time.Duration(numberValue(resolved["maxAgeMinutes"])) * time.Minute,
 	}, nil
+}
+
+// memoryNodeInKey is a memory node's name for its session keys. The key keeps only the
+// letters that every store takes, so two names in another script, such as 記憶 and 会話,
+// were the same key, and two agents read each other's conversation. Such a name brings a
+// digest of itself. One in Latin letters stays as it is, and so do its conversations.
+func memoryNodeInKey(name string) string {
+	if !strings.ContainsFunc(name, func(letter rune) bool { return letter > unicode.MaxASCII }) {
+		return name
+	}
+	digest := sha256.Sum256([]byte(name))
+	return name + "_" + hex.EncodeToString(digest[:6])
 }
 
 // resolveSessionKey computes the conversation key a memory node addresses.
@@ -2112,11 +2132,11 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		if validationErr == nil {
 			return workflow.Item{JSON: map[string]any{"output": value}}, nil
 		}
-		if cutAtTokenLimit(response.FinishReason) {
+		if ai.CutAtTokenLimit(response.FinishReason) {
 			// A repair asks again with the same limit and is cut again: the
 			// calls are paid for, and the run ended in "not valid JSON"
 			// with nothing said about the limit that caused it.
-			err := tokenLimitError(modelRequest.MaxTokens)
+			err := ai.TokenLimitError(modelRequest.MaxTokens)
 			request.Events.Emit(engine.NodeEvent{
 				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
 				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error()}),
@@ -2140,25 +2160,6 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempts, Model: model.name, Error: lastErr.Error()}),
 	})
 	return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, &answerFormatError{lastErr})
-}
-
-// cutAtTokenLimit reports a finish reason that says the token limit ended the
-// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
-// Anthropic.
-func cutAtTokenLimit(finishReason string) bool {
-	return finishReason == "length" || finishReason == "max_tokens"
-}
-
-// tokenLimitError is an answer the token limit cut before it was complete.
-// limit is the bound the request sent; zero sent none, so the provider's own
-// default was the limit.
-func tokenLimitError(limit int) error {
-	bound := "the provider's default limit"
-	if limit > 0 {
-		bound = fmt.Sprintf("maxTokens %d", limit)
-	}
-	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
-		"raise the model node's Maximum number of tokens option", bound)
 }
 
 // answerFormatError is a model that answered every time, never in the
@@ -3863,12 +3864,24 @@ func outputParserNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     OutputParserExecutorID,
 		Validate:       validateOutputParserConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			if outputParserVaries(n.Parameters) {
+				return nil
+			}
+			_, _, err := ai.ParseOutputSchema(n.Parameters)
+			return err
+		},
 	}
 }
 
+// outputParserVaries reports a parser whose shape is checked when it is read, for an item.
+func outputParserVaries(parameters map[string]any) bool {
+	return holdsExpression(parameters) && !expression.IsExpression(parameters[ai.OutputParserSchemaTypeKey])
+}
+
 func validateOutputParserConfiguration(n workflow.Node) error {
-	if holdsExpression(n.Parameters) && !expression.IsExpression(n.Parameters[ai.OutputParserSchemaTypeKey]) {
-		return nil // The shape is checked when it is read, for an item.
+	if outputParserVaries(n.Parameters) {
+		return nil
 	}
 	_, _, err := parseOutputParserSchema(n.Parameters)
 	return err
@@ -3879,7 +3892,7 @@ func validateOutputParserConfiguration(n workflow.Node) error {
 // schema as a broken graph, so a node saved with it failed every run with
 // "the output parser carries no schema".
 func parseOutputParserSchema(parameters map[string]any) (map[string]any, int, error) {
-	schema, maxRetries, err := ai.ParseOutputSchema(parameters)
+	schema, maxRetries, err := ai.ParseSavedOutputSchema(parameters)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -4390,6 +4403,7 @@ func mcpClientToolNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MCPClientToolExecutorID,
 		Validate:       validateMCPClientToolConfiguration,
+		ValidateNew:    checkTimeoutSeconds("requestTimeoutSeconds"),
 		Codex:          toolCodex(),
 	}
 }
@@ -4484,17 +4498,17 @@ func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	callCtx := ctx
-	if timeout := mcpTimeout(resolved, executor.policy); timeout > 0 {
+	timeout := mcpTimeout(resolved, executor.policy)
+	if timeout > 0 {
 		var cancel context.CancelFunc
 		callCtx, cancel = awaiting.Limit(ctx, timeout)
 		defer cancel()
 	}
 	listed, err := sessions.to(ir, request, endpoint).tools(callCtx)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.timedOut(ctx, callCtx, timeout, err))
 	}
-	wanted := mcpToolAllowlist(resolved)
-	hidden := mcpToolNameSet(resolved["excludeTools"])
+	wanted, hidden := mcpToolNameSet(resolved["tools"]), mcpToolNameSet(resolved["excludeTools"])
 	items := make([]workflow.Item, 0, len(listed))
 	seen := make(map[string]bool, len(listed))
 	names := mcpModelNames(listed)
@@ -4544,35 +4558,38 @@ func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow
 	return workflow.NodeOutput{items}, nil
 }
 
-// mcpToolAllowlist parses the node's tool selection. Empty means expose
-// every tool the server lists; anything else is an exact-name allowlist.
+// mcpToolNameSet reads one list of server tool names, tools or excludeTools:
+// text with commas, or the list an expression gives. nil when the text is
+// empty, which exposes every tool and hides none (namesItsPlace refuses an
+// expression that comes to that).
+//
 // A plain string rather than a multi-option select: the option list can only
 // be populated once dynamic load-options exist, and a select that cannot be
 // populated would lie about what it offers.
-func mcpToolAllowlist(parameters map[string]any) map[string]bool {
-	return mcpToolNameSet(parameters["tools"])
-}
-
-// mcpToolNameSet parses one comma-separated list of server tool names; nil
-// when the list is empty.
 //
-// The exclusion list goes through the same parsing but is read differently: a
-// name it carries that the server does not list is ignored rather than an
-// error. Hiding a tool the server has since dropped leaves the agent exactly
-// as safe as the author meant, whereas exposing a tool that is gone would
-// leave the agent without something it was promised.
+// The two lists are read differently: a name to hide that the server does not
+// list is ignored rather than an error. Hiding a tool the server has since
+// dropped leaves the agent exactly as safe as the author meant, whereas
+// exposing a tool that is gone would leave the agent without something it was
+// promised.
 func mcpToolNameSet(value any) map[string]bool {
-	raw := strings.TrimSpace(textValue(value, ""))
-	if raw == "" {
-		return nil
-	}
-	wanted := make(map[string]bool)
-	for _, name := range strings.Split(raw, ",") {
-		if trimmed := strings.TrimSpace(name); trimmed != "" {
-			wanted[trimmed] = true
+	entries, isList := value.([]any)
+	if !isList {
+		raw := strings.TrimSpace(textValue(value, ""))
+		if raw == "" {
+			return nil
+		}
+		for _, name := range strings.Split(raw, ",") {
+			entries = append(entries, name)
 		}
 	}
-	return wanted
+	names := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		if name := strings.TrimSpace(textValue(entry, "")); name != "" {
+			names[name] = true
+		}
+	}
+	return names
 }
 
 // maxModelToolName is the longest tool name OpenAI and Anthropic take.
@@ -4619,6 +4636,19 @@ func mcpTimeout(parameters map[string]any, policy safehttp.Policy) time.Duration
 		}
 	}
 	return timeout
+}
+
+// timedOut names the limit and who set it, when the node's own time ended the
+// call and not the run's.
+func (executor *MCPClientToolExecutor) timedOut(ctx, callCtx context.Context, timeout time.Duration, err error) error {
+	if err == nil || ctx.Err() != nil || !errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	remedy := "raise Request timeout on the MCP Client Tool"
+	if timeout == executor.policy.Timeout {
+		remedy = "it is this deployment's outbound timeout, which a node cannot raise"
+	}
+	return fmt.Errorf("the MCP server did not answer within %s (%s): %w", timeout, remedy, err)
 }
 
 // mcpListedTool is one entry of an MCP tools/list result.
@@ -4703,8 +4733,13 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	}
 	var decoded struct {
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			URI      string `json:"uri"`
+			Resource struct {
+				URI  string `json:"uri"`
+				Text string `json:"text"`
+			} `json:"resource"`
 		} `json:"content"`
 		IsError bool `json:"isError"`
 	}
@@ -4713,8 +4748,17 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	}
 	texts := make([]string, 0, len(decoded.Content))
 	for _, block := range decoded.Content {
-		if block.Type == "text" {
+		switch {
+		case block.Type == "text":
 			texts = append(texts, block.Text)
+		case block.Resource.Text != "":
+			// A file server answers "read it" as text, with the file here.
+			texts = append(texts, strings.TrimSpace(block.Resource.URI+"\n"+block.Resource.Text))
+		case block.Type == "resource_link":
+			texts = append(texts, "Link: "+block.URI)
+		default:
+			// Said, since the model would take the rest for the whole answer.
+			texts = append(texts, strings.TrimSpace("[A part of the answer that is no text is left out: "+block.Type+" "+block.Resource.URI)+"]")
 		}
 	}
 	joined := strings.Join(texts, "\n")
@@ -4874,9 +4918,13 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	}
 	defer response.Body.Close()
 	next := response.Header.Get("mcp-session-id")
-	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy))))
+	limit := mcpMaxResponseBytes(executor.policy)
+	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, limit+1)))
 	if err != nil {
 		return nil, next, fmt.Errorf("MCP %s: read response: %w", method, err)
+	}
+	if int64(len(body)) > limit {
+		return nil, "", fmt.Errorf("MCP %s: the answer is larger than the %d bytes this deployment reads; ask the tool for less", method, limit)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, next, &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
@@ -5120,5 +5168,6 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	if err := tool.server.policy.CheckURL(target); err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	return tool.server.callTool(callCtx, tool.node, tool.request, tool.sessions, tool.serverURL, tool.serverTool, args)
+	answer, err := tool.server.callTool(callCtx, tool.node, tool.request, tool.sessions, tool.serverURL, tool.serverTool, args)
+	return answer, tool.server.timedOut(ctx, callCtx, tool.timeout, err)
 }

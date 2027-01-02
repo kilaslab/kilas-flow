@@ -241,6 +241,20 @@ func TestLinkedInBuildsTheAuthorFromPersonOrOrganization(t *testing.T) {
 	}
 }
 
+// A file that an expression was to name and did not is not the one under data, which
+// would be posted for everybody to see.
+func TestLinkedInPostsNoOtherImageThanTheOneNamed(t *testing.T) {
+	t.Parallel()
+	stub := newLinkedInStub(t)
+	request := stub.request(t)
+	_, err := stub.executor(t).Execute(context.Background(), linkedInIR(map[string]any{
+		"postAs": "organization", "organization": "777", "text": "News", "shareMediaCategory": "IMAGE", "binaryPropertyName": "={{ $json.missing }}",
+	}), itemWithImage(t, request, "data", []byte("another")), request)
+	if err == nil || !strings.Contains(err.Error(), "binaryPropertyName is an expression that came out empty") || len(stub.received()) != 0 {
+		t.Errorf("error = %v after %d requests, want the field named and nothing sent", err, len(stub.received()))
+	}
+}
+
 // An image post asks for an upload owned by the author, puts the item's bytes
 // at the address LinkedIn handed out with the file's type and the token, and
 // names the returned image in the post with its title.

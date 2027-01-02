@@ -33,6 +33,13 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Message Thread ID<br />`messageThreadId` | number<br />The topic of a group to post in, as `message_thread_id` of a message in it says. Leave empty for the general topic. |
 | Disable Notification<br />`disableNotification` | boolean<br />Deliver silently. |
 | Disable Link Preview<br />`disableLinkPreview` | boolean<br />Show no preview of a link in the text. |
+| File Name<br />`fileName` | string<br />The name the uploaded file gets in the chat, with its ending, such as invoice.pdf. The file's own unless set. |
+| Protect Content<br />`protectContent` | boolean<br />Keep people from forwarding and saving the message. |
+| Duration<br />`duration` | number<br />How long it plays, in seconds. |
+| Width<br />`width` | number<br />In pixels. |
+| Height<br />`height` | number<br />In pixels. |
+| Performer<br />`performer` | string<br />Who plays it, as Telegram's music player shows. |
+| Track Title<br />`trackTitle` | string<br />What it is called, as Telegram's music player shows. |
 | Media<br />`media` | json<br />The Bot API's media array for an album. |
 | Latitude<br />`latitude` | number<br />Latitude of the point. |
 | Longitude<br />`longitude` | number<br />Longitude of the point. |

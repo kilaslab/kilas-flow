@@ -225,12 +225,26 @@
   // and Go checks the exact size of whatever gets through.
   function stringify(value, max) {
     var size = 0;
-    return stringifyJSON(value, function (key, current) {
+    var lost = '';
+    var named = { __proto__: null };
+    var text = stringifyJSON(value, function (key, current) {
       size += jsonSize(this, key, current);
       if (size > max) throw outputLimit;
+      if (typeof current === 'number' && !isFiniteNumber(current)) {
+        var name = isArray(this) ? 'a list' : key;
+        if (!named[name] && lost.length < 200) lost += (lost === '' ? '' : ', ') + name;
+        named[name] = true;
+      }
       return current;
     });
+    if (lost !== '') tellLost(lost);
+    return text;
   }
+
+  // tellLost says once in the run's console which fields of a result were NaN
+  // or Infinity: JSON has neither and writes null, which the next steps saved
+  // as if somebody had meant it. install gives it the console.
+  var tellLost = function () {};
 
   // reword gives an error the engine threw V8's words (js/modules/errors.js).
   // It is the errors module's once install has run it; before, there is
@@ -1336,18 +1350,6 @@
     return "this node's code " + subject + ', which this server does not run. ' + advice;
   }
 
-  // hasPropertyEscape finds \p{ or \P{ in a pattern, skipping escaped
-  // backslashes; it is the analyser's check, for patterns built at run time.
-  function hasPropertyEscape(pattern) {
-    for (var index = 0; index < pattern.length; index++) {
-      if (pattern.charCodeAt(index) !== 92 || index + 1 >= pattern.length) continue;
-      var next = pattern.charAt(index + 1);
-      if ((next === 'p' || next === 'P') && pattern.charAt(index + 2) === '{') return true;
-      index++;
-    }
-    return false;
-  }
-
   function define(name, value) {
     defineProperty(global, name, { value: value, writable: true, configurable: true, enumerable: false });
   }
@@ -1672,27 +1674,20 @@
       get: function () { throw new Error(refusal('uses $secrets', snapshot.advice)); },
     }));
 
-    // A pattern the analyser could not see, because the code builds it at run
-    // time, is checked here: goja accepts \p{…} under the u flag and matches
-    // nothing, and a script must never run on with that wrong answer. Regular
-    // expression literals were checked before the code ran.
+    // The analyser refuses these flags in a literal. Here are the ones the code
+    // puts together at run time.
     var construct = Reflect.construct;
-    function checkPattern(pattern, flags) {
-      var isRegExp = pattern instanceof RegExpType;
-      var text = typeof pattern === 'string' ? pattern : isRegExp ? pattern.source : String(pattern);
-      var mode = flags === undefined ? (isRegExp ? pattern.flags : '') : String(flags);
+    function checkFlags(pattern, flags) {
+      var mode = flags === undefined ? (pattern instanceof RegExpType ? pattern.flags : '') : String(flags);
       ['v', 'd'].forEach(function (flag) {
         if (mode.indexOf(flag) >= 0) throw new Error(refusal("uses the regular-expression flag '" + flag + "'", snapshot.advice));
       });
-      if (mode.indexOf('u') >= 0 && hasPropertyEscape(text)) {
-        throw new Error(refusal('uses a regular expression with \\p{…} property escapes', snapshot.advice));
-      }
     }
     // A plain function standing in for the constructor, sharing its
     // prototype, so `x instanceof RegExp` still holds; goja cannot use a
     // Proxy on the right of instanceof.
     function RegExpGuard(pattern, flags) {
-      checkPattern(pattern, flags);
+      checkFlags(pattern, flags);
       if (!constructing(this, new.target)) return RegExpType(pattern, flags);
       return construct(RegExpType, [pattern, flags], new.target === RegExpGuard ? RegExpType : new.target);
     }
@@ -1714,6 +1709,10 @@
     boundAllocations(snapshot.caps, snapshot.advice);
 
     var open = true;
+    tellLost = function (names) {
+      tellLost = function () {};
+      if (open) host.console('warn', 'The code returned NaN or Infinity, which JSON does not have, so null is passed on in: ' + names);
+    };
     var console = {};
     ['log', 'info', 'warn', 'error', 'debug'].forEach(function (level) {
       console[level] = function () {

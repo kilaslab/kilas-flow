@@ -117,7 +117,7 @@ func appWriteAudio(ir workflow.IRNode, request engine.Request, parameters map[st
 	if !ok {
 		return fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
 	}
-	if !strings.HasPrefix(reference.MediaType, "audio/") {
+	if !mayBeRecording(reference.MediaType) {
 		return fmt.Errorf("node %q: reads binary %q, which is %q rather than audio",
 			ir.Name, key, reference.MediaType)
 	}
@@ -147,6 +147,18 @@ func appWriteAudio(ir workflow.IRNode, request engine.Request, parameters map[st
 			ir.Name, key, maxTranscriptionUploadBytes>>20)
 	}
 	return nil
+}
+
+// mayBeRecording reports whether a file with this media type can hold speech:
+// sound, a video, which the speech endpoints read the sound of, or a file that
+// came without a type of its own.
+func mayBeRecording(media string) bool {
+	media = mediaType(media)
+	switch media {
+	case "", "application/octet-stream", "application/ogg", "application/mp4":
+		return true
+	}
+	return strings.HasPrefix(media, "audio/") || strings.HasPrefix(media, "video/")
 }
 
 // recognizeSpeech uploads the item's audio to one of the two speech

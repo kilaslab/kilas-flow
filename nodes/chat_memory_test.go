@@ -218,6 +218,26 @@ func TestChatMemoryManagerRefusals(t *testing.T) {
 		insertMessages("insert", [2]string{"tool", "x"}), nil); err == nil || !strings.Contains(err.Error(), "ai, system or user") {
 		t.Fatalf("bad message type error = %v", err)
 	}
+
+	// Overriding with a message that cannot be stored, or is empty, and a count
+	// that is no number leave the conversation as it was.
+	descriptor := simpleMemoryDescriptor("kept")
+	mustRunManager(t, executor, descriptor, insertMessages("insert", [2]string{"user", "q1"}, [2]string{"user", "q2"}, [2]string{"ai", "a2"}), nil)
+	for want, parameters := range map[string]map[string]any{
+		"ai, system or user": insertMessages("override", [2]string{"tool", "x"}),
+		"message 2 is empty": insertMessages("override", [2]string{"system", "Summary"}, [2]string{"user", " "}),
+		"lastMessagesCount":  {"mode": "delete", "deleteMode": "lastN", "lastMessagesCount": "all"},
+	} {
+		if _, err := runManager(t, executor, descriptor, parameters, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+	}
+	// Two questions in a row are both shown.
+	kept := groupedExchanges(t, mustRunManager(t, executor, descriptor, map[string]any{"mode": "load"}, nil))
+	if want := []any{map[string]any{"human": "q1"}, map[string]any{"human": "q2", "ai": "a2"}}; !reflect.DeepEqual(kept, want) {
+		t.Errorf("conversation = %#v, want %#v", kept, want)
+	}
+
 	stateless := nodes.NewMemoryManagerExecutor(nil, sqlGuard(), localPolicy())
 	if _, err := runManager(t, stateless, simpleMemoryDescriptor("chat-1"), map[string]any{"mode": "load"}, nil); err == nil {
 		t.Fatal("a deployment with no Simple Memory store answered a load")
@@ -464,6 +484,33 @@ func TestExternalChatMemoryValidation(t *testing.T) {
 			t.Errorf("%s refused a custom key: %v", nodeType, err)
 		}
 	}
+	// A number the run would replace by its default is refused on the way in.
+	for _, test := range []struct {
+		nodeType   string
+		parameters map[string]any
+		refused    string
+	}{
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": float64(0)}, "maxMessages must be a whole number from 2"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": float64(1)}, "maxMessages"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": "twenty"}, "maxMessages"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": "20", "maxAgeMinutes": float64(1440)}, ""},
+		{nodes.MemoryNodeType, map[string]any{"maxAgeMinutes": 0.5}, "maxAgeMinutes must be a whole number from 1"},
+		{nodes.MemoryNodeType, map[string]any{"maxAgeMinutes": float64(9999999999)}, "maxAgeMinutes"},
+		{nodes.MemoryRedisChatNodeType, map[string]any{"sessionTTL": 0.5}, "sessionTTL must be a whole number from 0"},
+		{nodes.MemoryRedisChatNodeType, map[string]any{"sessionTTL": float64(0)}, ""},
+		{nodes.MemoryPostgresChatNodeType, map[string]any{"contextWindowLength": "0"}, "contextWindowLength must be a whole number from 1 to 5000"},
+		{nodes.MemoryPostgresChatNodeType, map[string]any{"contextWindowLength": map[string]any{"mode": "expression", "value": "{{ 0 }}"}}, ""},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "lastMessagesCount": float64(-1)}, "lastMessagesCount must be a whole number from 1"},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "deleteMode": "all", "lastMessagesCount": float64(-1)}, ""},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "deleteMode": "every"}, "deleteMode must be"},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "insert", "insertMode": "replace"}, "insertMode must be"},
+	} {
+		definition, _ := registry.Lookup(test.nodeType, workflow.V(1))
+		err := definition.ValidateNew(workflow.Node{Parameters: test.parameters})
+		if (test.refused == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.refused)) {
+			t.Errorf("%s %v: %v, want %q", test.nodeType, test.parameters, err, test.refused)
+		}
+	}
 	postgres, _ := registry.Lookup(nodes.MemoryPostgresChatNodeType, workflow.V(1))
 	if err := postgres.Validate(workflow.Node{Credentials: map[string]string{"postgres": "cred"}, Parameters: map[string]any{
 		"sessionIdType": "customKey", "sessionKey": "chat-1", "tableName": "x; drop table y",
@@ -707,4 +754,77 @@ func TestANewPostgresChatMemoryNamesItsOwnTableAndAStoredOneKeepsItsOld(t *testi
 		return
 	}
 	t.Fatal("Postgres Chat Memory has no tableName")
+}
+
+// Runs of one conversation at the same moment: the first ones all find no
+// table, and each has to keep its question beside its answer. Not part of
+// TestPostgresChatMemoryOnLivePostgres, whose steps read rows by their place.
+func TestPostgresChatMemoryTakesSeveralRunsAtOnce(t *testing.T) {
+	dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set KILASFLOW_TEST_POSTGRES_DSN to run the Postgres Chat Memory coverage")
+	}
+	admin, err := pgx.Connect(t.Context(), dsn)
+	if err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	config := admin.Config()
+	table := "kf_chat_histories_" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	role := "r_" + table
+	policy := localPolicy()
+	policy.AllowPrivateNetworks = false
+	policy.AllowedPrivateEndpoints = []string{config.Host + ":" + strconv.Itoa(int(config.Port))}
+	credentials := credentialMap{}
+	for id, user := range map[string]string{"cred-pg": config.User, "cred-limited": role} {
+		credentials[id] = engine.Credential{ID: id, Name: id, Type: "postgres", Fields: map[string]string{
+			"host": config.Host, "port": strconv.Itoa(int(config.Port)),
+			"database": config.Database, "user": user, "password": config.Password, "sslMode": "disable",
+		}}
+	}
+	manager := nodes.NewMemoryManagerExecutor(nil, sqlnode.Guard{Policy: policy}, policy)
+	memoryOf := func(credential string) map[string]any {
+		return externalMemoryDescriptor(t, nodes.MemoryPostgresChatNodeType, nodes.MemoryPostgresChatExecutorID,
+			"postgres", credential, map[string]any{"sessionIdType": "customKey", "sessionKey": "chat-1", "tableName": table})
+	}
+	descriptor := memoryOf("cred-pg")
+	const runs = 12
+	for round := range 5 {
+		if _, err := admin.Exec(t.Context(), `DROP TABLE IF EXISTS `+table); err != nil {
+			t.Fatal(err)
+		}
+		failures := make(chan error, runs)
+		for run := range runs {
+			go func() {
+				_, err := runManager(t, manager, descriptor,
+					insertMessages("insert", [2]string{"user", fmt.Sprint("q", run)}, [2]string{"ai", fmt.Sprint("a", run)}), credentials)
+				failures <- err
+			}()
+		}
+		for range runs {
+			if err := <-failures; err != nil {
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+		var apart int
+		if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM `+table+` q JOIN `+table+` a ON a.message->>'content' = 'a' || substr(q.message->>'content', 2)
+			WHERE q.message->>'type' = 'human' AND (SELECT min(n.id) FROM `+table+` n WHERE n.id > q.id) <> a.id`).Scan(&apart); err != nil {
+			t.Fatal(err)
+		}
+		if apart > 0 {
+			t.Errorf("round %d: %d of %d questions are followed by another run's row", round, apart, runs)
+		}
+	}
+
+	// A user who may write the table but not create one is enough for it.
+	if _, err := admin.Exec(t.Context(), `CREATE ROLE `+role+` LOGIN;
+		GRANT USAGE ON SCHEMA public TO `+role+`; GRANT SELECT, INSERT, DELETE ON `+table+` TO `+role+`; GRANT USAGE ON SEQUENCE `+table+`_id_seq TO `+role); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), `DROP OWNED BY `+role+`; DROP ROLE `+role+`; DROP TABLE IF EXISTS `+table)
+	})
+	if _, err := runManager(t, manager, memoryOf("cred-limited"), insertMessages("insert", [2]string{"user", "hello"}), credentials); err != nil {
+		t.Errorf("with a user who may not create tables: %v", err)
+	}
 }

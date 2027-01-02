@@ -81,10 +81,7 @@ func (sign SignIn) allow(request Request) error {
 	if request.Tenant != sign.Tenant {
 		return failf(CodeRefused, "the sign-ins on this server belong to somebody else; choose an API key of your own")
 	}
-	if !request.Permission.Within(sign.MaxPermission) {
-		return failf(CodeRefused, "the permission %q is more than a run with a subscription may have here, which is %q: a command could read the sign-in (codingagent.subscription_max_permission)", request.Permission, sign.MaxPermission)
-	}
-	return nil
+	return Ceilings{Subscription: sign.MaxPermission}.checkSubscription(request.Permission)
 }
 
 // SignIns names the subscriptions signed in to on this machine that a run may

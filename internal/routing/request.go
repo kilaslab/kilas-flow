@@ -246,6 +246,15 @@ func (built *plan) send(instruction Send, value any, item workflow.Item, evaluat
 		if !attached {
 			return fmt.Errorf("the item has no binary property %q to upload", name)
 		}
+		if instruction.Value != "" {
+			named, err := evaluate(instruction.Value)
+			if err != nil {
+				return err
+			}
+			if text, _ := named.(string); strings.TrimSpace(text) != "" {
+				reference.FileName = strings.TrimSpace(text)
+			}
+		}
 		if built.files == nil {
 			built.files = map[string]workflow.BinaryRef{}
 		}

@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,6 +147,34 @@ func TestPinDataSurvivesImportAndExport(t *testing.T) {
 	}
 	if !dropped {
 		t.Errorf("a paste dropped pinData without a diagnostic: %#v", fragment.Unsupported)
+	}
+
+	// An item written without "json" around it is the item, and a pinned file is
+	// not carried, which the report says.
+	loose := importFixture(t, `{
+	  "name": "Loose pins",
+	  "pinData": {
+	    "Manual": [{"x":1},{"json":"text","y":2}],
+	    "Call API": [{"json":{"ok":true},"binary":{"data":{"fileName":"a.pdf"}}}]
+	  },
+	  "nodes": [
+	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	    {"id":"b","name":"Call API","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[220,0],
+	     "parameters":{"url":"https://service.invalid/orders","options":{}}}
+	  ],
+	  "connections": {"Manual": {"main": [[{"node":"Call API","type":"main","index":0}]]}}
+	}`)
+	if encoded, _ := json.Marshal(loose.Document.PinData["Manual"]); string(encoded) != `[{"json":{"x":1}},{"json":{"json":"text","y":2}}]` {
+		t.Errorf("Document.PinData[Manual] = %s, want both items whole", encoded)
+	}
+	var named []string
+	for _, issue := range loose.Unsupported {
+		if issue.Field == "pinData" && issue.Severity == n8n.SeverityDropped {
+			named = append(named, issue.NodeName)
+		}
+	}
+	if !slices.Equal(named, []string{"Call API"}) {
+		t.Errorf("pinData was reported for %v, want only the node with a pinned file", named)
 	}
 }
 

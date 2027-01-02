@@ -38,7 +38,7 @@ func apiEndpointTrigger() node.Definition {
 	for _, method := range apiEndpointMethods {
 		methodOptions = append(methodOptions, node.PropertyOption{Label: method, Value: method})
 	}
-	return node.Definition{
+	return withFixedSettings(node.Definition{
 		Type:        APIEndpointNodeType,
 		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT, WebhookAuthHMAC),
 		Version:     workflow.V(1),
@@ -197,7 +197,7 @@ func apiEndpointTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WebhookExecutorID,
 		Validate:       validateAPIEndpointConfiguration,
-	}
+	})
 }
 
 // APIEndpointPattern reads and parses an endpoint node's version and path.

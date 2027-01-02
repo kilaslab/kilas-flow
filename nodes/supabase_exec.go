@@ -320,7 +320,10 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 // expression left with wildcards alone.
 func (call *supabaseCall) refuseEmptyPattern(filterType string, filter []supabasePair) error {
 	if filterType == SupabaseFilterManual {
-		return refuseEmptyPattern(call.authored["filters"], call.ir.Parameters["filters"], supabaseMany)
+		if err := refuseEmptyPattern(call.authored["filters"], call.ir.Parameters["filters"], supabaseMany); err != nil {
+			return err
+		}
+		return refuseEmptyComparison(call.authored["filters"], call.ir.Parameters["filters"], true)
 	}
 	written := call.authored["filterString"]
 	if !holdsExpressionMarker(written) && !holdsExpressionMarker(call.authored["filterStringParameters"]) {

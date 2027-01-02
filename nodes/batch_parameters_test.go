@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // A step that takes all of its items together works its expressions out once, on the
@@ -23,6 +25,7 @@ func TestAStepOfTheWholeBatchWorksItsExpressionsOut(t *testing.T) {
 		five["main"] = append(five["main"], workflow.Item{JSON: map[string]any{"n": float64(n + 1), "most": 3.0, "text": " 3 ", "keep": "lastItems", "g": "a", "l": []any{float64(n)}}})
 	}
 	both := workflow.NodeInput{"input1": five["main"][:2], "input2": five["main"][1:3]}
+	longer := workflow.NodeInput{"input1": five["main"][:1], "input2": five["main"][1:4]}
 	sum := func(aggregation any) map[string]any {
 		return map[string]any{"values": []any{map[string]any{"aggregation": aggregation, "field": "n"}}}
 	}
@@ -69,6 +72,11 @@ func TestAStepOfTheWholeBatchWorksItsExpressionsOut(t *testing.T) {
 		"merge as n8n has it":      {"merge", both, map[string]any{"mode": "combine", "combineBy": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ 'keepNonMatches' }}")}, "1 3"},
 		"merge a branch":           {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": marked("{{ $json.n + 1 }}")}, "2 3"},
 		"merge a branch too far":   {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": marked("{{ $json.n + 8 }}")}, "branch 9 is outside this node's 2 inputs"},
+		"merge a branch as text":   {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": "2"}, "2 3"},
+		"merge a branch misspelt":  {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": "input2"}, `"Branch to keep" must be a number of 1 or more, not "input2"`},
+		"merge the unpaired":       {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ $json.n == 1 }}")}, "2 3 4"},
+		"merge the unpaired, not":  {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ $json.n == 2 }}")}, "2"},
+		"merge the unpaired, text": {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ 'yes' }}")}, `"Include unpaired items" must be true or false, not "yes"`},
 		"merge unknown":            {"merge", both, map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ 'outer' }}")}, `"Output type" must be one of keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches, not "outer"`},
 		"merge left behind":        {"merge", both, map[string]any{"mode": "append", "joinMode": marked("{{ $json.n.nope() }}")}, "1 2 2 3"},
 		"merge with one side":      {"merge", workflow.NodeInput{"input1": {}, "input2": both["input2"]}, map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ $json.n == 2 ? 'keepEverything' : '' }}")}, "2 3"},
@@ -149,6 +157,48 @@ func TestALoopKeepsTheBatchSizeItStartedWith(t *testing.T) {
 		}
 		if want := map[bool]string{false: "[2 2 1]", true: "[2 1 1 1]"}[upgraded]; fmt.Sprint(sizes) != want {
 			t.Errorf("%s: batches of %v, want %s", name, sizes, want)
+		}
+	}
+}
+
+// Limit cut 2.5 to 2, and Edit Fields took a count of -3 for one. Such a number is refused
+// when the step is saved, and a workflow that is active with one goes on as it did: the
+// cases above are about a run.
+func TestACountThatIsNoneIsRefusedOnSave(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	twice := func(count any) map[string]any {
+		return map[string]any{"assignments": map[string]any{"a": "b"}, "duplicateItem": true, "duplicateCount": count}
+	}
+	for name, test := range map[string]struct {
+		nodeType   string
+		parameters map[string]any
+		refused    string
+	}{
+		"half an item":       {nodes.LimitNodeType, map[string]any{"maxItems": 2.5}, `"Max items" must be a whole number from 1`},
+		"half, as text":      {nodes.LimitNodeType, map[string]any{"maxItems": "2.5"}, `"Max items" must be a whole number from 1`},
+		"two":                {nodes.LimitNodeType, map[string]any{"maxItems": 2.0}, ""},
+		"two, as text":       {nodes.LimitNodeType, map[string]any{"maxItems": "2"}, ""},
+		"an expression":      {nodes.LimitNodeType, map[string]any{"maxItems": map[string]any{"mode": "expression", "value": "{{ $json.most }}"}}, ""},
+		"none given":         {nodes.LimitNodeType, map[string]any{}, ""},
+		"copies below none":  {"kilasflow.set", twice(-3.0), `"Duplicate count" must be a whole number from 1`},
+		"two and a half":     {"kilasflow.set", twice(2.5), `"Duplicate count" must be a whole number from 1`},
+		"three copies":       {"kilasflow.set", twice(3.0), ""},
+		"no copies asked of": {"kilasflow.set", map[string]any{"assignments": map[string]any{"a": "b"}, "duplicateCount": -3.0}, ""},
+	} {
+		definition, found := registry.Lookup(test.nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("%q is not registered", test.nodeType)
+		}
+		step := workflow.Node{Name: "Step", Type: test.nodeType, Parameters: test.parameters}
+		if err := definition.Validate(step); err != nil {
+			t.Errorf("%s: a saved step is refused: %v", name, err)
+		}
+		if err := definition.ValidateNew(step); (err != nil) != (test.refused != "") || err != nil && !strings.Contains(err.Error(), test.refused) {
+			t.Errorf("%s: error = %v, want %q", name, err, test.refused)
 		}
 	}
 }

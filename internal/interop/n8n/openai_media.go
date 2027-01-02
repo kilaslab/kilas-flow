@@ -75,6 +75,9 @@ func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
 	var converted map[string]any
 	var issues []Unsupported
 	switch resource + "/" + operation {
+	case "text/response":
+		converted, issues = openAiResponseToKilas(node)
+		operation = "message"
 	case "image/generate":
 		converted, issues = openAiImageGenerationToKilas(node)
 	case "audio/generate":
@@ -93,6 +96,17 @@ func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["modelId"] = modelLocator(nil, openAiVisionModel)
 			issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "modelId",
 				Reason: "this step names no model, and the one n8n asked for it is retired; it asks " + openAiVisionModel + " here"})
+		}
+		// Version 2 answers with the Responses API's list of messages, and made
+		// each entry a field of the item.
+		raw := node.Parameters["simplify"] == false
+		switch {
+		case node.TypeVersion >= 2 && raw:
+			converted[nodes.AppAnswerKey] = nodes.AppAnswerOutput
+		case node.TypeVersion >= 2:
+			converted[nodes.AppAnswerKey] = nodes.AppAnswerEntries
+		case raw:
+			converted[nodes.AppAnswerKey] = nodes.AppAnswerChoices
 		}
 		if input := stringParameter(node.Parameters, "inputType"); input == "" || input == "url" {
 			// n8n leaves its default, which is the address, out of the file.

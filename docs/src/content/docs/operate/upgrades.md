@@ -151,7 +151,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 78 but this build of kilasflow knows
+`database is at schema version 79 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -374,6 +374,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
   *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
   now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **A Respond to Webhook node fails when its *Status code* or *Redirect to* is an expression that
+  finds nothing.** It answered `200`, or sent the caller nowhere. The caller gets a `500` now.
 - [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
   ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
@@ -391,7 +393,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
-- [ ] **Six more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+- [ ] **Seven more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
   *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
   import, have new steps.
 
@@ -409,6 +411,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
   | Edit Fields, a field named `items[0].price` | A field with that name | The `price` of the first entry in the list `items` |
+  | Google Drive, *Download*, of an item that has an `id` or a `name` of its own | The file's `id`, `name`, `mimeType` and `size` replace the item's | The item keeps its own |
 - [ ] **A name such as `items[0].price` or `['No. HP']` is read** where a step asks for the name of a field,
   such as Aggregate, Sort and Remove Duplicates. Nothing was found there before.
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
@@ -447,8 +450,33 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   pass on the start of it. Raise the setting if you expect more.
 - [ ] **HTTP Request sends its Raw body, even an empty one, when Body type is Raw text.** It used to
   send the Body fields. Set Body type to JSON or a form to send those.
+- [ ] **HTTP Request fails an item whose *Method* or *Query parameters (JSON)* is an expression that
+  finds nothing.** It sent a `GET`, or the request without its query, such as a `DELETE` of everything.
 - [ ] **A data table write fails if no field matches a column.** It used to write an empty row.
   Rename the fields, or map the columns yourself. Continue on fail goes on with the other items.
+- [ ] **A write whose condition came to nothing fails**: an update or delete in a Data table or Supabase
+  step, and a delete in PostgreSQL or MySQL, with `{{ $json.email }}` of an item that has none. It
+  changed every row without a value, or with *not equal* every other row.
+- [ ] **PostgreSQL and MySQL: Insert or update, and Update, fail without a value in the matching column.**
+  They added a row on every run, or wrote over the one row with an empty text. A column that the
+  database fills, such as a serial `id`, still gets a new row.
+- [ ] **Insert or update by a serial `id` updates the row in new steps**, which added one on every run. In
+  MySQL it also fails when no unique index covers the matching columns. Steps in saved workflows go on
+  as before and name it on the run, until *Results as before 0.2.0* is off.
+- [ ] **PostgreSQL and MySQL: Transaction saves all items or none, also when On error is set to continue.**
+  The items around a failed one were saved. Choose *Single query* to keep that.
+- [ ] **PostgreSQL and MySQL: Execute query says how many rows it changed**, in new steps. `rowsAffected`
+  was 0 for every write without `RETURNING`. Steps in saved workflows still say 0 until *Results as
+  before 0.2.0* is off.
+- [ ] **With *Continue (regular output)*, a Switch sends an item it could not check to its fallback**, or
+  leaves it out without one. It went to the first rule's output with only an `error`.
+- [ ] **Google Sheets: Append or Update adds one row for two items with the same new key.** It added two.
+  Use *Append* to get a row for each item.
+- [ ] **Google Sheets: Get rows finds nothing when the value of a filter is a field that the item lacks.**
+  It gave every row whose cell is empty. To look for empty cells, leave *Value* empty.
+- [ ] **A Merge gets the items of every branch.** When two branches led into one step and that step into
+  a Merge, a Compare Datasets or a store with two loaders, only the last branch's items arrived. What
+  follows such a Merge, such as a mail or a payment, now runs for all of them.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those
@@ -461,11 +489,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   folder in File ID stops. Move the ID.
 - [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
   `<img …/>`.
-- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
-  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **A new script takes fewer texts for a date.** In a Code (JavaScript) step, a Code Tool and a Sort
   by code, `new Date("0812-3456-7890")` was a day in the year 7890. It is an *Invalid Date* now, as in
   Node.js. Steps in saved workflows read dates as before, until you switch *Results as before 0.2.0* off.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives:
+  `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
@@ -560,6 +588,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
   while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Expressions as
   before 0.2.0* in the workflow's settings.
+- [ ] **In a new If, Filter, Switch or Model Selector step an empty field is no number.** For a blank
+  cell or form field, *is empty* is now true in a number condition, and *is equal to 0* is false. It
+  counted as 0. Steps saved before go on with that, by the same settings as above.
+- [ ] **A new Crypto step's Hmac needs a secret.** An empty one fails the step. Steps saved before go on
+  while *Results as before 0.2.0* is on in their **Settings**.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
@@ -745,6 +778,9 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
 | `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
 | `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
+| `000079_variable_staging_value` | Adds a column to `variables`: the value read [on staging](/concepts/api-endpoints/#staging). |
+| `000080_vector_document_ids` | On PostgreSQL, makes a document's ID in the built-in Vector Store belong to its collection. Builds the key of the four `vector_documents_*` tables again: half a second for 220,000 documents. |
+| `000081_dedupe_claims` | Adds a column to `dedupe_keys` and one to `dedupe_marks`: which run let a value through Remove Duplicates, so that it gets the item back if it starts again. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

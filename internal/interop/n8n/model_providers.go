@@ -79,7 +79,7 @@ func anthropicModelToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	options := map[string]any{}
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		for _, key := range n8nAnthropicOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
@@ -144,7 +144,7 @@ func azureOpenAIModelToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	options := map[string]any{}
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}

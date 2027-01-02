@@ -44,14 +44,18 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.memoryPostgresChat": always,
 	"kilasflow.memoryRedisChat":    always,
 	"kilasflow.extractFromFile":    always,
-	"kilasflow.if":                 comparesDates,
-	"kilasflow.filter":             comparesDates,
-	"kilasflow.switch":             comparesDates,
-	"kilasflow.modelSelector":      comparesDates,
+	"kilasflow.if":                 comparesDatesOrNumbers,
+	"kilasflow.filter":             comparesDatesOrNumbers,
+	"kilasflow.switch":             comparesDatesOrNumbers,
+	"kilasflow.modelSelector":      comparesDatesOrNumbers,
 	"kilasflow.summarize":          always,
-	"kilasflow.jsCode":             readsAnotherStep,
-	"kilasflow.foreignCode":        readsAnotherStep,
-	"kilasflow.loop":               startsAgain,
+	"kilasflow.crypto": func(parameters map[string]any) bool {
+		action, fixed := parameters["action"].(string)
+		return !fixed && parameters["action"] != nil || action == "hmac"
+	},
+	"kilasflow.jsCode":      readsAnotherStep,
+	"kilasflow.foreignCode": readsAnotherStep,
+	"kilasflow.loop":        startsAgain,
 }
 
 func always(map[string]any) bool { return true }
@@ -67,16 +71,16 @@ func unless(key string, values ...string) func(map[string]any) bool {
 	}
 }
 
-// comparesDates finds a condition on dates at any depth: a Switch has its
+// comparesDatesOrNumbers finds a condition on one of them at any depth: a Switch has its
 // conditions in its rules.
-func comparesDates(parameters map[string]any) bool {
+func comparesDatesOrNumbers(parameters map[string]any) bool {
 	var within func(value any) bool
 	within = func(value any) bool {
 		switch typed := value.(type) {
 		case []any:
 			return slices.ContainsFunc(typed, within)
 		case map[string]any:
-			if operator, _ := typed["operator"].(map[string]any); operator["type"] == "dateTime" {
+			if operator, _ := typed["operator"].(map[string]any); operator["type"] == "dateTime" || operator["type"] == "number" {
 				return true
 			}
 			for _, entry := range typed {
@@ -325,11 +329,12 @@ func ReadTexts(document Document, catalog Catalog) Document {
 
 // settleTexts sets the mark on the workflow, where it is about the expressions of
 // every node, so it is one setting for all: see OldResultsSetting. It also says how the
-// filter of a trigger, which has no such setting, reads a date that is a number.
+// filter of a trigger, which has no such setting, reads a date that is a number, and a
+// number that is an empty text.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
 		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
-			return hasMixedTemplate(node.Parameters) || comparesDates(map[string]any{"": node.Parameters["triggerFilter"]})
+			return hasMixedTemplate(node.Parameters) || comparesDatesOrNumbers(map[string]any{"": node.Parameters["triggerFilter"]})
 		}) &&
 			// The expression can be that of a memory or a tool of the node.
 			(!slices.ContainsFunc(document.Nodes, goesOnAfterErrors) ||

@@ -999,6 +999,12 @@ func compareValues(left, right any) int {
 			return leftDate.Compare(rightDate)
 		}
 	}
+	if leftWhole, isWhole := left.(int64); isWhole {
+		if rightWhole, isWhole := right.(int64); isWhole {
+			// Past 2^53, where neighbours are the same float64.
+			return cmp.Compare(leftWhole, rightWhole)
+		}
+	}
 	leftNumber, leftIsNumber := numericValue(left)
 	rightNumber, rightIsNumber := numericValue(right)
 	if leftIsNumber && rightIsNumber {
@@ -1019,6 +1025,10 @@ func numericValue(value any) (float64, bool) {
 	case float64:
 		return typed, true
 	case int:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	case uint64:
 		return float64(typed), true
 	case json.Number:
 		number, err := typed.Float64()
@@ -1585,6 +1595,9 @@ func removeDuplicatesNode() node.Definition {
 		ExecutorID:     RemoveDuplicatesExecutorID,
 		Validate:       validateRemoveDuplicatesConfiguration,
 		ValidateNew:    validateRemoveDuplicatesNames,
+		// An item that could not be checked is not a new one. The history does
+		// not have it, so a later run checks it again.
+		FailedItemOutput: workflow.FailedItemDropped,
 		// A duplicate is an item compared with the others in its batch: one
 		// item at a time, nothing is ever a duplicate.
 		WholeBatch: true,
@@ -1611,7 +1624,7 @@ func validateRemoveDuplicatesConfiguration(n workflow.Node) error {
 // all of the items for the same one.
 func validateRemoveDuplicatesNames(n workflow.Node) error {
 	if operation := textOf(n.Parameters["operation"]); operation != "" && operation != "removeDuplicateInputItems" {
-		return nil
+		return validateNewDedupeHistory(n)
 	}
 	switch textOf(n.Parameters["compare"]) {
 	case "allFieldsExcept":

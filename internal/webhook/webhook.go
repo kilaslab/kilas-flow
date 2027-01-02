@@ -37,6 +37,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -1682,6 +1683,11 @@ func responseStatus(binding repository.WebhookBinding) int {
 	options, _ := binding.Parameters["options"].(map[string]any)
 	for _, value := range []any{options["responseCode"], binding.Parameters["responseCode"]} {
 		code, ok := value.(float64)
+		if text, isText := value.(string); isText {
+			// As an agent or a form writes a number.
+			parsed, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+			code, ok = parsed, err == nil
+		}
 		if ok && code >= 100 && code <= 599 {
 			return int(code)
 		}
@@ -2380,8 +2386,10 @@ func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, b
 // own error text — which told an unauthenticated caller what the workflow is
 // made of. n8n answers the same way.
 func writeWorkflowError(w http.ResponseWriter) {
-	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Error in workflow"})
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": workflowErrorMessage})
 }
+
+const workflowErrorMessage = "Error in workflow"
 
 // findResponse returns the answer a Respond to Webhook node left on its run.
 //
@@ -2470,18 +2478,55 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 	})
 	ran := false
 	for _, run := range ordered {
-		if run.Status != execution.StatusSucceeded {
+		if run.Status != execution.StatusSucceeded && run.Status != execution.StatusFailed {
 			continue
+		}
+		items, _ := nodeRunItems(record, run)
+		if run.Status == execution.StatusFailed {
+			// The run went on because this node is set to continue. What it made of the
+			// other items is its answer; with none, the step before it is the last.
+			if items = withoutCauses(items); len(items) == 0 {
+				continue
+			}
 		}
 		if ran && run.NodeID == triggerNodeID {
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
+		if len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// withoutCauses are the items of a node that failed on some of them, or none when it failed
+// on all. Of a failed one the caller is told that it did and no more, for the reason that
+// writeWorkflowError gives.
+func withoutCauses(items []workflow.Item) []workflow.Item {
+	told, failed := make([]workflow.Item, len(items)), 0
+	for index, item := range items {
+		told[index] = item
+		var generic any
+		switch cause := item.JSON[engine.ErrorItemKey].(type) {
+		case string:
+			generic = workflowErrorMessage
+		case map[string]any:
+			if cause["node"] == nil || cause["message"] == nil {
+				continue
+			}
+			generic = map[string]any{"message": workflowErrorMessage}
+		default:
+			continue
+		}
+		failed++
+		told[index].JSON = maps.Clone(item.JSON)
+		told[index].JSON[engine.ErrorItemKey] = generic
+	}
+	if failed == len(items) {
+		return nil
+	}
+	return told
 }
 
 // configuresANode reports items that are the settings a sub-node (a chat model,
@@ -3208,23 +3253,9 @@ func RequestHeaders(r *http.Request) map[string]any {
 
 // RequestQuery is a request's query as an item carries it.
 func RequestQuery(r *http.Request) map[string]any {
-	query := make(map[string]any, len(r.URL.Query()))
-	for key, values := range r.URL.Query() {
-		switch len(values) {
-		case 0:
-		case 1:
-			query[key] = values[0]
-		default:
-			// A repeated query key is a list, which is what n8n's parser
-			// produces and what `$json.query.tag` expects.
-			list := make([]any, 0, len(values))
-			for _, value := range values {
-				list = append(list, value)
-			}
-			query[key] = list
-		}
-	}
-	return query
+	// A repeated query key is a list, which is what n8n's parser
+	// produces and what `$json.query.tag` expects.
+	return formFields(safehttp.Query(r.URL.RawQuery))
 }
 
 // DecodeBody decodes a request body the way a Webhook trigger does: JSON to

@@ -117,7 +117,7 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 	}
 	// `$vars` reads the tenant's variables as they are now, not as they were
 	// when the run happened: the store keeps no history of them.
-	if roots.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if roots.Vars, err = service.variablesFor(ctx, record.TenantID, document.Staging != nil || record.FromStaging); err != nil {
 		return ExpressionEvaluation{}, err
 	}
 

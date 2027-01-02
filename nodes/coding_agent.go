@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -64,7 +65,7 @@ var codingAgentProviders = map[string]struct {
 	codingAgentOpenRouter: {OpenRouterCredentialType, codingagent.ProviderOpenRouter, "https://openrouter.ai/api/v1"},
 }
 
-func codingAgentNode() node.Definition {
+func codingAgentNode(ceilings *codingagent.Ceilings) node.Definition {
 	claude := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.ClaudeCode)}
 	openCode := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.OpenCode)}
 	withKey := node.VisibilityCondition{Key: "authentication", Equals: codingAgentAPIKey}
@@ -192,6 +193,7 @@ func codingAgentNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CodingAgentExecutorID,
 		Validate:       validateCodingAgent,
+		ValidateNew:    checkCodingAgent(ceilings),
 	}
 }
 
@@ -248,6 +250,33 @@ func validateCodingAgent(n workflow.Node) error {
 		}
 	}
 	return nil
+}
+
+// checkCodingAgent refuses what every run would: a permission over the
+// operator's ceiling, a word no list offers, and a limit that is none. Not in
+// validateCodingAgent, which an active version goes through too: after the
+// operator lowered the ceiling its runs fail with the same words, and the rest
+// of the workflow goes on.
+func checkCodingAgent(ceilings *codingagent.Ceilings) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		how := textValue(n.Parameters["authentication"], codingAgentAPIKey)
+		if how != codingAgentAPIKey && how != codingAgentSubscription {
+			return fmt.Errorf("authentication must be %q or %q, got %q", codingAgentAPIKey, codingAgentSubscription, how)
+		}
+		permission := codingagent.Permission(textValue(n.Parameters["permission"], string(codingagent.PermissionReadOnly)))
+		if !permission.Valid() {
+			return fmt.Errorf("permission must be one of %v, got %q", codingagent.Permissions(), permission)
+		}
+		if ceilings != nil {
+			if err := ceilings.Check(permission, how == codingAgentSubscription); err != nil {
+				return fmt.Errorf("%w; choose that one or less, or have the server's operator raise the setting", err)
+			}
+		}
+		options := maps.Clone(mapValue(n.Parameters["options"]))
+		maps.DeleteFunc(options, func(_ string, value any) bool { return holdsExpressionMarker(value) })
+		_, err := codingAgentLimits(options)
+		return err
+	}
 }
 
 func codingAgentCommands(text string) []string {

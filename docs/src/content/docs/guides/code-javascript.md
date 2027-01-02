@@ -61,6 +61,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
 | `$now`, `$today`, `DateTime`, `Duration`, `Interval` | Luxon, in the workflow's time zone. |
 | `console.log`, `info`, `warn`, `error`, `debug` | Printed text is in the **Console** tab of the node in the run, also when the code fails. `console.time`, `group`, `count` and `assert` do nothing. |
+| `NaN`, `Infinity` | JSON has neither. They are passed on as `null`, and the **Console** tab names the fields. |
 | `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, timers | As in Node.js, but `crypto.subtle` is refused. Timers end with the run. |
 | `require()` | `lodash` (4.18), `luxon` (3.7), `crypto`, `util`, `buffer` and `url`. `crypto` has hashes, HMAC, random values, `timingSafeEqual`, PBKDF2, scrypt, and AES in CBC, CTR and GCM. |
 
@@ -122,7 +123,7 @@ names it and its line. The editor and an import report these before the workflow
 activated:
 
 - async generators, `for await`, `import` and `export` (use `require()`)
-- the regular-expression flags `v` and `d`, and `\p{…}` with the `u` flag
+- the regular-expression flags `v` and `d`
 - `this.getCredentials`, and every other function of `this.helpers`. Use an HTTP Request
   node for a call that needs a credential.
 - `require()` of a module that is not in the list above
@@ -163,11 +164,11 @@ a Code node. Your code may notice these:
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
   node that runs once for all items (Function) or once for each item (Function Item). In a
   Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
-- **Regular expressions have no flag `v`**, and no `Script_Extensions`, `XID_Start` or `Changes_When_…`
-  in `\p{…}`. They are a syntax error.
 - **A step saved before 0.2.0 reads dates more loosely**: `new Date("0812-3456-7890")` is a day in the
   year 7890 there, and an *Invalid Date* in a new step, as in n8n. *Results as before 0.2.0* in its
   **Settings** switches that off.
+- **`\p{…}` in a regular expression has no `Script_Extensions`, `XID_Start` or `Changes_When_…`.** They
+  are a syntax error.
 - **JavaScript's own `Date` is on the server's clock**, UTC in our image. `getHours()` and
   `new Date(2026, 1, 1)` don't follow the workflow's time zone. Use `DateTime`, or set `TZ` on the
   container.

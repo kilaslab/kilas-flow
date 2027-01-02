@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -283,6 +284,39 @@ func TestEveryBodyTypeN8NAcceptsIsDecoded(t *testing.T) {
 		y, ok := fields["y"].([]any)
 		if !ok || len(y) != 2 || y[0] != "2" || y[1] != "3" {
 			t.Errorf("y = %#v, want both values", fields["y"])
+		}
+	})
+
+	t.Run("nothing of a body is left out", func(t *testing.T) {
+		const form, xml = "application/x-www-form-urlencoded", "text/xml"
+		object := func(pairs ...any) map[string]any {
+			made := map[string]any{}
+			for index := 0; index < len(pairs); index += 2 {
+				made[pairs[index].(string)] = pairs[index+1]
+			}
+			return made
+		}
+		for name, test := range map[string]struct {
+			body, contentType string
+			want              any
+		}{
+			"a form with a semicolon":  {"note=beef;+no+salt&off=10%&qty=2", form, object("note", "beef; no salt", "off", "10%", "qty", "2")},
+			"JSON sent as a form":      {`{"note":"a;b","off":"10%"}`, form, object("note", "a;b", "off", "10%")},
+			"text sent as a form":      {"beef; no salt", form, "beef; no salt"},
+			"XML in Latin-1":           {`<?xml version="1.0" encoding="ISO-8859-1"?><n>Jos` + "\xe9" + `</n>`, xml, object("n", "José")},
+			"XML that only says it is": {`<?xml version="1.0" encoding="ISO-8859-1"?><n><id>7</id></n>`, xml, object("n", object("id", "7"))},
+			"XML text around a child":  {`<p>Pay <b>7</b> now</p>`, xml, object("p", object("_", "Pay  now", "b", "7"))},
+			"XML text before a child":  {`<p>Pay<b>7</b></p>`, xml, object("p", object("_", "Pay", "b", "7"))},
+			"XML written over lines":   {"<p>\n  <b> 7 </b>\n</p>", xml, object("p", object("b", "7"))},
+			"XML text by an attribute": {`<p id="1">Pay</p>`, xml, object("p", object("$", object("id", "1"), "_", "Pay"))},
+		} {
+			if built := delivery(t, test.body, test.contentType, repository.WebhookBinding{Path: "p"}); !reflect.DeepEqual(built.Body, test.want) {
+				t.Errorf("%s: %#v, want %#v", name, built.Body, test.want)
+			}
+		}
+		request := httptest.NewRequest(http.MethodGet, "/webhook/abc?q=beef;salt&off=10%&qty=2&qty=3", nil)
+		if got, want := webhook.RequestQuery(request), object("q", "beef;salt", "off", "10%", "qty", []any{"2", "3"}); !reflect.DeepEqual(got, want) {
+			t.Errorf("query = %#v, want %#v", got, want)
 		}
 	})
 

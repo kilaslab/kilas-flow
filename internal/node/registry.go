@@ -56,6 +56,9 @@ type Definition struct {
 	// would pass a Filter, or take an If's true branch, with none of its data.
 	// Empty is the error item on the first output, which other nodes write.
 	FailedItemOutput string `json:"-"`
+	// FailedItemOutputFor is FailedItemOutput for a node where it depends on the
+	// stored parameters, as a Switch's fallback does. Nil leaves FailedItemOutput.
+	FailedItemOutputFor func(parameters map[string]any) string `json:"-"`
 	// FormPage marks a node that serves a page of a hosted multi-page form
 	// (n8n's Form node). A form trigger in a workflow holding one answers its
 	// submission with the next page rather than an acknowledgement; marking
@@ -764,6 +767,7 @@ func compileDefinition(definition Definition) workflow.NodeDefinition {
 		UnreadTexts:         unreadTexts(definition),
 		PortsFor:            definition.PortsFor,
 		RequiredInputsFor:   definition.RequiredInputsFor,
+		FailedItemOutputFor: definition.FailedItemOutputFor,
 		RequiredCredentials: requiredCredentials(definition),
 		// A requirement shown only for some parameter values — the credential
 		// of one Authentication choice — is asked of a node only when its

@@ -46,6 +46,8 @@ const (
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
+	// gmailAttachmentDefault is the file a row of Attachments names by itself.
+	gmailAttachmentDefault = "data"
 )
 
 // gmailMessageID is the message (or draft) the operation acts on: the
@@ -635,7 +637,12 @@ func gmailAttachmentProperties(options map[string]any) []string {
 	properties := []string{}
 	for _, entry := range entries {
 		row, _ := entry.(map[string]any)
-		properties = append(properties, splitBinaryList(textValue(row["property"], ""))...)
+		name, set := row["property"]
+		if !set {
+			// The form shows the default, which a file of n8n's leaves out.
+			name = gmailAttachmentDefault
+		}
+		properties = append(properties, splitBinaryList(textValue(name, ""))...)
 	}
 	return properties
 }
@@ -694,7 +701,8 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 
 // reply answers a message in its thread: Re: subject, In-Reply-To and
 // References from the original, to its sender (Reply-To when set) and, unless
-// replyToSenderOnly, to everyone else it went to except this mailbox.
+// replyToSenderOnly, to everyone else it went to except this mailbox. With
+// replyToRecipientsOnly it goes to those alone.
 func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, threadID string) ([]workflow.Item, error) {
 	messageID := gmailMessageID(ir, item, request)
 	if messageID == "" {
@@ -718,20 +726,33 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 		threadID = textValue(original["threadId"], "")
 	}
 	options := gmailOptions(ir)
-	sender := strings.TrimSpace(textValue(headers["reply-to"], textValue(headers["from"], "")))
-	recipients := gmailAddressList(sender)
+	sender := gmailWithAddress(textValue(headers["reply-to"], ""))
+	if len(sender) == 0 {
+		sender = gmailWithAddress(textValue(headers["from"], ""))
+	}
+	recipients := sender
 	var copies []string
 	if !boolValue(options["replyToSenderOnly"]) {
 		own, err := executor.ownAddress(ctx, ir, request)
 		if err != nil {
 			return nil, err
 		}
-		recipients = gmailWithout(append(recipients, gmailAddressList(textValue(headers["to"], ""))...), own)
+		others := gmailAddressList(textValue(headers["to"], ""))
 		copies = gmailWithout(gmailAddressList(textValue(headers["cc"], "")), own)
+		if boolValue(options["replyToRecipientsOnly"]) {
+			for _, address := range slices.Concat(sender, gmailAddressList(textValue(headers["from"], ""))) {
+				others, copies = gmailWithout(others, gmailBareAddress(address)), gmailWithout(copies, gmailBareAddress(address))
+			}
+			if recipients = gmailWithout(others, own); len(recipients) == 0 {
+				return nil, fmt.Errorf("node %q: the message being answered went to nobody but this mailbox: turn off Reply to recipients only to answer its sender", ir.Name)
+			}
+		} else {
+			recipients = gmailWithout(slices.Concat(sender, others), own)
+		}
 	}
 	if len(recipients) == 0 {
 		// Mail that this mailbox sent to itself is answered to itself.
-		recipients = gmailAddressList(sender)
+		recipients = sender
 	}
 	if len(recipients) == 0 {
 		return nil, fmt.Errorf("node %q: the message being answered names no sender to reply to", ir.Name)
@@ -783,6 +804,12 @@ func gmailAddressList(value string) []string {
 		}
 	}
 	return out
+}
+
+// gmailWithAddress are the addresses of a header without the entries that are a
+// name alone, as some programs write Reply-To.
+func gmailWithAddress(header string) []string {
+	return slices.DeleteFunc(gmailAddressList(header), func(entry string) bool { return !strings.Contains(entry, "@") })
 }
 
 func gmailBareAddress(value string) string {

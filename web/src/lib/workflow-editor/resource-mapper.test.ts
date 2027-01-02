@@ -84,15 +84,14 @@ describe('writeMapping', () => {
 });
 
 describe('writableColumns', () => {
-	// A read-only column is filled in by the database, and a matching column
-	// identifies the row rather than supplying it.
-	it('omits read-only and matching columns', () => {
-		const writable = writableColumns(schema, {
-			mappingMode: MAPPING_MANUAL,
-			value: {},
-			matchingColumns: ['email']
-		});
-		expect(writable.map((column) => column.id)).toEqual(['tier', 'geo']);
+	const ids = (matchingColumns: string[], findsRow: boolean) =>
+		writableColumns(schema, { mappingMode: MAPPING_MANUAL, value: {}, matchingColumns }, findsRow).map((column) => column.id);
+
+	// A matching column had no box for its value, so an update by it could not be written.
+	it('has the matching columns, also a read-only one that finds the row', () => {
+		expect(ids(['email'], true)).toEqual(['email', 'tier', 'geo']);
+		expect(ids(['id'], true)).toEqual(['id', 'email', 'tier', 'geo']);
+		expect(ids(['id'], false)).toEqual(['email', 'tier', 'geo']);
 	});
 });
 

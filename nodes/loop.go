@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -57,6 +58,12 @@ func loopNode() node.Definition {
 		SharedSettings: settingsSince020("A switch or a number that was written as text is read as it was then, and Start again is not read."),
 		ExecutorID:     LoopExecutorID,
 		Validate:       validateLoopConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			if err := checkWhole(n.Parameters, "batchSize", 1, math.MaxInt32); err != nil {
+				return err
+			}
+			return checkWhole(n.Parameters, "maxIterations", 1, workflow.MaxLoopIterations)
+		},
 	}
 }
 

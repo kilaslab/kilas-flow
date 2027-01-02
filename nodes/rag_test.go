@@ -59,6 +59,35 @@ func TestDocumentLoaderEmitsPageContentAndHonoursSplitter(t *testing.T) {
 	}
 }
 
+// The fields' names may come from expressions. The text of one was looked up as
+// a name, so another field of the item was read, and the metadata was lost.
+func TestDocumentLoaderReadsExpressionsInItsFieldNames(t *testing.T) {
+	t.Parallel()
+
+	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
+	load := func(textField, metadataField string) ([]workflow.Item, error) {
+		output, err := nodes.ExecuteDocumentLoaderForTest(t.Context(), workflow.IRNode{
+			ID: "load", Name: "Loader", Type: nodes.DocumentLoaderNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"textField": said(textField), "metadataField": said(metadataField)},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{
+			"where": "body", "body": "the article", "content": "the teaser", "about": map[string]any{"source": "n"},
+		}}}}, engine.Request{})
+		if err != nil {
+			return nil, err
+		}
+		return output[0], nil
+	}
+	documents, err := load("{{ $json.where }}", "{{ 'about' }}")
+	if err != nil || len(documents) != 1 || documents[0].JSON["text"] != "the article" || documents[0].JSON["metadata"].(map[string]any)["source"] != "n" {
+		t.Errorf("documents = %v, %v", documents, err)
+	}
+	for want, fields := range map[string][2]string{"textField": {"{{ $json.missing }}", "{{ 'about' }}"}, "metadataField": {"{{ 'body' }}", "{{ $json.missing }}"}} {
+		if _, err := load(fields[0], fields[1]); err == nil || !strings.Contains(err.Error(), "the expression in "+want+" gave nothing") {
+			t.Errorf("%s from nothing: %v", want, err)
+		}
+	}
+}
+
 func TestDocumentLoaderCopiesDriveIdentityIntoMetadata(t *testing.T) {
 	t.Parallel()
 

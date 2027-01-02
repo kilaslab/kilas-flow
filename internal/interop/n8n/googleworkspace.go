@@ -60,7 +60,7 @@ var (
 	googleCalendarCreateFields = withKeys(googleCalendarEventFields, "id")
 	googleCalendarUpdateFields = withKeys(googleCalendarEventFields, "start", "end", "attendeesUi")
 	googleCalendarOptions      = map[string]map[string]bool{
-		"get": {"maxAttendees": true, "timeZone": true},
+		"get": {"maxAttendees": true, "timeZone": true, "returnNextInstance": true},
 		"getAll": {
 			"query": true, "singleEvents": true, "recurringEventHandling": true, "orderBy": true,
 			"showDeleted": true, "showHiddenInvitations": true, "iCalUID": true, "updatedMin": true,
@@ -184,6 +184,9 @@ func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	resource := defaultString(stringOf(parameters["resource"]), "event")
 	operation := defaultString(stringOf(parameters["operation"]), googleCalendarDefaultOperation[resource])
+	if googleCalendarOperations[resource][operation] {
+		keepRead(parameters, nil, map[string]map[string]bool{"options": googleCalendarOptions[operation]})
+	}
 	if resource != "event" || operation != "getAll" {
 		return parameters, lossy
 	}

@@ -6,18 +6,11 @@ import (
 	"strings"
 )
 
-// Query is the query of target with every pair in it. url.URL.Query leaves out a pair
-// with a raw semicolon, which some services write into a cursor.
-func Query(target *url.URL) url.Values {
-	// The pairs that can be read are there also where another cannot.
-	values, _ := url.ParseQuery(strings.ReplaceAll(target.RawQuery, ";", "%3B"))
-	return values
-}
-
-// ChangeQuery has change work on the query of target. A pair with a raw semicolon stays
-// as it is written, unless change gives its name another value.
+// ChangeQuery has change work on the query of target. A pair with a raw semicolon, which
+// some services write into a cursor, stays as it is written, unless change gives its name
+// another value.
 func ChangeQuery(target *url.URL, change func(query url.Values)) {
-	query := Query(target)
+	query := Query(target.RawQuery)
 	written := map[string][]string{}
 	var names []string
 	for pair := range strings.SplitSeq(target.RawQuery, "&") {

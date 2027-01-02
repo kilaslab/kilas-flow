@@ -1236,3 +1236,18 @@ func TestYouTubeAsksOnlyForTheIDsAnOperationReads(t *testing.T) {
 		}
 	}
 }
+
+// A date that cannot be read is not left out of the search, which would then
+// answer videos from any day.
+func TestYouTubeVideoSearchRefusesADateItCannotRead(t *testing.T) {
+	fake := newFakeYouTube(t)
+	for _, key := range []string{"publishedAfter", "publishedBefore"} {
+		_, err := fake.run(t, map[string]any{"resource": "video", "operation": "getAll", "filters": map[string]any{key: "kemarin"}})
+		if err == nil || !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), `"kemarin" is not a date and time`) {
+			t.Errorf("%s: error = %v", key, err)
+		}
+	}
+	if len(fake.recorded()) != 0 {
+		t.Errorf("%d requests sent", len(fake.recorded()))
+	}
+}

@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -92,10 +93,14 @@ func switchNode() node.Definition {
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
-		PortsFor:       switchPorts,
+		// A Switch that is active with such a setting runs on as it did.
+		ValidateNew: validateSwitchSettings,
+		PortsFor:    switchPorts,
+		// An item whose rules could not be checked has matched none of them.
+		FailedItemOutputFor: switchFailedItemOutput,
 	}
 }
 
@@ -137,11 +142,11 @@ func switchRules(parameters map[string]any, item workflow.Item) ([]switchRule, e
 	for index, entry := range list {
 		declared, ok := entry.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("switch rule %d is not an object", index)
+			return nil, fmt.Errorf("switch rule %d is not an object", index+1)
 		}
 		filter, err := readFilter(declared["conditions"], item)
 		if err != nil {
-			return nil, fmt.Errorf("switch rule %d: %w", index, err)
+			return nil, fmt.Errorf("switch rule %d: %w", index+1, err)
 		}
 		name := textOf(declared["outputKey"])
 		if name == "" {
@@ -189,9 +194,6 @@ func validateSwitchConfiguration(n workflow.Node) error {
 	if err != nil {
 		return err
 	}
-	if err := validateSwitchSettings(n.Parameters); err != nil {
-		return err
-	}
 	_, err = switchFallback(n.Parameters, len(rules))
 	return err
 }
@@ -201,7 +203,8 @@ func validateSwitchConfiguration(n workflow.Node) error {
 // n8n's expression mode all saved, and the run then dropped every item that
 // matched no rule while it succeeded. The editor offers none of them; a
 // document written by hand, by the API or by an agent can hold any.
-func validateSwitchSettings(parameters map[string]any) error {
+func validateSwitchSettings(n workflow.Node) error {
+	parameters := n.Parameters
 	switch fallback := parameters["fallbackOutput"].(type) {
 	case nil:
 	case string:
@@ -248,6 +251,19 @@ func switchFallback(parameters map[string]any, rules int) (int, error) {
 	return -1, nil
 }
 
+// switchFailedItemOutput is the output for an item that the rules could not be
+// checked for: where one goes that matches none.
+func switchFailedItemOutput(parameters map[string]any) string {
+	rules, err := switchRules(parameters, workflow.Item{})
+	if err != nil {
+		return workflow.FailedItemDropped
+	}
+	if fallback, err := switchFallback(parameters, len(rules)); err == nil && fallback >= 0 {
+		return fmt.Sprintf("%d", fallback)
+	}
+	return workflow.FailedItemDropped
+}
+
 // executeSwitch routes each item to the branches its rules choose.
 func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
@@ -267,18 +283,18 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		scope := comparisonContext(item, input, request, index)
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		rules, err := switchRules(resolved, item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 
 		matched := false
 		for ruleIndex, rule := range rules {
 			passed, err := filterPasses(ctx, rule.filter, &scope, ir.Settings)
 			if err != nil {
-				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
+				return nil, fmt.Errorf("node %q: item %d: rule %d: %w", ir.Name, request.ItemOffset+index+1, ruleIndex+1, err)
 			}
 			if !passed {
 				continue
@@ -299,7 +315,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		}
 		fallback, err := switchFallback(resolved, len(rules))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if fallback >= 0 && fallback < len(output) {
 			output[fallback] = append(output[fallback], routedItem(ir, item, index))
@@ -340,7 +356,7 @@ func filterNode() node.Definition {
 			Description: "Only items matching these conditions are passed on.",
 			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     FilterExecutorID,
 		Validate:       validateFilterConfiguration,
 	}
@@ -360,15 +376,15 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		scope := comparisonContext(item, input, request, index)
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		filter, err := readFilter(resolved["conditions"], item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		passed, err := filterPasses(ctx, filter, &scope, ir.Settings)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if passed {
 			kept = append(kept, routedItem(ir, item, index))
@@ -407,6 +423,7 @@ func limitNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     LimitExecutorID,
 		Validate:       validateLimitConfiguration,
+		ValidateNew:    wholeNumberFrom1("maxItems", "Max items"),
 		// The first or last N are positions in the batch: one item at a time,
 		// every item is the first, and none is ever dropped.
 		WholeBatch: true,
@@ -434,13 +451,14 @@ func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{items}, nil
 	}
 	authored := ir.Parameters
+	// A failure is one for the batch: one for each item would hand on as many as came.
 	ir, err := batchParameters(ir, input, request, limitNode, "maxItems", "keep")
 	if err != nil {
-		return nil, err
+		return nil, &engine.BatchFailure{Err: err}
 	}
 	maximum, err := countParameter(authored, ir.Parameters, "maxItems", "Max items", 0, 1)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, &engine.BatchFailure{Err: fmt.Errorf("node %q: %w", ir.Name, err)}
 	}
 	if len(items) > maximum {
 		if textOf(ir.Parameters["keep"]) == "lastItems" {
@@ -579,6 +597,41 @@ func validateMergeMode(n workflow.Node) error {
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {
 		return fmt.Errorf("combining by fields needs at least one field to match on")
+	}
+	return nil
+}
+
+// validateNewMerge refuses what a Merge would read as its default.
+func validateNewMerge(n workflow.Node) error {
+	parameters := n.Parameters
+	if textOf(parameters["mode"]) == MergeCombine {
+		// As executeMerge reads it.
+		parameters = maps.Clone(parameters)
+		parameters["mode"] = defaultString(textOf(parameters["combineBy"]), MergeByFields)
+		if err := validateMergeMode(workflow.Node{Parameters: parameters}); err != nil {
+			return err
+		}
+	}
+	inputs := 2
+	if count, isNumber := numericParameter(parameters, "numberInputs"); isNumber {
+		if err := checkWhole(parameters, "numberInputs", 2, MaxMergeInputs); err != nil {
+			return err
+		}
+		inputs = int(count)
+	} else if !unwritten(parameters["numberInputs"]) || holdsExpression(parameters["numberInputs"]) {
+		// The ports are drawn from it, before any run.
+		return fmt.Errorf("numberInputs must be a number from 2 to %d, and not text or an expression", MaxMergeInputs)
+	}
+	switch textOf(parameters["mode"]) {
+	case MergeChooseBranch:
+		return checkWhole(parameters, "chooseBranch", 1, inputs)
+	case MergeByPosition:
+		return checkSwitch(parameters, "includeUnpaired")
+	case MergeByFields:
+		if err := refuseExpression("Fields to match", parameters["fieldsToMatch"]); err != nil {
+			return err
+		}
+		return refuseUnlisted(mergeNode(), parameters, "joinMode", "outputDataFrom")
 	}
 	return nil
 }

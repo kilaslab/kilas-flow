@@ -432,6 +432,21 @@ func TestAnExpressionThatNamesNoPlaceFailsTheItem(t *testing.T) {
 	}
 }
 
+// A Top K that an expression gives an agent's store is held to the range, and not replaced by
+// the default as one in a saved node is.
+func TestAStoreToolRefusesATopKOutOfRange(t *testing.T) {
+	t.Parallel()
+	model := openaitest.New(t)
+	graph := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).items(map[string]any{"tenant": "acme", "k": 0}).
+		model("model", "gpt-test", model).attach(workflow.Node{ID: "sub", Name: "Sub", Type: nodes.VectorStoreNodeType, Parameters: map[string]any{
+		"mode": "retrieve-as-tool", "collection": "docs", "topK": asExpression("{{ $json.k }}"),
+	}}, workflow.ConnectionTool, "tool", "tools").embeddings("sub", newEmbeddingsServer(t, openAIShapedAnswer).server.URL)
+	graph.options = []nodes.ExecutorOption{nodes.WithVectorStore(&searchLog{})}
+	if run := graph.run(t); run.err == nil || !strings.Contains(run.err.Error(), "topK must be a whole number from 1 to 100") {
+		t.Errorf("error = %v, want the topK range", run.err)
+	}
+}
+
 // embeddings connects an embedding model whose name is the item's.
 func (graph *agentGraph) embeddings(store, baseURL string) *agentGraph {
 	return graph.attachTo(store, workflow.Node{

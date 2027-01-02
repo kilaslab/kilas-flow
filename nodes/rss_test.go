@@ -318,6 +318,50 @@ func TestRSSReadReadsAFeedInAnotherCharset(t *testing.T) {
 	}
 }
 
+// A "&" that nobody escaped ended the feed there: the entries before it were all there was,
+// and the run succeeded. A feed that is cut off is not read as a short one.
+func TestRSSReadReadsTheWholeFeedOrFails(t *testing.T) {
+	t.Parallel()
+	const head, tail = `<rss version="2.0"><channel><title>C</title><item><title>One</title></item>`, `<item><title>Three</title></item></channel></rss>`
+	server := feedServer(t, head+`<item><title>Q&A for R&D,&nbsp;free &amp; open</title></item>`+tail)
+	output, err := runRssRead(t, map[string]any{"url": server.URL})
+	if err != nil || len(output[0]) != 3 || output[0][1].JSON["title"] != "Q&A for R&D,\u00a0free & open" {
+		t.Errorf("entries = %v, %v, want all three", output, err)
+	}
+	for _, cut := range []string{head + `<item><title>Tw`, atomSample[:strings.Index(atomSample, "</feed>")]} {
+		server := feedServer(t, cut)
+		if output, err := runRssRead(t, map[string]any{"url": server.URL}); err == nil || !strings.Contains(err.Error(), "the feed cannot be read after entry") {
+			t.Errorf("entries = %v, %v, want an error that says where it stops", output, err)
+		}
+	}
+}
+
+// An Atom entry has its text in a summary alone, or as markup that is part of the feed.
+func TestRSSReadFindsTheTextOfAnAtomEntry(t *testing.T) {
+	t.Parallel()
+	abstract := strings.Repeat("An abstract of some length. ", 10)
+	for name, test := range map[string]struct {
+		text, mode string
+		content    any
+		snippet    string
+	}{
+		"a summary alone":             {"<summary>" + abstract + "</summary>", "article", abstract, strings.TrimSpace(abstract[:120])},
+		"a summary, as the feed":      {"<summary>" + abstract + "</summary>", "feed", nil, strings.TrimSpace(abstract)},
+		"markup":                      {`<content type="xhtml"><div><p>Hello <b>you</b></p></div></content>`, "article", "<div><p>Hello <b>you</b></p></div>", "Hello you"},
+		"markup with a summary":       {`<summary>s</summary><content type="xhtml"><p>Hello</p></content>`, "feed", "<p>Hello</p>", "Hello"},
+		"text with a summary as well": {"<summary>s</summary><content>Hello</content>", "article", "Hello", "Hello"},
+	} {
+		server := feedServer(t, `<feed xmlns="http://www.w3.org/2005/Atom"><title>F</title><entry><id>1</id><title>T</title>`+test.text+`</entry></feed>`)
+		output, err := runRssRead(t, map[string]any{"url": server.URL, "entryText": test.mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry := output[0][0].JSON; entry["content"] != test.content || entry["contentSnippet"] != test.snippet {
+			t.Errorf("%s: content %q and snippet %q, want %q and %q", name, entry["content"], entry["contentSnippet"], test.content, test.snippet)
+		}
+	}
+}
+
 func TestRSSReadRefusesADocumentThatIsNoFeed(t *testing.T) {
 	t.Parallel()
 
@@ -425,6 +469,33 @@ func TestTheRssPollerStartsNoRunForEntriesThatGainAnIdentity(t *testing.T) {
 	items = item("3") + items
 	if found := poll(); len(found) != 1 || found[0].JSON["title"] != "3" {
 		t.Errorf("items = %#v, want the new entry", found)
+	}
+}
+
+// RSS asks an entry for neither a guid nor a link, and one without never started a run.
+func TestTheRssPollerKnowsAnEntryByItsTitleAndDate(t *testing.T) {
+	t.Parallel()
+	item := func(number string) string {
+		return `<item><title>Notice</title><pubDate>Mon, 0` + number + ` Jun 2026 08:00:00 +0000</pubDate></item>`
+	}
+	items := item("1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<rss version="2.0"><channel><title>C</title>` + items + `</channel></rss>`))
+	}))
+	defer server.Close()
+	handler := nodes.NewRSSFeedPoller(localPolicy())
+	claim := poller.Claim{Node: workflow.Node{ID: "rss", Type: nodes.RssFeedReadTriggerNodeType, Parameters: map[string]any{"feedUrl": server.URL}}}
+	// As a server from before noted it.
+	claim.Cursor.Cursor = `{"url":"` + server.URL + `","seen":[""],"size":1}`
+	for poll, want := range []int{0, 1, 0} {
+		if poll == 1 {
+			items = item("2") + items
+		}
+		found, cursor, err := handler.Poll(context.Background(), claim)
+		if err != nil || len(found) != want {
+			t.Errorf("poll %d started %d runs, %v, want %d", poll+1, len(found), err, want)
+		}
+		claim.Cursor.Cursor = cursor
 	}
 }
 

@@ -329,15 +329,15 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, sentBefore(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		named, inline := emailAttachmentNames(resolved, mapValue(resolved["options"]))
 		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
-			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+			return nil, sentBefore(ir.Name, request, index, len(items), fmt.Errorf("node %q: read the attachments: %w", ir.Name, err))
 		}
 		produced, err := executor.sendItem(ctx, &files, ir, resolved, item, request, credential)
 		if err != nil {
-			return nil, err
+			return nil, sentBefore(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced)
 	}
@@ -357,12 +357,17 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.H
 	textBody := textValue(resolved["text"], "")
 	htmlBody := textValue(resolved["html"], "")
 	// The body of the other format is one the node holds from before its
-	// Email format was changed, and the form no longer shows it.
+	// Email format was changed, and the form no longer shows it. It is sent
+	// only by a node that has none in the format it names, and never in place
+	// of one that came out empty.
+	format := textValue(resolved["emailFormat"], "")
 	switch {
-	case resolved["emailFormat"] == "text" && strings.TrimSpace(textBody) != "":
+	case format == "text" && chainParameterSet(ir.Parameters["text"]):
 		htmlBody = ""
-	case resolved["emailFormat"] == "html" && strings.TrimSpace(htmlBody) != "":
+	case format == "html" && chainParameterSet(ir.Parameters["html"]):
 		textBody = ""
+	default:
+		format = "text or html"
 	}
 
 	if from == "" {
@@ -372,7 +377,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.H
 		return workflow.Item{}, fmt.Errorf("node %q: toEmail is required", ir.Name)
 	}
 	if strings.TrimSpace(textBody) == "" && strings.TrimSpace(htmlBody) == "" {
-		return workflow.Item{}, fmt.Errorf("node %q: the message has no body; set text or html", ir.Name)
+		return workflow.Item{}, fmt.Errorf("node %q: the message has no body: %s is empty", ir.Name, format)
 	}
 	attachments, err := emailAttachments(ir, item, request, resolved, options)
 	if err != nil {

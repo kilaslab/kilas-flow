@@ -2186,7 +2186,7 @@ func (service *Service) Capacity() int {
 }
 
 func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, admitted admission, resume resumeURLs, trace *traceWriter) (Result, error) {
-	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace)
+	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace, nil)
 }
 
 // compile turns a stored document into a plan under the catalogue the
@@ -2216,7 +2216,8 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 //
 // A top-level run's stack is just itself; a sub-workflow's carries every
 // workflow above it, which is what lets the next call refuse a cycle by name.
-func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter) (Result, error) {
+// Its claims are those of the run that called it, as the two start again together.
+func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter, claims *runClaims) (Result, error) {
 	ir, err := service.compile(record, document)
 	if err != nil {
 		return Result{}, err
@@ -2232,13 +2233,16 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	}
 	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
+	if claims != nil {
+		request.Execution.claims = claims
+	}
 	return service.runner.Run(ctx, ir, request)
 }
 
 // readFor has the request carry what is read of the database before the first step.
 func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
 	read := func() (err error) {
-		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging); err != nil {
 			return err
 		}
 		// A partial run that suspended resumes as the same partial run: the graph
@@ -2886,7 +2890,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 			defer cancel()
 			ctx = budget
 		}
-		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil, parent.claims)
 	})
 	// What the caller is handed counts as the output of the node that called.
 	defer result.memory.release()
@@ -2915,7 +2919,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if !call.Wait {
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
-	items := terminalItems(result.Output)
+	ended := result.Output
+	if len(ended) == 0 {
+		ended = lastOutput(result.NodeRuns)
+	}
+	items := terminalItems(ended)
 	if err := service.shareFiles(parent.TenantID, record.ID, parent.ID, items); err != nil {
 		return WorkflowCallResult{ExecutionID: record.ID}, err
 	}
@@ -3164,6 +3172,17 @@ func itemsJSON(items []workflow.Item) []any {
 		rendered = append(rendered, json)
 	}
 	return rendered
+}
+
+// lastOutput is what a run without an end put out last: every node of it leads on, as
+// when its last one is a Loop Over Items with nothing connected to done.
+func lastOutput(runs []NodeRun) map[string]workflow.NodeOutput {
+	for index := len(runs) - 1; index >= 0; index-- {
+		if !runs[index].Skipped {
+			return map[string]workflow.NodeOutput{runs[index].NodeID: runs[index].Output}
+		}
+	}
+	return nil
 }
 
 // terminalItems flattens a child's output into the items the caller receives.

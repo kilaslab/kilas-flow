@@ -23,13 +23,13 @@ func variableVerbs() []Verb {
 			Operation: "list-variables",
 			Summary:   "list the variables workflows read as $vars.KEY, with their values",
 			Run:       runVariableList,
-			Human:     humanResourceList("id", "key", "value", "updatedAt"),
+			Human:     humanResourceList("id", "key", "value", "stagingValue", "updatedAt"),
 		},
 		{
 			Path:        "variable create",
 			Example:     `kilasflow variable create REGION --value jakarta --yes`,
 			Operation:   "create-variable",
-			Summary:     "add a variable (`--value`, guarded)",
+			Summary:     "add a variable (`--value`, `--staging-value`, guarded)",
 			Args:        []Arg{arg("variable key")},
 			Guarded:     true,
 			ConsentOnly: true,
@@ -42,7 +42,7 @@ func variableVerbs() []Verb {
 			Path:        "variable update",
 			Example:     `kilasflow variable update "$VARIABLE_ID" --value bandung --yes`,
 			Operation:   "update-variable",
-			Summary:     "change a variable's value or key; what is left out stays (`--value`, `--key`, guarded)",
+			Summary:     "change a variable's values or key; what is left out stays (`--value`, `--staging-value`, `--key`, guarded)",
 			Args:        []Arg{arg("variable id")},
 			Guarded:     true,
 			ConsentOnly: true,
@@ -67,13 +67,26 @@ func variableVerbs() []Verb {
 }
 
 // variableFlags carry a variable's fields.
-type variableFlags struct{ key, value string }
+type variableFlags struct{ key, value, stagingValue string }
+
+// staging is the staging value the caller gave, nil for none.
+func (flags *variableFlags) staging(ctx *Context) *string {
+	if !ctx.Flags.wasProvided("staging-value") {
+		return nil
+	}
+
+	return &flags.stagingValue
+}
 
 // variableBody is the body both writes send.
 type variableBody struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+	// StagingValue is left out where the caller names none, which keeps it.
+	StagingValue *string `json:"stagingValue,omitempty"`
 }
+
+const variableStagingUsage = "what a run on staging reads in its place, such as the address of a test server; empty has staging read the value"
 
 const variableValueUsage = "the value, as plain text; it is stored unencrypted, so a secret belongs in a credential"
 
@@ -81,6 +94,7 @@ const variableValueUsage = "the value, as plain text; it is stored unencrypted, 
 func registerVariableCreateFlags(fs *flag.FlagSet) any {
 	flags := &variableFlags{}
 	fs.StringVar(&flags.value, "value", "", variableValueUsage+" (required, may be empty)")
+	fs.StringVar(&flags.stagingValue, "staging-value", "", variableStagingUsage)
 
 	return flags
 }
@@ -89,6 +103,7 @@ func registerVariableCreateFlags(fs *flag.FlagSet) any {
 func registerVariableUpdateFlags(fs *flag.FlagSet) any {
 	flags := &variableFlags{}
 	fs.StringVar(&flags.value, "value", "", variableValueUsage+"; omit to keep the current one")
+	fs.StringVar(&flags.stagingValue, "staging-value", "", variableStagingUsage+"; omit to keep the current one")
 	fs.StringVar(&flags.key, "key", "", "a new name to read it by; omit to keep the current one")
 
 	return flags
@@ -121,7 +136,7 @@ func runVariableCreate(ctx *Context, args []string) error {
 	if !ctx.Flags.wasProvided("value") {
 		return usageError(`no value: pass --value, or --value "" for an empty one`)
 	}
-	body, err := json.Marshal(variableBody{Key: key, Value: flags.value})
+	body, err := json.Marshal(variableBody{Key: key, Value: flags.value, StagingValue: flags.staging(ctx)})
 	if err != nil {
 		return usageError("could not render the variable: %v", err)
 	}
@@ -141,8 +156,8 @@ func runVariableUpdate(ctx *Context, args []string) error {
 		return err
 	}
 	newKey, newValue := ctx.Flags.wasProvided("key"), ctx.Flags.wasProvided("value")
-	if !newKey && !newValue {
-		return usageError("nothing to change: pass --value, --key or both")
+	if !newKey && !newValue && flags.staging(ctx) == nil {
+		return usageError("nothing to change: pass --value, --staging-value or --key")
 	}
 
 	next := variableBody{Key: flags.key, Value: flags.value}
@@ -158,6 +173,7 @@ func runVariableUpdate(ctx *Context, args []string) error {
 			next.Value = current.Value
 		}
 	}
+	next.StagingValue = flags.staging(ctx)
 	body, err := json.Marshal(next)
 	if err != nil {
 		return usageError("could not render the variable: %v", err)
@@ -212,5 +228,5 @@ func humanVariable(w io.Writer, data any) {
 
 		return
 	}
-	printKV(w, [][2]string{{"id", fieldText(raw, "id")}, {"key", fieldText(raw, "key")}, {"value", fieldText(raw, "value")}})
+	printKV(w, [][2]string{{"id", fieldText(raw, "id")}, {"key", fieldText(raw, "key")}, {"value", fieldText(raw, "value")}, {"stagingValue", fieldText(raw, "stagingValue")}})
 }

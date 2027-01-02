@@ -223,9 +223,12 @@ func TestAVersion1ReadKeepsItsTableWhereItWas(t *testing.T) {
 				"outputFormatting":    map[string]any{"values": map[string]any{"general": "UNFORMATTED_VALUE", "date": "SERIAL_NUMBER"}},
 			})
 			lossy := sheetsIssues(result, n8n.SeverityLossy)
-			if !strings.Contains(lossy["operation"], "once whatever number of items") ||
-				!strings.Contains(lossy["operation"], "empty value for an empty cell") {
-				t.Errorf("lossy issues = %v, want the read-once and row-shape differences named", lossy)
+			if !strings.Contains(lossy["operation"], "empty value for an empty cell") {
+				t.Errorf("lossy issues = %v, want the row-shape difference named", lossy)
+			}
+			// Version 1 read the range once, whatever number of items came in.
+			if imported.Settings["executeOnce"] != true {
+				t.Errorf("settings = %v, want the read to run once", imported.Settings)
 			}
 			if _, named := lossy["range"]; named != test.columnNote {
 				t.Errorf("lossy issues = %v, want a column-range note: %v", lossy, test.columnNote)

@@ -250,6 +250,107 @@
       "description": "Show no preview of a link in the text."
     },
     {
+      "key": "fileName",
+      "label": "File Name",
+      "kind": "string",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendAudio",
+        "sendDocument",
+        "sendPhoto",
+        "sendSticker",
+        "sendVideo"
+      ],
+      "description": "The name the uploaded file gets in the chat, with its ending, such as invoice.pdf. The file's own unless set."
+    },
+    {
+      "key": "protectContent",
+      "label": "Protect Content",
+      "kind": "boolean",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendAudio",
+        "sendDocument",
+        "sendLocation",
+        "sendMediaGroup",
+        "sendMessage",
+        "sendPhoto",
+        "sendSticker",
+        "sendVideo"
+      ],
+      "description": "Keep people from forwarding and saving the message."
+    },
+    {
+      "key": "duration",
+      "label": "Duration",
+      "kind": "number",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendAudio",
+        "sendVideo"
+      ],
+      "description": "How long it plays, in seconds."
+    },
+    {
+      "key": "width",
+      "label": "Width",
+      "kind": "number",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendVideo"
+      ],
+      "description": "In pixels."
+    },
+    {
+      "key": "height",
+      "label": "Height",
+      "kind": "number",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendVideo"
+      ],
+      "description": "In pixels."
+    },
+    {
+      "key": "performer",
+      "label": "Performer",
+      "kind": "string",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAudio"
+      ],
+      "description": "Who plays it, as Telegram's music player shows."
+    },
+    {
+      "key": "trackTitle",
+      "label": "Track Title",
+      "kind": "string",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAudio"
+      ],
+      "description": "What it is called, as Telegram's music player shows."
+    },
+    {
       "key": "media",
       "label": "Media",
       "kind": "json",
@@ -652,6 +753,11 @@
               "from": "disableLinkPreview",
               "type": "body",
               "property": "link_preview_options.is_disabled"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },
@@ -675,7 +781,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "photo"
+              "property": "photo",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -707,6 +814,11 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },
@@ -730,7 +842,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "document"
+              "property": "document",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -762,6 +875,11 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },
@@ -785,7 +903,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "animation"
+              "property": "animation",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -817,6 +936,26 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
+            },
+            {
+              "from": "duration",
+              "type": "body",
+              "property": "duration"
+            },
+            {
+              "from": "width",
+              "type": "body",
+              "property": "width"
+            },
+            {
+              "from": "height",
+              "type": "body",
+              "property": "height"
             }
           ]
         },
@@ -840,7 +979,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "audio"
+              "property": "audio",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -872,6 +1012,26 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
+            },
+            {
+              "from": "duration",
+              "type": "body",
+              "property": "duration"
+            },
+            {
+              "from": "performer",
+              "type": "body",
+              "property": "performer"
+            },
+            {
+              "from": "trackTitle",
+              "type": "body",
+              "property": "title"
             }
           ]
         },
@@ -895,7 +1055,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "video"
+              "property": "video",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -927,6 +1088,26 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
+            },
+            {
+              "from": "duration",
+              "type": "body",
+              "property": "duration"
+            },
+            {
+              "from": "width",
+              "type": "body",
+              "property": "width"
+            },
+            {
+              "from": "height",
+              "type": "body",
+              "property": "height"
             }
           ]
         },
@@ -950,7 +1131,8 @@
             {
               "from": "binaryPropertyName",
               "type": "binary",
-              "property": "sticker"
+              "property": "sticker",
+              "value": "{{ $parameter.fileName }}"
             },
             {
               "from": "caption",
@@ -982,6 +1164,11 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },
@@ -1021,6 +1208,11 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },
@@ -1060,6 +1252,11 @@
               "from": "messageThreadId",
               "type": "body",
               "property": "message_thread_id"
+            },
+            {
+              "from": "protectContent",
+              "type": "body",
+              "property": "protect_content"
             }
           ]
         },

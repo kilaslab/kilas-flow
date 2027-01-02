@@ -615,10 +615,10 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 
 	// What its Remove Duplicates nodes remember of earlier runs.
 	dedupe := repository.NewDedupeStore(env.db.DB)
-	if _, err := dedupe.ClaimDedupeKeys(ctx, tenant, stored.ID, "node:dedupe", []string{seed.cell}, 10); err != nil {
+	if _, err := dedupe.ClaimDedupeKeys(ctx, tenant, stored.ID, "node:dedupe", []string{seed.cell}, 10, repository.DedupeClaimant{}); err != nil {
 		env.t.Fatalf("ClaimDedupeKeys(%s) error = %v", id, err)
 	}
-	if _, err := dedupe.SwapDedupeMark(ctx, tenant, stored.ID, "workflow", "incremental", "", false, "7"); err != nil {
+	if _, err := dedupe.SwapDedupeMark(ctx, tenant, stored.ID, "workflow", "incremental", repository.DedupeMark{}, false, repository.DedupeMark{Value: "7"}); err != nil {
 		env.t.Fatalf("SwapDedupeMark(%s) error = %v", id, err)
 	}
 
@@ -681,7 +681,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 
 	// A variable every workflow of the tenant reads as $vars.API_BASE.
-	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example"); err != nil {
+	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example", ""); err != nil {
 		env.t.Fatalf("CreateVariable(%s) error = %v", id, err)
 	}
 

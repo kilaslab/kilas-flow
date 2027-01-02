@@ -244,7 +244,7 @@ func (reader subNodeReader) describer(kind string, ir workflow.IRNode) engine.Ex
 			return executeRerankerCohere
 		}
 	case splitterDescriptorKind:
-		if err := validateSplitterSizes(workflow.Node{Parameters: ir.Parameters}); err != nil {
+		if err := checkSplitterSizes(workflow.Node{Parameters: ir.Parameters}); err != nil {
 			return refuses(ir, err)
 		}
 		switch ir.Type {

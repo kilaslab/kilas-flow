@@ -75,3 +75,28 @@ func TestTheLastNodeIsNeverTheModelOfABranchNobodyTook(t *testing.T) {
 		check(t, site.serve(chatPost(site.url(t, site.activate(t, document("Chat", nodes.ChatTriggerNodeType, publicChat(nil, nil)))), helloMessage)))
 	})
 }
+
+// A last step set to continue that failed on one item of several was passed over with all
+// of them, so the caller got the data of the step before it.
+func TestTheLastNodeAnswersWithTheItemsItDidNotFailOn(t *testing.T) {
+	step := func(id, mode, code, onError string) workflow.Node {
+		return workflow.Node{ID: id, Name: id, Type: nodes.JSCodeNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"mode": mode, "jsCode": code}, Settings: map[string]any{"onError": onError}}
+	}
+	three := step("rows", "runOnceForAllItems", "return [1, 2, 3].map((n) => ({ json: { n } }));", "stopWorkflow")
+	const all = "throw new Error('password of db.internal');"
+	const second = "if ($json.n === 2) " + all + " return { json: { saved: $json.n } };"
+	h, _ := fastHarness(t, newHarness(t), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+	for name, test := range map[string]struct{ code, onError, want string }{
+		"one item, as an item":   {second, "continueRegularOutput", `[{"saved":1},{"error":"Error in workflow"},{"saved":3}]`},
+		"one item, by the error": {second, "continueErrorOutput", `[{"saved":1},{"saved":3},{"error":"Error in workflow","n":2}]`},
+		"every item":             {all, "continueRegularOutput", `[{"n":1},{"n":2},{"n":3}]`},
+	} {
+		answer := h.deliver(t, h.activate(t, webhookDocument(name, map[string]any{
+			"path": "rows", "httpMethod": http.MethodPost, "responseMode": "lastNode", "responseData": "allEntries",
+		}, three, step("save", "runOnceForEachItem", test.code, test.onError))))
+		if got := strings.TrimSpace(answer.Body.String()); answer.Code != http.StatusOK || got != test.want {
+			t.Errorf("%s: answered %d %s, want %s", name, answer.Code, got, test.want)
+		}
+	}
+}

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
@@ -238,12 +240,16 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if err := refuseNoAmount(ir, parameters); err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
-		value, err := applyDateOperation(parameters, time.Now(), workflow.KeepsOldResults(ir.Settings))
+		old := workflow.KeepsOldResults(ir.Settings)
+		value, err := applyDateOperation(parameters, time.Now(), old)
+		if err == nil && !old {
+			err = refuseEmptyDateSetting(ir.Parameters, parameters)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
@@ -270,6 +276,26 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	return workflow.NodeOutput{out}, nil
 }
 
+var dateTimeParameters = sync.OnceValue(func() []node.PropertyDefinition { return dateTimeNode().Parameters })
+
+// dateSettings are the choices that an operation reads, beside the time zone.
+var dateSettings = map[string][]string{
+	dateOperationAdd: {"unit"}, dateOperationSubtract: {"unit"}, dateOperationCompare: {"unit"},
+	dateOperationRound: {"roundTo", "roundMode"}, dateOperationExtract: {"part"}, dateOperationFormat: {"format"},
+}
+
+// refuseEmptyDateSetting refuses a setting whose expression came to nothing. Its default was
+// taken, and a customer without a time zone got a time in UTC.
+func refuseEmptyDateSetting(authored, resolved map[string]any) error {
+	keys := append([]string{"timezone"}, dateSettings[textValue(resolved["operation"], dateOperationCurrent)]...)
+	for _, declared := range dateTimeParameters() {
+		if slices.Contains(keys, declared.Key) && holdsExpression(authored[declared.Key]) && emptyText(resolved[declared.Key]) {
+			return fmt.Errorf("the expression in %q came to nothing. Write in it what to use instead: {{ $json.value || '%v' }}", declared.Label, declared.Default)
+		}
+	}
+	return nil
+}
+
 // refuseNoAmount refuses an Amount whose expression came to nothing: the date would stay as
 // it is, and a reminder in {{ $json.days }} days go out at once.
 func refuseNoAmount(ir workflow.IRNode, parameters map[string]any) error {
@@ -283,6 +309,38 @@ func refuseNoAmount(ir workflow.IRNode, parameters map[string]any) error {
 	return nil
 }
 
+// knownDateSettings refuses a choice that is not on its list, which only an expression can
+// give. It left the date as it was, or gave null for a part. "day" counts as "days".
+func knownDateSettings(operation string, parameters map[string]any) error {
+	for _, declared := range dateTimeParameters() {
+		if !slices.Contains(dateSettings[operation], declared.Key) || declared.Kind != node.PropertyOptions {
+			continue
+		}
+		chosen := textValue(parameters[declared.Key], "")
+		if chosen == "" {
+			continue // Its default.
+		}
+		if declared.Key == "unit" || declared.Key == "roundTo" {
+			names := splitFieldList(chosen)
+			if operation != dateOperationCompare {
+				names = []string{chosen}
+			}
+			for index, name := range names {
+				names[index] = normalizeDateUnit(name)
+				if err := onTheList(declared, names[index]); err != nil {
+					return err
+				}
+			}
+			parameters[declared.Key] = strings.Join(names, ",")
+			continue
+		}
+		if err := onTheList(declared, chosen); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // applyDateOperation is the whole of the node's behaviour, over already
 // resolved parameters. old is a step from before 0.2.0.
 func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool) (any, error) {
@@ -291,6 +349,9 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 		return nil, err
 	}
 	operation := textValue(parameters["operation"], dateOperationCurrent)
+	if err := knownDateSettings(operation, parameters); err != nil {
+		return nil, err
+	}
 	// With its milliseconds, as an expression writes a date and as n8n does. A step from
 	// before 0.2.0 leaves them out.
 	milliseconds, chosen := parameters[dateMillisecondsKey].(bool)

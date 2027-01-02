@@ -348,6 +348,24 @@ func TestAgentVectorStoreAnswerToolRetrievesThenAnswers(t *testing.T) {
 	}
 }
 
+// Half an answer reaches the agent as half an answer, and none at all names the
+// limit to raise. Beside the test above, whose model always finishes.
+func TestAgentVectorStoreAnswerToolTellsOfACutAnswer(t *testing.T) {
+	t.Parallel()
+
+	cut := func(answer string) string { return strings.Replace(assistantAnswer(answer), `"stop"`, `"length"`, 1) }
+	provider := newAnswerToolProvider(t, []string{cut("Leave, sick days and"), cut("")})
+	store := &answerToolSearchStore{matches: []nodes.VectorMatch{{ID: "doc-1", Content: "Benefits"}}}
+	tool := answerToolOverProvider(t, provider, store)
+	query := json.RawMessage(`{"query":"Which benefits?"}`)
+	if answer, err := tool.Invoke(t.Context(), query); err != nil || !strings.HasPrefix(answer, "Leave, sick days and\n[The answer stops here") {
+		t.Errorf("answer = %q, %v, want it marked as cut", answer, err)
+	}
+	if answer, err := tool.Invoke(t.Context(), query); err == nil || !strings.Contains(err.Error(), "token limit") {
+		t.Errorf("no answer = %q, %v, want the limit named", answer, err)
+	}
+}
+
 func TestAgentVectorStoreAnswerToolSaysSoWhenNothingMatches(t *testing.T) {
 	t.Parallel()
 

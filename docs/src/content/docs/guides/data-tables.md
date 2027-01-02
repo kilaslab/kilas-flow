@@ -223,7 +223,9 @@ its bytes, and an empty cell is `null`:
 ```
 
 A filter nests at most 4 levels deep and holds at most 100 conditions. A group with no
-conditions is refused, and so is a write without any condition.
+conditions is refused, and so is a write without any condition. In the node, a write also fails
+when the expression in a condition comes to nothing: type an empty value without an expression
+to mean it.
 
 | Where | How to give it |
 | --- | --- |

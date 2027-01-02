@@ -488,6 +488,20 @@ func TestSessions(t *testing.T) {
 	if strings.Contains(second.Text, "settings.json") || strings.Contains(second.Text, ".profile") || strings.Contains(second.Text, "/root") {
 		t.Errorf("a session's home still holds what the last run planted:\n%s", second.Text)
 	}
+	// What a tool closed to its own user, as Go does with every module it keeps
+	// in the home, goes too. Root may delete it anyway.
+	closed := func(top string) string {
+		return "run mkdir -p " + top + "/go/mod/a && echo x > " + top + "/go/mod/a/go.mod && chmod -R a-w " + top + "/go/mod && mkdir -p " + top + "/dark/a && chmod 0 " + top + "/dark"
+	}
+	request.Prompt = closed("$HOME") + "\n" + closed("$TMPDIR") + "\nrun chmod a-w $HOME"
+	mustRun(t, local, request)
+	request.Prompt = "run find $HOME -mindepth 1 -name 'go*' -o -name dark"
+	if third := mustRun(t, local, request); strings.Contains(third.Text, "/go") || strings.Contains(third.Text, "/dark") {
+		t.Errorf("the home still holds what a tool closed:\n%s", third.Text)
+	}
+	if left, _ := os.ReadDir(filepath.Join(local.store.state, "tmp")); len(left) > 0 {
+		t.Errorf("a run's scratch is still there: %v", left)
+	}
 	for name, change := range map[string]func(*Request){
 		"another folder": func(r *Request) { r.Folder = "elsewhere" },
 		"another agent":  func(r *Request) { r.Agent, r.Model = OpenCode, "m" },
@@ -870,6 +884,31 @@ func TestASnapshotCutShortSaysNothingItDoesNotKnow(t *testing.T) {
 		if got, _ := changes(before, after, test.wholeBefore, test.wholeAfter); !slices.Equal(got, test.want) {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+// What makes the next git command run a program is named, the rest of .git is
+// not. In a test of its own because the one above compares lists it made up.
+func TestTheChangesNameWhatGitWouldRun(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write := func(path, text string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o700)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("repo/.git/config", "[core]")
+	write("repo/.git/hooks/pre-commit.sample", "x")
+	before, _ := snapshot(t.Context(), root)
+	write("repo/.git/config", "[core]\nfsmonitor = ./x")
+	write("repo/.git/hooks/pre-commit", "x")
+	write("repo/.git/objects/ab/cd", "x")
+	after, _ := snapshot(t.Context(), root)
+	got, _ := changes(before, after, true, true)
+	if want := []FileChange{{"repo/.git/config", "modified"}, {"repo/.git/hooks/pre-commit", "added"}}; !slices.Equal(got, want) {
+		t.Errorf("changes = %v, want %v", got, want)
 	}
 }
 

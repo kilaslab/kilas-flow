@@ -695,19 +695,41 @@ func TestTheLegacyItemsRootReadsTheInputOrANamedNode(t *testing.T) {
 	}
 }
 
-func TestADynamicUnicodePropertyRegExpIsRefusedAtRunTime(t *testing.T) {
+func TestARegExpFlagPutTogetherAtRunTimeIsRefused(t *testing.T) {
 	for _, source := range []string{
-		"const flags = 'u'\nreturn [{ json: { ok: new RegExp('\\\\p{L}', flags).test('é') } }]",
-		"const pattern = '\\\\P{Lu}'\nreturn [{ json: { ok: RegExp(pattern, 'gu').test('a') } }]",
+		"const flags = 'v'\nreturn [{ json: { ok: new RegExp('a', flags).test('a') } }]",
+		"const flags = 'gd'\nreturn [{ json: { ok: RegExp(/a/, flags).test('a') } }]",
 	} {
 		_, err := runTask(t, jsrun.Task{Source: source})
-		if err == nil || !strings.Contains(err.Error(), `uses a regular expression with \p{…} property escapes, which this server does not run`) {
+		if err == nil || !strings.Contains(err.Error(), `uses the regular-expression flag '`) {
 			t.Errorf("%q: Run() error = %v, want it refused", source, err)
 		}
 	}
 	result := mustRun(t, newRunner(), jsrun.Task{Source: "const pattern = 'a+'\nconst rx = new RegExp(pattern, 'g')\nreturn [{ json: { ok: rx.test('aa'), regexp: rx instanceof RegExp } }]"})
 	if result.Items[0].JSON["ok"] != true || result.Items[0].JSON["regexp"] != true {
 		t.Fatalf("an ordinary RegExp misbehaved: %#v", result.Items)
+	}
+}
+
+// Names in any script, checked and run like any other expression, written out or put
+// together. A property that no engine has is a mistake in the code.
+func TestPropertiesOfCharactersInARegExp(t *testing.T) {
+	result := mustRun(t, newRunner(), jsrun.Task{Source: `const flags = 'gu'
+const text = 'José 99 東京, Łódź! 👩‍🚀'
+return [{ json: {
+  words: text.match(/\p{L}+/gu).join('|'),
+  rest: text.replace(new RegExp('\\P{Lu}', flags), ''),
+  slug: text.normalize('NFD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).join('-'),
+  emoji: /\p{Extended_Pictographic}/u.test(text) && !/\p{Extended_Pictographic}/u.test('José 99'),
+  plain: /\p{L}/.test('p{L}'),
+} }]`})
+	if got, want := fmt.Sprint(result.Items[0].JSON), "map[emoji:true plain:true rest:JŁ slug:Jose-99-東京-Łodz- words:José|東京|Łódź]"; got != want {
+		t.Errorf("read %s, want %s", got, want)
+	}
+	for _, source := range []string{"return [{ json: { ok: /\\p{Nope}/u.test('a') } }]", "return [{ json: { ok: new RegExp('\\\\p{Nope}', 'u').test('a') } }]"} {
+		if _, err := runTask(t, jsrun.Task{Source: source}); err == nil || !strings.Contains(err.Error(), "SyntaxError") {
+			t.Errorf("%s: Run() error = %v, want a SyntaxError", source, err)
+		}
 	}
 }
 

@@ -101,11 +101,10 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 Not in the report, and the same in the Gmail node:
 
-- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
-  their names.
+- With **Simplify** on, the `labelIds` stay beside `labels`, which has their names.
 - With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
-  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
-- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  it, such as `from.value`, `textAsHtml` and `headers`.
+- n8n's names, such as `From`, `labels` and `from.value`, come with **Message fields** on **With
   details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
@@ -198,6 +197,9 @@ a form or [a message that waits for a response](/guides/ask-a-person/). A Wait i
 - A Custom HTML field shows its text only, and custom CSS is dropped.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
+- An answer is stored under its field's label. n8n uses the **Custom Field Name** of a
+  newer form (from 2.4). The report names each such field. Change the expressions that
+  read it.
 - An ending that returns a file is `blocking`. Show a completion screen.
 - The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 
@@ -367,7 +369,9 @@ placeholder, and the reason names it.
 ### Crypto
 
 Signing works with RSA or elliptic-curve PEM keys over SHA1, SHA256, SHA384 or SHA512.
-Another algorithm makes the node a placeholder.
+Another algorithm makes the node a placeholder, and so does a hash or HMAC of a file: the
+node here reads text. The secret or private key that n8n keeps in a credential (version 2)
+goes on the node.
 
 ### Compression
 
@@ -643,6 +647,15 @@ Not in the report:
   an older credential again. Only the file's owner can delete it.
 - Not in the report: on a sheet without a header row, the columns come out in alphabetical order.
   Write the header row first to choose the order.
+
+### Google Calendar
+
+Not in the report:
+
+- **First occurrence** in Get many also lists a series that was created before **After**. n8n leaves
+  it out.
+- n8n's node up to version 1.2 adds `nextOccurrence` to a recurring event. Use **Return next
+  occurrence** in Get, or **Next occurrence** in Get many.
 
 ### Google Drive
 
@@ -933,9 +946,10 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 
 - These import: messaging a model, reading and drawing images, and transcribing,
   translating and speaking audio.
-- The operation `response`, the default from version 2, becomes a placeholder. Use an
-  OpenAI node, a Basic LLM Chain or an AI Agent with an OpenAI Chat Model, and copy the
-  prompt.
+- From version 2, a message goes out as a chat completion. The steps after it still read
+  the answer under `output[0].content[0].text`. A message with a picture or a file in it, one
+  of OpenAI's own tools, a stored prompt or a conversation that OpenAI keeps becomes a
+  placeholder.
 - The Assistant and Thread resources are `blocking`, because OpenAI shut that API down.
   Rebuild the step as an AI Agent.
 
@@ -948,9 +962,10 @@ Not in the report:
 
 ### Google Gemini
 
-Messaging a model imports. Images, audio, video, documents and files become
-placeholders, and so does a message with a built-in tool such as Google Search. Attach a
-`googleGeminiApi` credential.
+Messaging a model imports, and the steps after it still read the answer under
+`content.parts[0].text`. Images, audio, video, documents and files become placeholders, and
+so does a message with a built-in tool such as Google Search. Attach a `googleGeminiApi`
+credential.
 
 ### Embeddings
 

@@ -23,11 +23,13 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Base URL<br />`baseUrl` | string, default `https://generativelanguage.googleapis.com/v1beta/openai`<br />Change this only to reach the provider through a gateway or a proxy. |
 | Messages<br />`messages` | fixedCollection, required<br />The conversation sent to the model, in order. Each row's content supports expressions. |
 | Output content as JSON<br />`jsonOutput` | boolean, default `false`<br />Ask the model for a JSON object. The parsed object is also written to the item's output field. |
+| Write the answer as<br />`answerAs` | options, default `content`<br />Where the next steps find the answer. Steps made in n8n read it under parts, or under candidates when Simplify Output was off. Both also write the whole text as mergedResponse. One of `content`, `parts` or `candidates`. |
 | Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
 | Frequency penalty<br />`options.frequencyPenalty` | number, default `0`<br />-2 to 2. |
 | Maximum number of tokens<br />`options.maxTokens` | number, default `-1`<br />How many tokens the completion may run to. -1 leaves it to the model. |
 | Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. At least 0. |
 | Presence penalty<br />`options.presencePenalty` | number, default `0`<br />-2 to 2. |
+| Reasoning effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
 | Sampling temperature<br />`options.temperature` | number, default `0.7`<br />0 to 2. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
 | Top P<br />`options.topP` | number, default `1`<br />0 to 1. |

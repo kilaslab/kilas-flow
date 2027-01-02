@@ -557,8 +557,8 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resume, run.trace)
 	if err := service.beforeSteps(ctx, record, func() (err error) {
-		request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-			return service.variablesFor(ctx, record.TenantID)
+		request.Vars, err = service.inline.variables.Get(ctx, rememberedVariables(record.TenantID, request.Execution.FromStaging), func(ctx context.Context) (map[string]any, error) {
+			return service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging)
 		})
 		return err
 	}); err != nil {

@@ -2,6 +2,8 @@ package n8n_test
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -538,7 +540,9 @@ func TestChainRolesAreTranslated(t *testing.T) {
 	     "position":[0,0],"parameters":{"promptType":"define","text":"={{ $json.question }}",
 	       "messages":{"messageValues":[
 	         {"type":"SystemMessagePromptTemplate","message":"You are terse."},
-	         {"type":"HumanMessagePromptTemplate","message":"={{ $json.question }}"}]}}},
+	         {"type":"HumanMessagePromptTemplate","message":"={{ $json.question }}"},
+	         {"type":"HumanMessagePromptTemplate","messageType":"imageUrl","imageUrl":"={{ $json.photo }}","imageDetail":"high"},
+	         {"type":"HumanMessagePromptTemplate","messageType":"imageBinary","binaryImageDataKey":"receipt"}]}}},
 	    {"id":"m","name":"Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,
 	     "position":[220,0],"parameters":{"model":{"value":"gpt-4.1-mini","mode":"list"}}}
 	  ],
@@ -549,13 +553,28 @@ func TestChainRolesAreTranslated(t *testing.T) {
 	chain := nodeByName(result.Document, "Basic LLM Chain")
 	messages, _ := chain.Parameters["messages"].(map[string]any)
 	values, _ := messages["messageValues"].([]any)
-	if len(values) != 2 {
-		t.Fatalf("messages = %#v, want both rows", chain.Parameters["messages"])
+	if len(values) != 4 {
+		t.Fatalf("messages = %#v, want every row", chain.Parameters["messages"])
 	}
 	first, _ := values[0].(map[string]any)
 	second, _ := values[1].(map[string]any)
 	if first["type"] != "system" || second["type"] != "human" {
 		t.Errorf("roles = %#v/%#v, want system and human", first["type"], second["type"])
+	}
+
+	// An image row keeps its image, here and on the way back.
+	for index, want := range map[int]map[string]any{
+		2: {"type": "human", "messageType": "imageUrl", "imageUrl": expressionMarker("{{ $json.photo }}")},
+		3: {"type": "human", "messageType": "imageBinary", "binaryImageDataKey": "receipt"},
+	} {
+		if !reflect.DeepEqual(values[index], want) {
+			t.Errorf("row %d = %#v, want %#v", index, values[index], want)
+		}
+	}
+	if !slices.ContainsFunc(result.Unsupported, func(issue n8n.ImportIssue) bool {
+		return issue.Field == "messages.messageValues[2].imageDetail"
+	}) {
+		t.Errorf("issues = %+v, want one on the detail of the image", result.Unsupported)
 	}
 
 	// And back out as the class names n8n reads.
@@ -572,6 +591,13 @@ func TestChainRolesAreTranslated(t *testing.T) {
 		row, _ := rows[1].(map[string]any)
 		if row["type"] != "HumanMessagePromptTemplate" {
 			t.Errorf("exported role = %#v, want n8n's class name", row["type"])
+		}
+		wanted := []any{
+			map[string]any{"type": "HumanMessagePromptTemplate", "messageType": "imageUrl", "imageUrl": "={{ $json.photo }}"},
+			map[string]any{"type": "HumanMessagePromptTemplate", "messageType": "imageBinary", "binaryImageDataKey": "receipt"},
+		}
+		if !reflect.DeepEqual(rows[2:], wanted) {
+			t.Errorf("exported image rows = %#v, want %#v", rows[2:], wanted)
 		}
 	}
 }

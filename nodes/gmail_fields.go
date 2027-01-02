@@ -174,7 +174,7 @@ func gmailOptionFields() []node.PropertyDefinition {
 		{Key: "attachmentsUi", Label: "Attachments", Kind: node.PropertyFixedCollection, VisibleWhen: written,
 			TypeOptions: &node.TypeOptions{MultipleValues: true},
 			Groups: []node.PropertyGroup{{Key: "attachmentsBinary", Label: "Attachment", Fields: []node.PropertyDefinition{
-				{Key: "property", Label: "Binary property", Kind: node.PropertyString, Default: "data",
+				{Key: "property", Label: "Binary property", Kind: node.PropertyString, Default: gmailAttachmentDefault,
 					Description: "The name of the item's file to attach. Separate several with commas."},
 			}}}},
 		{Key: "ccList", Label: "CC", Kind: node.PropertyString, Description: "Copies go to these addresses, separated by commas.", VisibleWhen: written},
@@ -184,6 +184,8 @@ func gmailOptionFields() []node.PropertyDefinition {
 		{Key: "replyTo", Label: "Reply to", Kind: node.PropertyString, Description: "Where answers go, when not to the sender.", VisibleWhen: written},
 		{Key: "replyToSenderOnly", Label: "Reply to sender only", Kind: node.PropertyBoolean, Default: true,
 			Description: "Answer the sender alone. Off: everyone the mail went to.", VisibleWhen: gmailShown([]string{"message", "thread"}, "reply")},
+		{Key: "replyToRecipientsOnly", Label: "Reply to recipients only", Kind: node.PropertyBoolean, Default: true,
+			Description: "Answer everyone the mail went to, and not its sender.", VisibleWhen: gmailShown([]string{"message", "thread"}, "reply")},
 		{Key: "sendTo", Label: "Send to", Kind: node.PropertyString, Description: "The draft's recipient, used when To above is empty.", VisibleWhen: draft},
 		{Key: "threadId", Label: "Thread ID", Kind: node.PropertyString, Description: "Files the draft in this conversation.", VisibleWhen: draft},
 	}

@@ -120,6 +120,9 @@ in the round before.
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
 
+A step that two branches lead to on one input runs once for each of them. A Merge further on gets
+what all of those runs put out.
+
 ### Failure, retries and tolerance
 
 A node's **Settings** tab says what happens when it fails. In JSON these are keys of the
@@ -141,6 +144,10 @@ node's `settings`:
 | **Continue (regular output)** (`continueRegularOutput`) | A failed item leaves by the usual output with only an `error` field. |
 | **Continue (using error output)** (`continueErrorOutput`) | A failed item leaves by an extra **Error** output (port `error`), with its own fields and `error`. The others go on as usual. |
 
+With **Continue (regular output)**, an item that a step could not check is no match: an IF sends
+it to `false` and a Switch to its fallback, if it has one. Filter and Remove Duplicates leave it
+out, and a Compare Datasets that failed puts out nothing.
+
 When a node continues, one failing item does not stop the others, and the run ends as
 `succeeded`. `error` has a `message` and the `node`. For a Code node it is text with the
 message and the line.
@@ -149,6 +156,10 @@ Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-w
 in **Run Once for All Items** mode. There a failure is one for the whole call. On the **Error** output its item has
 the fields of the first input item, whichever of them was the cause. A Code node in
 that mode is not tried again when its own code failed.
+
+With **Stop workflow**, a second try starts at the first item again. An HTTP Request or Send Email
+with five items that fails on the last one sends the first four once more. With one of the
+**Continue** choices each item is tried by itself, and what went out is not sent twice.
 
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
 peer` when the service closes the connection just then. KilasFlow closes an unused connection after
@@ -176,6 +187,10 @@ PostgreSQL and MySQL put out `{"rowsAffected": 0}`. Steps saved before 0.2.0 sti
 the same input and the same version. Send `{"useCurrentRevision": true}` for the latest saved
 version. The new run starts at the first node and names the old one in `retryOf`. A run that
 has not ended cannot be retried (`409`).
+
+A Remove Duplicates step that compares with earlier runs lets through again what it let through
+in the run you retry, unless that run succeeded. The same holds for a run that a crash starts
+again.
 
 ### Timeouts and concurrency
 

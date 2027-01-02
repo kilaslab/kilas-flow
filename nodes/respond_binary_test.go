@@ -163,6 +163,11 @@ func TestRespondWithABinaryFileChoosesWhichFile(t *testing.T) {
 			parameters: map[string]any{"responseDataSource": "set", "inputFieldName": map[string]any{"mode": "expression", "value": "{{ $json.which }}"}},
 			files:      map[string]workflow.BinaryRef{"data": invoice, "thumbnail": photo}, want: photo.ID,
 		},
+		"set by an expression that finds nothing is not the file under data": {
+			parameters: map[string]any{"responseDataSource": "set", "inputFieldName": expr("{{ $json.missing }}")},
+			files:      map[string]workflow.BinaryRef{"data": invoice},
+			wantError:  "inputFieldName is an expression that came out empty",
+		},
 		"set with a missing property names what the item has": {
 			parameters: map[string]any{"responseDataSource": "set", "inputFieldName": "receipt"},
 			files:      map[string]workflow.BinaryRef{"data": invoice},

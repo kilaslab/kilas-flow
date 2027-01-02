@@ -55,6 +55,39 @@ func openVectorSQLite(t *testing.T, path, prefix string) (*nodes.SQLiteVectorSto
 	return nodes.NewSQLiteVectorStore(raw, prefix), raw, closeHandle
 }
 
+// Clear store empties the collection for the documents that follow. When those
+// cannot be stored, it keeps what it has. Not part of the run over a whole
+// graph below, whose loader gives neither ids nor vectors of two sizes.
+func TestClearStoreKeepsTheCollectionWhenTheInsertCannotWork(t *testing.T) {
+	t.Parallel()
+
+	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+	document := func(id string, vector ...any) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"id": id, "text": "about " + id, "embedding": vector}}
+	}
+	insert := func(distance string, documents ...workflow.Item) error {
+		_, err := nodes.NewVectorStoreExecutor(store).Execute(t.Context(), vectorRequest(nodes.VectorStoreNodeType,
+			map[string]any{"mode": "insert", "collection": "notes", "clearStore": true, "distance": distance}, nil),
+			workflow.NodeInput{"main": documents}, vectorTenantRequest(nil))
+		return err
+	}
+	if err := insert("cosine", document("old", 1.0, 0.0)); err != nil {
+		t.Fatal(err)
+	}
+	for want, err := range map[string]error{
+		"item 2 carries a 3-dimensional vector": insert("cosine", document("a", 1.0, 0.0), document("b", 1.0, 0.0, 0.0)),
+		`items 1 and 2 have the same id, "a"`:   insert("cosine", document("a", 1.0, 0.0), document("a", 0.0, 1.0)),
+		"on SQLite searches by cosine distance": insert("l2", document("a", 1.0, 0.0)),
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("insert = %v, want %q", err, want)
+		}
+	}
+	if kept, err := store.Search(t.Context(), "tenant-vector", "notes", []float64{1, 0}, 4, nil); err != nil || len(kept) != 1 || kept[0].ID != "old" {
+		t.Errorf("collection = %+v, %v, want the old document", kept, err)
+	}
+}
+
 func TestVectorStoreRoundTripOnSQLite(t *testing.T) {
 	t.Parallel()
 
@@ -67,14 +100,24 @@ func TestVectorStoreRoundTripOnSQLite(t *testing.T) {
 	// than answered with another number of matches.
 	executor := nodes.NewVectorStoreExecutor(store)
 	for _, topK := range []any{float64(0), float64(-1), float64(1.5), "abc", float64(1e9)} {
-		for _, mode := range []string{"getMany", "retrieve-as-tool"} {
-			ir := vectorRequest(nodes.VectorStoreNodeType, map[string]any{
-				"mode": mode, "collection": "docs", "queryVector": []any{float64(1)}, "topK": topK,
-			}, nil)
-			_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, vectorTenantRequest(nil))
-			if err == nil || !strings.Contains(err.Error(), "topK must be a whole number from 1 to 100") {
-				t.Errorf("%s with topK %v: error = %v, want the topK range", mode, topK, err)
-			}
+		ir := vectorRequest(nodes.VectorStoreNodeType, map[string]any{
+			"mode": "getMany", "collection": "docs", "queryVector": []any{float64(1)}, "topK": map[string]any{"mode": "expression", "value": "{{ $json.k }}"},
+		}, nil)
+		_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{"k": topK}}}}, vectorTenantRequest(nil))
+		if err == nil || !strings.Contains(err.Error(), "topK must be a whole number from 1 to 100") {
+			t.Errorf("topK %v: error = %v, want the topK range", topK, err)
+		}
+	}
+	// One that a version active since before the check holds runs as it did.
+	for topK, want := range map[float64]float64{200: nodes.MaxVectorTopK, 0: nodes.DefaultVectorTopK, 7: 7} {
+		output, err := executor.Execute(context.Background(), vectorRequest(nodes.VectorStoreNodeType, map[string]any{
+			"mode": "retrieve-as-tool", "collection": "docs", "topK": topK,
+		}, nil), workflow.NodeInput{}, vectorTenantRequest(nil))
+		if err != nil {
+			t.Fatalf("topK %v: %v", topK, err)
+		}
+		if descriptor, _ := output[0][0].JSON["$ai"].(map[string]any); fmt.Sprint(descriptor["topK"]) != fmt.Sprint(want) {
+			t.Errorf("a saved topK %v is searched with as %v, want %v", topK, descriptor["topK"], want)
 		}
 	}
 }

@@ -183,11 +183,12 @@ var keptInHome = map[string]func(name string) bool{
 func tidyHome(home string) error {
 	var visit func(relative string) error
 	visit = func(relative string) error {
+		_ = os.Chmod(filepath.Join(home, relative), 0o700)
 		if keep := keptInHome[relative]; keep != nil {
 			entries, err := os.ReadDir(filepath.Join(home, relative))
 			for _, entry := range entries {
 				if entry.Type()&fs.ModeSymlink != 0 || !keep(entry.Name()) {
-					err = errors.Join(err, os.RemoveAll(filepath.Join(home, relative, entry.Name())))
+					err = errors.Join(err, removeTree(filepath.Join(home, relative, entry.Name())))
 				}
 			}
 			return err
@@ -201,7 +202,7 @@ func tidyHome(home string) error {
 				err = errors.Join(err, visit(child))
 				continue
 			}
-			err = errors.Join(err, os.RemoveAll(filepath.Join(home, child)))
+			err = errors.Join(err, removeTree(filepath.Join(home, child)))
 		}
 		return err
 	}
@@ -250,7 +251,7 @@ func (session *session) save(now time.Time) error {
 	return os.Rename(pending, filepath.Join(session.directory, "meta.json"))
 }
 
-func (session *session) remove() { _ = os.RemoveAll(session.directory) }
+func (session *session) remove() { _ = removeTree(session.directory) }
 
 // scratch makes a run's temporary directory.
 func (store *store) scratch() (string, error) {
@@ -316,7 +317,7 @@ func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 				used = meta.ModTime()
 			}
 			if used.Before(before) {
-				_ = os.RemoveAll(filepath.Join(store.sessions(tenant.Name()), entry.Name()))
+				_ = removeTree(filepath.Join(store.sessions(tenant.Name()), entry.Name()))
 			}
 		}
 	}
@@ -324,7 +325,7 @@ func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 		found, _ := filepath.Glob(filepath.Join(store.state, leftovers))
 		for _, path := range found {
 			if info, err := os.Lstat(path); err == nil && info.ModTime().Before(before) {
-				_ = os.RemoveAll(path)
+				_ = removeTree(path)
 			}
 		}
 	}
@@ -344,7 +345,8 @@ func (store *store) purge(tenant string) error {
 	return failed
 }
 
-// removeTree deletes a directory an agent may have closed to its own user.
+// removeTree deletes a directory an agent may have closed to its own user, or a
+// tool of its: Go lets nobody write the modules it keeps in the home.
 func removeTree(root string) error {
 	if os.RemoveAll(root) == nil {
 		return nil
@@ -413,6 +415,29 @@ type fileState struct {
 	changed time.Time
 }
 
+// gitRuns are the files of a repository's own directory that make the next git
+// command in it run a program.
+func gitRuns(directory string) []string {
+	files := []string{filepath.Join(directory, "config")}
+	hooks, _ := os.ReadDir(filepath.Join(directory, "hooks"))
+	for _, hook := range hooks {
+		if !strings.HasSuffix(hook.Name(), ".sample") {
+			files = append(files, filepath.Join(directory, "hooks", hook.Name()))
+		}
+	}
+	return files
+}
+
+func note(files map[string]fileState, root, path string) {
+	info, err := os.Lstat(path)
+	if err != nil || info.IsDir() {
+		return
+	}
+	if relative, err := filepath.Rel(root, path); err == nil {
+		files[filepath.ToSlash(relative)] = fileState{size: info.Size(), mode: info.Mode(), changed: changeTime(info)}
+	}
+}
+
 // snapshot notes every file below root. Links are noted and never followed.
 func snapshot(ctx context.Context, root string) (files map[string]fileState, complete bool) {
 	files = map[string]fileState{}
@@ -423,23 +448,22 @@ func snapshot(ctx context.Context, root string) (files map[string]fileState, com
 			return fs.SkipAll
 		}
 		if err != nil {
+			// A directory closed to this user holds files it does not say.
+			complete = complete && errors.Is(err, fs.ErrNotExist)
 			return nil
 		}
 		if entry.IsDir() {
 			if path != root && skippedDirectories[entry.Name()] {
+				if entry.Name() == ".git" {
+					for _, file := range gitRuns(path) {
+						note(files, root, file)
+					}
+				}
 				return fs.SkipDir
 			}
 			return nil
 		}
-		info, err := entry.Info()
-		if err != nil {
-			return nil
-		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return nil
-		}
-		files[filepath.ToSlash(relative)] = fileState{size: info.Size(), mode: info.Mode(), changed: changeTime(info)}
+		note(files, root, path)
 		return nil
 	})
 	return files, complete

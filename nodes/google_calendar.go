@@ -260,6 +260,8 @@ func googleCalendarNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				VisibleWhen: calendarShownFor("get", "getAll", "delete", "availability"),
 				Fields: []node.PropertyDefinition{
+					{Key: "returnNextInstance", Label: "Return next occurrence", Kind: node.PropertyBoolean, Default: false,
+						Description: "For Get with the ID of a recurring event: answer its next occurrence, or the event itself when none is left."},
 					{Key: "query", Label: "Query", Kind: node.PropertyString, Description: "Free text the events must match."},
 					{Key: "singleEvents", Label: "Single events", Kind: node.PropertyBoolean, Default: false,
 						Description: "Expand recurring events into their occurrences."},
@@ -413,10 +415,7 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	if !GoogleCalendarSupports(resource, operation) {
 		return nil, unsupportedChatOperation(run.ir, "Google Calendar", resource, operation)
 	}
-	calendarID := locatorValue(run.ir.Parameters["calendar"])
-	if calendarID == "" {
-		calendarID = locatorValue(run.ir.Parameters["calendarId"])
-	}
+	calendarID := calendarIDFrom(run.ir.Parameters, "calendar", "calendarId")
 	if calendarID == "" {
 		return nil, run.errorf("the calendar is required: its ID, or primary")
 	}
@@ -440,6 +439,25 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	default:
 		return run.availability(calendarID)
 	}
+}
+
+// calendarIDFrom is the calendar a step names under the first of keys that holds
+// one. An ID taken from a link, as n8n kept one from its list, has %40 for its @;
+// sent like that Google finds no calendar.
+func calendarIDFrom(parameters map[string]any, keys ...string) string {
+	for _, key := range keys {
+		id := locatorValue(parameters[key])
+		if id == "" {
+			continue
+		}
+		if !strings.Contains(id, "@") && strings.Contains(id, "%40") {
+			if plain, err := url.PathUnescape(id); err == nil {
+				return plain
+			}
+		}
+		return id
+	}
+	return ""
 }
 
 func eventsURL(calendarID string) string {
@@ -532,7 +550,11 @@ func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, lo
 			body["transparency"] = "opaque"
 		}
 	}
-	if attendees := calendarAttendees(fields["attendees"]); len(attendees) > 0 {
+	attendees, err := calendarAttendees(fields["attendees"])
+	if err != nil {
+		return nil, run.errorf("%v", err)
+	}
+	if len(attendees) > 0 {
 		body["attendees"] = attendees
 	}
 	recurrence, err := calendarRecurrence(fields, location, allDay)
@@ -579,21 +601,54 @@ func jsonCollection(raw any) any {
 }
 
 // calendarAttendees reads n8n's attendee list: entries that may each hold
-// several addresses separated by commas.
-func calendarAttendees(raw any) []any {
+// several addresses separated by commas. An expression can also give a list, or
+// the attendees of another event, which are objects with an email.
+func calendarAttendees(raw any) ([]any, error) {
 	attendees := make([]any, 0)
 	seen := map[string]bool{}
-	for _, entry := range stringList(raw) {
-		for _, address := range strings.Split(entry, ",") {
-			address = strings.TrimSpace(address)
-			if address == "" || seen[strings.ToLower(address)] {
-				continue
+	var read func(entry any) error
+	read = func(entry any) error {
+		switch typed := entry.(type) {
+		case nil:
+		case string:
+			for _, address := range strings.Split(typed, ",") {
+				address = strings.TrimSpace(address)
+				if address == "" || seen[strings.ToLower(address)] {
+					continue
+				}
+				if !strings.Contains(address, "@") {
+					return fmt.Errorf("attendees: %q is not an email address", truncateUTF8(address, 80))
+				}
+				seen[strings.ToLower(address)] = true
+				attendees = append(attendees, map[string]any{"email": address})
 			}
-			seen[strings.ToLower(address)] = true
-			attendees = append(attendees, map[string]any{"email": address})
+		case []string:
+			for _, nested := range typed {
+				if err := read(nested); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, nested := range typed {
+				if err := read(nested); err != nil {
+					return err
+				}
+			}
+		case map[string]any:
+			email, isText := typed["email"].(string)
+			if !isText {
+				return fmt.Errorf("attendees: an entry is an object without an email; give its address, such as {{ $json.email }}")
+			}
+			return read(email)
+		default:
+			return fmt.Errorf("attendees: %s is not an email address", truncateUTF8(textValue(entry, ""), 80))
 		}
+		return nil
 	}
-	return attendees
+	if err := read(raw); err != nil {
+		return nil, err
+	}
+	return attendees, nil
 }
 
 // calendarRecurrence is the event's RRULE: the rule as written, or one built
@@ -740,7 +795,40 @@ func (run *calendarRun) get(calendarID string) ([]workflow.Item, error) {
 	if err := run.call("events.get", http.MethodGet, eventURL(calendarID, eventID), query, nil, &event); err != nil {
 		return nil, err
 	}
+	if series, _ := event["recurrence"].([]any); len(series) > 0 && boolParameter(options["returnNextInstance"], false) {
+		next, err := run.nextInstance(calendarID, eventID, query)
+		if err != nil {
+			return nil, err
+		}
+		if next != nil {
+			event = next
+		}
+	}
 	return []workflow.Item{{JSON: event}}, nil
+}
+
+// nextInstance is the first occurrence of a recurring event that has not ended,
+// or nil. A page may hold none although more follow.
+func (run *calendarRun) nextInstance(calendarID, eventID string, query url.Values) (map[string]any, error) {
+	query.Set("timeMin", time.Now().UTC().Format(time.RFC3339))
+	query.Set("maxResults", "1")
+	for range calendarMaxPages {
+		var answer struct {
+			Items         []map[string]any `json:"items"`
+			NextPageToken string           `json:"nextPageToken"`
+		}
+		if err := run.call("events.instances", http.MethodGet, eventURL(calendarID, eventID)+"/instances", query, nil, &answer); err != nil {
+			return nil, err
+		}
+		if len(answer.Items) > 0 {
+			return answer.Items[0], nil
+		}
+		if answer.NextPageToken == "" {
+			break
+		}
+		query.Set("pageToken", answer.NextPageToken)
+	}
+	return nil, nil
 }
 
 // list is Get Many: one events.list call per page until the limit, or every
@@ -976,7 +1064,10 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 		return nil, err
 	}
 	if values := mapValue(mapValue(jsonCollection(fields["attendeesUi"]))["values"]); values != nil {
-		attendees := calendarAttendees(values["attendees"])
+		attendees, err := calendarAttendees(values["attendees"])
+		if err != nil {
+			return nil, run.errorf("%v", err)
+		}
 		if strings.TrimSpace(textValue(values["mode"], "add")) == "add" {
 			event, err := fetch()
 			if err != nil {

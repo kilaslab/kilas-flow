@@ -208,6 +208,25 @@ func unknownToolMessage(name string, definitions []ToolDefinition) string {
 	return fmt.Sprintf("tool %q is not available; available tools: %s", name, strings.Join(names, ", "))
 }
 
+// CutAtTokenLimit reports a finish reason that says the token limit ended the
+// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
+// Anthropic.
+func CutAtTokenLimit(finishReason string) bool {
+	return finishReason == "length" || finishReason == "max_tokens"
+}
+
+// TokenLimitError is an answer the token limit cut before it was complete.
+// limit is the bound the request sent; zero sent none, so the provider's own
+// default was the limit.
+func TokenLimitError(limit int) error {
+	bound := "the provider's default limit"
+	if limit > 0 {
+		bound = fmt.Sprintf("maxTokens %d", limit)
+	}
+	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
+		"raise the model node's Maximum number of tokens option", bound)
+}
+
 // argumentsError reports why a tool call's argument text is not JSON. No text
 // at all is not an error: it is how a parameterless tool is called.
 func argumentsError(arguments json.RawMessage) error {

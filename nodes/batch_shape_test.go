@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -170,6 +171,23 @@ func TestPerItemModesOfWholeBatchNodesReportEachItem(t *testing.T) {
 			request.Workflows = failOnTwo{}
 			return executor.Execute(context.Background(), ir, items, request)
 		})
+
+		// A field that cannot be worked out on the first item fails that item, and is
+		// named with its number. It failed all three before one of them was sent.
+		ir.Parameters["inputFields"] = map[string]any{"n": map[string]any{"mode": "expression", "value": "{{ $json.n == 1 ? $json.n.toUpperCase() : 3 }}"}}
+		_, err := executor.Execute(context.Background(), ir, items, engine.Request{TolerateItemFailures: true, Workflows: failOnTwo{}})
+		var outcomes engine.ItemOutcomes
+		if !errors.As(err, &outcomes) || outcomes[0].Err == nil || outcomes[1].Err != nil || outcomes[2].Err != nil {
+			t.Fatalf("outcomes = %+v (%v), want the first item failed alone", outcomes, err)
+		}
+		if !strings.Contains(outcomes[0].Err.Error(), "item 1: ") {
+			t.Errorf("error = %v, want the item named", outcomes[0].Err)
+		}
+		ir.Parameters["itemsPerCall"] = "allItems"
+		ir.Parameters["inputFields"] = map[string]any{"n": map[string]any{"mode": "expression", "value": "{{ $json.n == 3 ? $json.n.toUpperCase() : 1 }}"}}
+		if _, err := executor.Execute(context.Background(), ir, items, engine.Request{Workflows: failOnTwo{}}); err == nil || !strings.Contains(err.Error(), "item 3: input fields: ") {
+			t.Errorf("error = %v, want the third item named", err)
+		}
 	})
 	t.Run("go code", func(t *testing.T) {
 		compiler := toolchainOrSkip(t)

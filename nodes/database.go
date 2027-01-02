@@ -323,7 +323,7 @@ func (executor *DatabaseExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		perItem = append(perItem, parameters)
 	}
