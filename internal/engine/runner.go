@@ -3647,10 +3647,12 @@ func joined(paired *workflow.PairedItem) bool {
 // walk can still follow each item it was made from.
 func (state *runState) joinedStamp(node workflow.IRNode, index int, paired *workflow.PairedItem) *workflow.PairedItem {
 	from, between := fewHops(state.runs, paired.From)
-	return &workflow.PairedItem{
-		SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true,
-		From: from, Between: between,
+	stamp := &workflow.PairedItem{SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true, From: from}
+	if len(between) > 0 {
+		passed := between // so that only an item that has some takes the room
+		stamp.Between = &passed
 	}
+	return stamp
 }
 
 // maxLineageDepth bounds how many origins one item's lineage holds: its own

@@ -184,7 +184,7 @@ func (view *lineageView) hops(ref workflow.ItemRef, item workflow.Item) (from []
 			return first.Paired.From, nil
 		}
 	}
-	return item.Paired.From, item.Paired.Between
+	return item.Paired.From, item.Paired.Passed()
 }
 
 // walk follows hops back from start until each path reaches target or ends.
@@ -396,7 +396,7 @@ func (request Request) HandedTo(items []workflow.Item) []workflow.Item {
 
 // behind is the one item that another is a copy of or was made from.
 func (view *lineageView) behind(item workflow.Item) (workflow.Item, bool) {
-	if item.Paired == nil || len(item.Paired.From) != 1 || len(item.Paired.Between) > 0 {
+	if item.Paired == nil || len(item.Paired.From) != 1 || len(item.Paired.Passed()) > 0 {
 		return workflow.Item{}, false
 	}
 	return view.item(item.Paired.From[0])
