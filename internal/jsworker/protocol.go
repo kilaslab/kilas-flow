@@ -43,6 +43,8 @@ type message struct {
 	// Node, when set, is the Node.js the worker is to become, for the engine
 	// that runs on it.
 	Node *NodeRuntime `json:"node,omitempty"`
+	// Python names the way Python runs in the worker (pyrun's, a prototype).
+	Python string `json:"python,omitempty"`
 
 	// ready: what the worker took from itself before its first job. It is
 	// only ever logged: a worker's word is not what confines it.

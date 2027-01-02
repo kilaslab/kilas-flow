@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/pyrun"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
@@ -37,6 +38,9 @@ type Options struct {
 	// Node, when set, runs every job on this Node.js instead of goja. Its
 	// workers start only wholly confined: see node.go. FindNode finds it.
 	Node *NodeRuntime
+	// Python, when set, runs every job as Python, in the way pyrun names:
+	// a prototype, for a benchmark. Python3 is the executable of pyrun.Native.
+	Python, Python3 string
 	// Command builds the command that starts one worker. The default runs
 	// this same binary as a worker. The pool owns its Stdin, Stdout and
 	// Stderr; a nil Env is replaced by the worker's minimal environment,
@@ -82,6 +86,7 @@ type Pool struct {
 	limits      jsrun.Limits
 	heapCeiling uint64
 	node        *NodeRuntime
+	python      string
 	command     func() *exec.Cmd
 	grace       time.Duration
 	idleTimeout time.Duration
@@ -134,6 +139,7 @@ func New(options Options) *Pool {
 	pool := &Pool{
 		heapCeiling: options.HeapCeiling,
 		node:        options.Node,
+		python:      options.Python,
 		command:     options.Command,
 		grace:       options.Grace,
 		idleTimeout: options.IdleTimeout,
@@ -160,6 +166,13 @@ func New(options Options) *Pool {
 	}
 	if pool.heapCeiling == 0 {
 		pool.heapCeiling = jsrun.DefaultHeapCeiling
+	}
+	if pool.python == pyrun.Native {
+		pool.command = func() *exec.Cmd {
+			cmd := exec.Command(options.Python3, "-I", "-S", "-c", pyrun.NativeProgram())
+			cmd.Env = []string{}
+			return cmd
+		}
 	}
 	if pool.command == nil {
 		pool.command = func() *exec.Cmd { return defaultCommand(pool.heapCeiling) }
@@ -474,7 +487,7 @@ func (pool *Pool) launch(ctx context.Context, profile spawnProfile) (*worker, me
 		return nil, message{}, err
 	}
 	limits := pool.limits
-	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: addressSpace(pool.heapCeiling), Node: pool.node}
+	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: pool.addressSpace(), Node: pool.node, Python: pool.python}
 	if err := writeFrame(w.in, hello, ""); err != nil {
 		w.stop()
 		return nil, message{}, fmt.Errorf("saying hello: %v", err)
@@ -1175,6 +1188,14 @@ func ranOutOfMemory(stderr string) bool {
 // ceiling, since the watchdog stops scripts that grow step by step, and there
 // only for the single allocation no watchdog can stop. An idle worker already
 // reserves well over a gigabyte of address space, hence the baseline.
+// A Python instance reserves every address its guest can form (prototype).
+func (pool *Pool) addressSpace() uint64 {
+	if pool.python == pyrun.Snapshot {
+		return addressSpace(pool.heapCeiling) + 9<<30
+	}
+	return addressSpace(pool.heapCeiling)
+}
+
 func addressSpace(heapCeiling uint64) uint64 { return 4*heapCeiling + 3<<30 }
 
 // defaultCommand runs this binary as a worker.

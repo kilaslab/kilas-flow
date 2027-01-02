@@ -2241,7 +2241,26 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 		}
 		log.Info("JavaScript Code nodes run on Node.js", "version", node.Version, "path", node.Path)
 	}
+	// PROTOTYPE, for a benchmark: a body whose first line is #py runs as Python.
+	if kind := os.Getenv("KILASFLOW_PROTO_PYTHON"); kind != "" {
+		snakes := jsworker.New(jsworker.Options{
+			Python: kind, Python3: os.Getenv("KILASFLOW_PROTO_PYTHON3"),
+			Limits:        jsrun.Limits{Timeout: cfg.JavaScriptTimeout, MaxInputBytes: cfg.JavaScriptMaxInputBytes, MaxOutputBytes: cfg.JavaScriptMaxOutputBytes, MaxConsoleBytes: cfg.JavaScriptMaxConsoleBytes},
+			MaxConcurrent: cfg.JavaScriptMaxConcurrent, HeapCeiling: heapCeiling, Logger: log.With("component", "python-workers"),
+		})
+		return nodes.WithJSRunner(twoLanguages{pool, snakes}), func() { pool.Close(); snakes.Close() }, nil
+	}
 	return nodes.WithJSRunner(pool), pool.Close, nil
+}
+
+// twoLanguages is the prototype's: see javaScriptRuntime.
+type twoLanguages struct{ javaScript, python jsrun.Engine }
+
+func (both twoLanguages) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error) {
+	if strings.HasPrefix(task.Source, "#py\n") {
+		return both.python.Run(ctx, task)
+	}
+	return both.javaScript.Run(ctx, task)
 }
 
 // javaScriptAvailability reports the JavaScript Code node unavailable only

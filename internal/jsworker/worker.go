@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/pyrun"
 )
 
 // markerVariable is the environment variable that makes the kilasflow binary
@@ -59,6 +60,13 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 	if hello.Node != nil {
 		return becomeNode(stderr, hello)
 	}
+	var interpreter *pyrun.Runner
+	if hello.Python != "" {
+		// Before the worker gives up its files: a snapshot is one.
+		if interpreter, err = pyrun.New(hello.Python, hello.HeapCeiling); err != nil {
+			return broken(stderr, "starting Python", err)
+		}
+	}
 	// Not before: node wants its stdin as the server made it.
 	source.Reader = polled(in)
 	if err := ready(writer, hello, confine); err != nil {
@@ -81,14 +89,24 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		}
 		job := *request.m.Job
 		job.Input = string(request.blob)
-		executed, runErr := runner.Execute(context.Background(), job, server.host(request.m.Nonce))
+		var executed jsrun.Executed
+		var runErr error
+		if interpreter != nil {
+			executed, runErr = interpreter.Execute(job)
+		} else {
+			executed, runErr = runner.Execute(context.Background(), job, server.host(request.m.Nonce))
+		}
 		server.finish()
 		if err := server.failure(); err != nil {
 			return broken(stderr, "the server stopped answering", err)
 		}
 		// An idle worker would keep what a large job took for minutes.
 		job.Input, request.blob = "", nil
-		letGo()
+		if hello.Python != pyrun.Fresh {
+			// A new interpreter takes as much again with the next job, and giving it
+			// back and faulting it in doubles what a job costs.
+			letGo()
+		}
 		sizes := make([]int, len(executed.Outputs))
 		for index, text := range executed.Outputs {
 			sizes[index] = len(text)

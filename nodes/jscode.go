@@ -105,6 +105,9 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
 		return err
 	}
+	if strings.HasPrefix(source, "#py\n") {
+		return nil // PROTOTYPE, for a benchmark: see cmd/kilasflow, twoLanguages.
+	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))
 	return err
 }
