@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
+	"os"
+	"os/exec"
+	"runtime"
 	"testing"
 )
 
@@ -199,5 +204,62 @@ func TestSlowJobsAreHeldAgainstWhatTheOldReleaseWroteDown(t *testing.T) {
 	}
 	if _, err := slowJobs("birch", calls(map[string]int{"birch-4": 0}), calls(map[string]int{"birch-4": 0}), 1, true); err == nil {
 		t.Error("a job that never started passes")
+	}
+}
+
+// A process that starts another shares its memory with it until the other's program
+// begins. Counted for both, a server of 354 MiB took 709 whenever a script started.
+func TestMemoryOfCountsAStartingChildOnce(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	held := bytes.Repeat([]byte{1}, 200<<20)
+	started := make(chan error, 1)
+	go func() {
+		var err error
+		for range 300 {
+			err = errors.Join(err, exec.Command("true").Run())
+		}
+		started <- err
+	}()
+	most, counted := int64(0), 0
+	for {
+		select {
+		case err := <-started:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if most > 50<<20 {
+				t.Errorf("the children took %d MiB, and they hold nothing", most>>20)
+			}
+			if own, _ := memoryOf(os.Getpid()); own < int64(len(held)) {
+				t.Errorf("the process itself took %d MiB, want the %d it holds", own>>20, len(held)>>20)
+			}
+			runtime.KeepAlive(held)
+			t.Logf("looked %d times", counted)
+			return
+		default:
+			_, children := memoryOf(os.Getpid())
+			most = max(most, children)
+			counted++
+		}
+	}
+}
+
+// A child of its own counts.
+func TestMemoryOfCountsAChild(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = child.Process.Kill()
+		_ = child.Wait()
+	}()
+	if _, children := memoryOf(os.Getpid()); children == 0 {
+		t.Error("a child that runs was not counted")
 	}
 }
