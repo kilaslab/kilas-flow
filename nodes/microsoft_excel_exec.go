@@ -436,7 +436,8 @@ func (executor *MicrosoftExcelExecutor) readRows(ctx context.Context, ir workflo
 		return nil, err
 	}
 	if cells.Values == nil {
-		return nil, fmt.Errorf("node %q: Microsoft Graph answered with no cells for the range", ir.Name)
+		// Graph leaves the cells out of a range without an end, such as the whole rows 2:9.
+		return nil, fmt.Errorf("node %q: Microsoft Graph answered with no cells, which it does for whole rows: name the first and the last cell, such as A2:D9", ir.Name)
 	}
 	if keyRow >= len(cells.Values) {
 		return nil, fmt.Errorf("node %q: the header row %d is past the %d rows read", ir.Name, keyRow, len(cells.Values))
@@ -594,6 +595,9 @@ func excelColumnFilter(raw any) map[string]bool {
 				kept[name] = true
 			}
 		}
+	case float64, int, int64:
+		// A column named by a number, such as a year.
+		kept[textValue(typed, "")] = true
 	}
 	return kept
 }
