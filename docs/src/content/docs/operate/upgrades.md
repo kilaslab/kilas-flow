@@ -472,6 +472,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   leaves it out without one. It went to the first rule's output with only an `error`.
 - [ ] **Google Sheets: Append or Update adds one row for two items with the same new key.** It added two.
   Use *Append* to get a row for each item.
+- [ ] **Google Sheets: Get rows finds nothing when the value of a filter is a field that the item lacks.**
+  It gave every row whose cell is empty. To look for empty cells, leave *Value* empty.
 - [ ] **A Merge gets the items of every branch.** When two branches led into one step and that step into
   a Merge, a Compare Datasets or a store with two loaders, only the last branch's items arrived. What
   follows such a Merge, such as a mail or a payment, now runs for all of them.
