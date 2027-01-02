@@ -312,11 +312,17 @@ func (outside *outside) unseen() int64 {
 }
 
 // besideGo is the private memory of the process that Go does not have, or 0 where that
-// can't be read. Go's is read first: what it gives back meanwhile is not taken for
-// memory of others.
+// can't be read.
 func besideGo() int64 {
-	inGo := footprint()
-	return max(Private("self")-inGo, 0)
+	return besideOf(footprint, func() int64 { return Private("self") })
+}
+
+// besideOf is what the process has beside Go. Go's part is read before and after, and the
+// larger counts: neither what it gives back meanwhile nor what it takes is memory of others.
+func besideOf(inGo, private func() int64) int64 {
+	before := inGo()
+	all := private()
+	return max(all-max(before, inGo()), 0)
 }
 
 // Private is the memory that a process has for itself, without the files it reads, or 0
