@@ -65,6 +65,14 @@ func TestOutlookWritesTheMessageGraphDocuments(t *testing.T) {
 			[]string{"POST /v1.0/me/messages/AAMkA1=/createReply", "POST /v1.0/me/messages/AAMkR1=/send"},
 			map[string]any{"message": map[string]any{"subject": "Re: stok", "importance": "High", "body": map[string]any{"content": "Siap", "contentType": "html"}}},
 		},
+		"a category that is a number": {
+			map[string]any{
+				"resource": "message", "operation": "update", "messageId": "AAMkA1=",
+				"updateFields": map[string]any{"subject": "Laporan", "categories": map[string]any{"mode": "expression", "value": "{{ 2026 }}"}},
+			},
+			[]string{"PATCH /v1.0/me/messages/AAMkA1="},
+			map[string]any{"subject": "Laporan", "categories": []any{"2026"}},
+		},
 		"a draft sent to the recipients it has": {
 			map[string]any{"resource": "draft", "operation": "send", "draftId": outlookRL("id", "AAMkD1="), "to": ""},
 			[]string{"POST /v1.0/me/messages/AAMkD1=/send"}, nil,

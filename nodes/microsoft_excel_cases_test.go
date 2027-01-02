@@ -189,6 +189,7 @@ func TestExcelReadsATablePastItsFirstPage(t *testing.T) {
 		last       any
 	}{
 		"a limit":              {map[string]any{"operation": "getRows", "limit": 2, "filters": map[string]any{"column": "2026"}}, "rows columns columns", 2, map[string]any{"2026": float64(1)}},
+		"a column by number":   {map[string]any{"operation": "getRows", "limit": 1, "filters": map[string]any{"column": map[string]any{"mode": "expression", "value": "{{ 2026 }}"}}}, "rows columns columns", 1, map[string]any{"2026": float64(0)}},
 		"every row":            {map[string]any{"operation": "getRows", "returnAll": true, "filters": map[string]any{"column": []any{"kode"}}}, "rows rows columns columns", 130, map[string]any{"kode": "B0"}},
 		"every column":         {map[string]any{"operation": "getColumns", "returnAll": true}, "columns columns", 132, map[string]any{"name": "k129"}},
 		"a match further down": {map[string]any{"operation": "lookup", "lookupColumn": "2026", "lookupValue": float64(128)}, "rows rows columns columns", 1, nil},

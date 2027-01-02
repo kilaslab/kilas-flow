@@ -592,6 +592,9 @@ func excelColumnFilter(raw any) map[string]bool {
 				kept[name] = true
 			}
 		}
+	case float64, int, int64:
+		// A column named by a number, such as a year.
+		kept[textValue(typed, "")] = true
 	}
 	return kept
 }

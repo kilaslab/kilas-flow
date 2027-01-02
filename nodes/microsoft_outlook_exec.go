@@ -359,7 +359,8 @@ func outlookContains(values []string, want string) bool {
 	return false
 }
 
-// outlookList reads a list parameter: a list, or text separated by commas.
+// outlookList reads a list parameter: a list, text separated by commas, or the
+// one number that an expression gives.
 func outlookList(raw any) []string {
 	out := []string{}
 	switch typed := raw.(type) {
@@ -381,6 +382,8 @@ func outlookList(raw any) []string {
 				out = append(out, text)
 			}
 		}
+	case float64, int, int64:
+		out = append(out, textValue(typed, ""))
 	}
 	return out
 }
