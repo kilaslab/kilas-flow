@@ -45,3 +45,12 @@ test.describe('python on', () => {
 		await shoot(page, 'python-run');
 	});
 });
+
+test('python off', async ({ app, page }) => {
+	await app.open(totals());
+	await page.getByRole('button', { name: 'Add step' }).click();
+	await page.locator('#node-picker-search').fill('python');
+	const note = page.getByTestId('node-picker-trial-off');
+	await expect(note).toContainText('code.python_enabled');
+	await shoot(page, 'python-off', { of: page.getByTestId('node-picker'), pad: 0 });
+});
