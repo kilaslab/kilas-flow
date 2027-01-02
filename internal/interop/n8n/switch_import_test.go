@@ -72,7 +72,7 @@ func switchRouting(t *testing.T, imported workflow.Node, inputs ...map[string]an
 	if !found {
 		t.Fatalf("%s is not registered", imported.Type)
 	}
-	catalogued, _ := catalogue.Get(imported.Type, imported.TypeVersion)
+	catalogued, _ := catalogue.Resolve(imported.Type, imported.TypeVersion)
 	definition.Inputs, definition.Outputs = catalogued.PortsFor(imported.Parameters, imported.TypeVersion)
 
 	items := make([]workflow.Item, 0, len(inputs))
