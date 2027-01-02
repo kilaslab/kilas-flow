@@ -520,6 +520,12 @@ func TestAWorkerStuckPastItsDeadlineIsKilledAndReplaced(t *testing.T) {
 // a worker must not die under the run it is finishing.
 func TestAWorkerRidesOutAStopSignalMeantForTheServer(t *testing.T) {
 	pool := newTestPool(t, Options{})
+	// One job first, which the same worker does: one that is still starting, as
+	// Node.js does for longer than the wait below on a busy machine, has not been
+	// told to ride anything out.
+	if _, err := pool.Run(context.Background(), jsrun.Task{Source: "return items"}); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := pool.Run(context.Background(), jsrun.Task{Source: "await new Promise((resolve) => setTimeout(resolve, 300))\nreturn items"})

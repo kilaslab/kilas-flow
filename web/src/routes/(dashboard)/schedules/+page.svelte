@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -48,7 +48,7 @@
 
 	/** One page of the schedule listing: rows from the body, cursor from the header. */
 	async function fetchSchedulePage(cursor: string): Promise<CursorPage<ScheduleResource>> {
-		const response = await listSchedules({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined });
+		const response = await listSchedules({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined, locale: currentLocale() });
 		if (response.status !== 200) throw new Error(m.schedules_error_list());
 		return readPage({ items: response.data, nextCursor: headerCursor(response.headers) });
 	}
@@ -83,7 +83,11 @@
 		}
 	}
 
-	onMount(() => void loadSchedules());
+	// The server words each schedule, so another language is another list.
+	$effect(() => {
+		currentLocale();
+		untrack(() => void loadSchedules());
+	});
 
 	let editorOpen = $state(false);
 	let editing = $state<ScheduleResource | null>(null);
@@ -215,7 +219,7 @@
 
 	/** Names a row for its controls: a workflow can have several schedules, so the name alone is not enough. */
 	function rowName(schedule: ScheduleResource): string {
-		return `${workflowName(schedule)} (${schedule.cron})`;
+		return `${workflowName(schedule)} (${schedule.description ? `${schedule.description}, ${splitCronZone(schedule.cron).zone}` : schedule.cron})`;
 	}
 
 	/** A row owned by a Schedule Trigger node is edited on the canvas, never
@@ -343,12 +347,7 @@
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
-								<code class="font-mono">{expression.fields}</code> {expression.zone}
-								{#if schedule.everyWeeks}{m.schedules_row_weeks({ count: schedule.everyWeeks })}
-								{:else if schedule.everyDays}{m.schedules_row_days({ count: schedule.everyDays })}
-								{:else if schedule.everyMonths}{m.schedules_row_months({ count: schedule.everyMonths })}
-								{:else if schedule.everyHours}{m.schedules_row_hours({ count: schedule.everyHours })}
-								{:else if schedule.everyMinutes}{m.schedules_row_minutes({ count: schedule.everyMinutes })}{/if}
+								{#if schedule.description}{schedule.description}{:else}<code class="font-mono">{expression.fields}</code>{/if} · {expression.zone}
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}

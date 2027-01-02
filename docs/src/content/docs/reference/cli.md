@@ -399,6 +399,25 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
   If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
 
+### Get a real request while you build
+
+```bash
+# Prints the address to call, and waits there for 5 minutes. Nothing runs
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# The request, once it came
+kilasflow workflow listen-status "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+
+# Stay until the next request comes, or until the time is over
+kilasflow workflow listen "$WEBHOOK_WORKFLOW_ID" "$NODE_ID" --restart --seconds 10 --wait   # exit 1: nobody called
+
+kilasflow workflow listen-stop "$WEBHOOK_WORKFLOW_ID" "$NODE_ID"
+```
+
+- It is for a [webhook trigger](/concepts/webhooks/#try-it-with-a-real-request) of a workflow
+  that is not active. An active one answers `409`, because a request runs it.
+- Give `data.request` to `kilasflow run --input` to try the workflow with it.
+
 ### Staging
 
 Serve a revision of a workflow's API beside the published one, [with test credentials and
