@@ -26,7 +26,6 @@
 	"staging_used_by": "{kind}, dipakai {nodes}",
 	"staging_gone": "Sudah dihapus",
 	"staging_choose": "Pilih…",
-	"staging_choose_for": "Yang dipakai staging untuk {name}",
 	"staging_same": "Sama dengan production",
 	"staging_new_credential": "Credential baru…",
 	"staging_new_table": "Salinan kosong baru",

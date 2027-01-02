@@ -26,7 +26,6 @@
 	"staging_used_by": "{kind}, used by {nodes}",
 	"staging_gone": "Deleted",
 	"staging_choose": "Choose…",
-	"staging_choose_for": "Staging uses for {name}",
 	"staging_same": "Same as production",
 	"staging_new_credential": "New credential…",
 	"staging_new_table": "New empty copy",
