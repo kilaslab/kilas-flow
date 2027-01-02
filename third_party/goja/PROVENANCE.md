@@ -62,6 +62,6 @@ Go files are covered by the tests above. The others are upstream's, but for `go.
 | `README.md` | `README.md` | `d69c75f2aaa000602de737534077e8df89ffae14057bed3b5395870f2a77c0ff` |
 | `.gitignore` | `.gitignore` | `4272013a4cba8a4baa7d638ed1731cfff6fbfb97a92786e8882e3f036feed62e` |
 | `.tc39_test262_checkout.sh` | `.tc39_test262_checkout.sh` | `1c8eb1aa04c7507830cf65af4ac28550eab2624ff92aa1c4cad70889e83952a6` |
-| `go.mod` | `go.mod` | `9b51326851e2b4cdb36b1d797303d4ca51fd66e67b8ba11a07abbfb4f5177735` |
-| `go.sum` | `go.sum` | `00d094f2276519c046c0b99e57e83433cde20e3ec5bdc0e7f69d45686d1bec1f` |
+| `go.mod` | `go.mod` | `c6259bbe76295e9bd4280e04780047612307c8d3c833d23543b7d7e361ec581b` |
+| `go.sum` | `go.sum` | `bae0c03a80cc80f1b10038db3200e1a8ac9f37e1b059f5b1098a5b46057ffc4c` |
 | `staticcheck.conf` | `staticcheck.conf` | `a4cb7afa162754e49104845bfde17fc63d1901a0febd6be020abfe682a0fecb1` |
