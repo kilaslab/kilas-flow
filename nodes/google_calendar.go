@@ -260,6 +260,8 @@ func googleCalendarNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				VisibleWhen: calendarShownFor("get", "getAll", "delete", "availability"),
 				Fields: []node.PropertyDefinition{
+					{Key: "returnNextInstance", Label: "Return next occurrence", Kind: node.PropertyBoolean, Default: false,
+						Description: "For Get with the ID of a recurring event: answer its next occurrence, or the event itself when none is left."},
 					{Key: "query", Label: "Query", Kind: node.PropertyString, Description: "Free text the events must match."},
 					{Key: "singleEvents", Label: "Single events", Kind: node.PropertyBoolean, Default: false,
 						Description: "Expand recurring events into their occurrences."},
@@ -740,7 +742,40 @@ func (run *calendarRun) get(calendarID string) ([]workflow.Item, error) {
 	if err := run.call("events.get", http.MethodGet, eventURL(calendarID, eventID), query, nil, &event); err != nil {
 		return nil, err
 	}
+	if series, _ := event["recurrence"].([]any); len(series) > 0 && boolParameter(options["returnNextInstance"], false) {
+		next, err := run.nextInstance(calendarID, eventID, query)
+		if err != nil {
+			return nil, err
+		}
+		if next != nil {
+			event = next
+		}
+	}
 	return []workflow.Item{{JSON: event}}, nil
+}
+
+// nextInstance is the first occurrence of a recurring event that has not ended,
+// or nil. A page may hold none although more follow.
+func (run *calendarRun) nextInstance(calendarID, eventID string, query url.Values) (map[string]any, error) {
+	query.Set("timeMin", time.Now().UTC().Format(time.RFC3339))
+	query.Set("maxResults", "1")
+	for range calendarMaxPages {
+		var answer struct {
+			Items         []map[string]any `json:"items"`
+			NextPageToken string           `json:"nextPageToken"`
+		}
+		if err := run.call("events.instances", http.MethodGet, eventURL(calendarID, eventID)+"/instances", query, nil, &answer); err != nil {
+			return nil, err
+		}
+		if len(answer.Items) > 0 {
+			return answer.Items[0], nil
+		}
+		if answer.NextPageToken == "" {
+			break
+		}
+		query.Set("pageToken", answer.NextPageToken)
+	}
+	return nil, nil
 }
 
 // list is Get Many: one events.list call per page until the limit, or every
