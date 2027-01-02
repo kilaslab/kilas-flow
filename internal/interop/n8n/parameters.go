@@ -1524,6 +1524,13 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		// back and the workflow failed with "switch rules must be a list".
 		return legacySwitchToKilas(node)
 	}
+	if node.Parameters["rules"] == nil && node.TypeVersion >= 3 {
+		// The file of a Switch that was added and never set up has no rules: n8n
+		// then goes by one rule that compares nothing with nothing.
+		values = []any{map[string]any{}}
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "rules",
+			Reason: "this Switch has no rules of its own, so every item leaves by its first output, as in n8n; add the rules it is meant to have"})
+	}
 	converted, unread := make([]any, 0, len(values)), 0
 	for index, entry := range values {
 		rule, ok := entry.(map[string]any)

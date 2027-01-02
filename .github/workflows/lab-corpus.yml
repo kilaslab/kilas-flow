@@ -25,5 +25,6 @@ jobs:
           cache: ''
       - run: |
           scripts/${{ matrix.what }}-corpus-sync.sh --lenient
-          cd internal/interop/n8n/templates/fixtures; ls | head -3
-          for t in 3004 3055; do for f in $(ls | grep -w "$t"); do jq -c '[.. | objects | select(.type? == "n8n-nodes-base.switch")] | .[] | {v: .typeVersion, p: .parameters}' $f | cut -c1-1800; done; done
+          make templates-check || true
+          make templates-baseline | tail -3
+          git diff --stat; echo PATCH-BEGIN; git diff --binary | gzip -9 | base64 -w 200; echo PATCH-END
