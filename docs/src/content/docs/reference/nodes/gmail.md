@@ -8,7 +8,7 @@ description: "Gets, sends and replies to Gmail messages, with attachments, and m
 | Type | `kilasflow.gmail` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required) |
+| Credentials | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.gmail` |
 
 ![The settings of the Gmail node in the editor](../../../../assets/guides/node-gmail-light.webp)
@@ -19,6 +19,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account has to act as a Workspace user here: fill in Impersonate a user in its credential. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `message`<br />One of `message`, `thread`, `draft` or `label`. |
 | Operation<br />`operation` | options, default `get`<br />One of `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash` or `delete`. |
 | Message ID<br />`messageId` | string<br />The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |

@@ -192,10 +192,14 @@ function context(testCase, lines) {
 	for (const [name, value] of Object.entries(globals)) sandbox[name] = value;
 	Object.defineProperty(sandbox, '$now', { get: () => luxon.DateTime.now() });
 	Object.defineProperty(sandbox, '$today', { get: () => luxon.DateTime.now().startOf('day') });
-	for (const name of ['$jmespath', '$evaluateExpression']) {
-		sandbox[name] = () => { throw new Error(refusal(`uses ${name}`)); };
+	sandbox.$evaluateExpression = () => { throw new Error(refusal('uses $evaluateExpression')); };
+	// The runtime asks its expression engine, and Node has nothing to compare that
+	// with: internal/jsrun/query_test.go does.
+	for (const name of ['$jmespath', '$jmesPath']) {
+		sandbox[name] = () => { throw new Error(`${name} is not in this harness`); };
 	}
-	Object.defineProperty(sandbox, '$prevNode', { get: () => { throw new Error(refusal('uses $prevNode')); } });
+	// A case's items come from no node.
+	sandbox.$prevNode = parse({});
 
 	const helpers = {};
 	for (const name of ['httpRequest', 'httpRequestWithAuthentication', 'request', 'getBinaryDataBuffer', 'prepareBinaryData']) {

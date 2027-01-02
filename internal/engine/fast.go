@@ -519,13 +519,13 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		return Result{}, err
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resumeURLs{}, nil)
-	if request.Vars, err = service.fast.variables.Get(runCtx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-		return service.variablesFor(ctx, record.TenantID)
+	if request.Vars, err = service.fast.variables.Get(runCtx, rememberedVariables(record.TenantID, request.Execution.FromStaging), func(ctx context.Context) (map[string]any, error) {
+		return service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging)
 	}); err != nil {
 		return Result{}, err
 	}
 	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
-	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID}
+	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID, staging: request.Execution.Staging}
 	// Nobody can follow a run that has no record yet, so its events go
 	// nowhere, but for the answer the caller waits for.
 	request.Events = func(event NodeEvent) {
@@ -645,9 +645,16 @@ type fastCredentials struct {
 	next   CredentialResolver
 	cache  *freshcache.Cache[Credential]
 	tenant string
+	// staging is the run's scope. Which credential it is comes before what is
+	// remembered of it, or a run could be handed one that its scope refuses.
+	staging *workflow.StagingScope
 }
 
 func (resolver *fastCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
+	credentialID, err := resolver.staging.Credential(credentialID)
+	if err != nil {
+		return Credential{}, err
+	}
 	credential, err := resolver.cache.Get(ctx, resolver.tenant+"\x00"+credentialID, func(ctx context.Context) (Credential, error) {
 		return resolver.next.ResolveCredential(ctx, credentialID)
 	})

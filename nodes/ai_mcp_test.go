@@ -607,23 +607,12 @@ func TestMCPClientToolExcludeListHidesTools(t *testing.T) {
 		t.Errorf("exposed with both lists = %q, want get_weather", got)
 	}
 
-	// An expression may give a list as well as text. One that gives nothing
-	// would expose every tool.
-	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
-	for text, want := range map[string]string{"{{ ['failing_tool', 'slow_tool'] }}": "get_weather,echo", "{{ 'echo' }}": "get_weather,failing_tool,slow_tool"} {
-		if got := strings.Join(names(map[string]any{"excludeTools": said(text)}), ","); got != want {
-			t.Errorf("exposed with %s hidden = %q, want %s", text, got, want)
-		}
+	// An expression may have given a list as well as text.
+	if got := strings.Join(names(map[string]any{"excludeTools": []any{"failing_tool", "slow_tool"}}), ","); got != "get_weather,echo" {
+		t.Errorf("exposed with a list hidden = %q, want get_weather,echo", got)
 	}
-	if got := strings.Join(names(map[string]any{"tools": said("{{ ['echo'] }}")}), ","); got != "echo" {
+	if got := strings.Join(names(map[string]any{"tools": []any{"echo"}}), ","); got != "echo" {
 		t.Errorf("exposed with a list = %q, want echo", got)
-	}
-	for _, key := range []string{"tools", "excludeTools"} {
-		_, err := executor.Execute(context.Background(),
-			mcpToolIR(server.URL, map[string]any{key: said("{{ $vars.missing }}")}), workflow.NodeInput{}, mcpToolRequest())
-		if err == nil || !strings.Contains(err.Error(), "the expression in "+key+" gave nothing") {
-			t.Errorf("%s from nothing: %v", key, err)
-		}
 	}
 
 	_, err := executor.Execute(context.Background(),

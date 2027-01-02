@@ -149,8 +149,8 @@ type inlineRun struct {
 	placeless bool
 	// room is what was reserved for it in the line.
 	room int
-	// acted is set once it may have had an effect.
-	acted bool
+	// acted is set once it may have had an effect, which must not happen twice.
+	acted atomic.Bool
 	// counted has the metrics told once that it started.
 	counted sync.Once
 }
@@ -342,7 +342,9 @@ func (run *inlineRun) beforeEffects(ctx context.Context) error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	err := run.storeLocked(ctx)
-	run.acted = run.acted || err == nil
+	if err == nil {
+		run.acted.Store(true)
+	}
 	if err != nil && ctx.Err() == nil && run.notStored == nil {
 		run.notStored = err
 		run.cancel()
@@ -504,6 +506,17 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 		}
 		runErr = fmt.Errorf("%w: %w", ErrNotStored, runErr)
 	}
+	if run.accepted && run.isStored() && run.service.leftToNext(ctx, run.record, runErr, &run.acted) {
+		run.trace.drain()
+		run.cancel()
+		if over, err := run.service.leaveToNext(context.WithoutCancel(ctx), run.current()); over || err != nil {
+			if err != nil {
+				run.service.log.Error("a run could not be put back into the queue as the server stopped", "execution", run.ID, "error", err)
+			}
+			run.leave()
+			return
+		}
+	}
 	var suspended *SuspendError
 	if !visible && errors.As(runErr, &suspended) {
 		// Nothing in the workflow said it would wait. It is parked like a
@@ -544,15 +557,15 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resume, run.trace)
 	if err := service.beforeSteps(ctx, record, func() (err error) {
-		request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-			return service.variablesFor(ctx, record.TenantID)
+		request.Vars, err = service.inline.variables.Get(ctx, rememberedVariables(record.TenantID, request.Execution.FromStaging), func(ctx context.Context) (map[string]any, error) {
+			return service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging)
 		})
 		return err
 	}); err != nil {
 		return Result{}, err
 	}
 	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
-	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID}
+	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID, staging: request.Execution.Staging}
 	request.BeforeEffects, request.ReportsFailure = run.beforeEffects, errorWorkflowID(version.document) != ""
 	watch := request.Events
 	request.Events = func(event NodeEvent) {
@@ -636,7 +649,7 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 	finished.Settled = &status
 	finished.Record.StaticData = run.service.leftStaticData(outcome.record, result.StaticData)
 	var taken func()
-	if place != nil && !outcome.reports && finished.Record.StaticData == nil && (!run.accepted || !run.acted) {
+	if place != nil && !outcome.reports && finished.Record.StaticData == nil && (!run.accepted || !run.acted.Load()) {
 		// Nothing of the workflow runs any more, so the next run need not wait
 		// for the write, only for this one to have room in the backlog. Unless
 		// that run is to find what this one leaves, or this one sent or changed

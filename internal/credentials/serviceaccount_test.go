@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -311,6 +312,8 @@ type fakeTokenServer struct {
 	expires int
 	// refuse, when set, is answered with status 400 instead of a token.
 	refuse string
+	// delegated, when set, are the scopes that domain-wide delegation allows.
+	delegated []string
 	// delay holds every answer, so concurrent callers overlap.
 	delay time.Duration
 }
@@ -342,7 +345,7 @@ func (fake *fakeTokenServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	assertion := r.PostForm.Get("assertion")
 	fake.mu.Lock()
-	refuse, public, expires := fake.refuse, fake.public, fake.expires
+	refuse, public, expires, delegated := fake.refuse, fake.public, fake.expires, fake.delegated
 	fake.mu.Unlock()
 	if refuse != "" {
 		w.Header().Set("Content-Type", "application/json")
@@ -353,6 +356,11 @@ func (fake *fakeTokenServer) serve(w http.ResponseWriter, r *http.Request) {
 	_, claims := decodeAssertion(fake.t, assertion, public)
 	sub, _ := claims["sub"].(string)
 	w.Header().Set("Content-Type", "application/json")
+	if scope, _ := claims["scope"].(string); delegated != nil && !slices.Contains(delegated, scope) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = fmt.Fprint(w, `{"error":"unauthorized_client","error_description":"Client is unauthorized to retrieve access tokens using this method."}`)
+		return
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"access_token": fmt.Sprintf("tok-%d|%s|%s", count, claims["scope"], sub),
 		"expires_in":   expires, "token_type": "Bearer",
@@ -625,9 +633,39 @@ func httptestRequest(t *testing.T) *http.Request {
 	return request
 }
 
+// An account that acts as a Workspace user may be allowed Gmail alone, and its
+// credential is no worse for it.
+func TestTheServiceAccountTestNamesWhatDelegationAllows(t *testing.T) {
+	keyA, _ := serviceAccountKeys(t)
+	fake := newFakeTokenServer(t, &keyA.PublicKey)
+	fake.set(func(f *fakeTokenServer) {
+		f.delegated = []string{credentials.GmailModifyScope, credentials.GoogleTasksScope}
+	})
+	t.Cleanup(credentials.SetServiceAccountProbeTokenURLForTest(fake.server.URL))
+	definition, _ := credentials.Default().Get(credentials.GoogleServiceAccountType)
+	definition.Test = &credentials.TestRequest{URL: fake.server.URL + "/never-asked"}
+	policy := endpointPolicy(t, fake.server.URL)
+	run := func(subject string) (string, error) {
+		fields := serviceAccountFields(pkcs8PEM(t, keyA), subject)
+		record := credentials.Record{Type: credentials.GoogleServiceAccountType, Fields: fields, AllowedDomains: []string{"127.0.0.1"}}
+		return credentials.RunTest(context.Background(), definition, record, fields, policy)
+	}
+	detail, err := run("person@example.com")
+	if err != nil || !strings.Contains(detail, "Gmail, Google Tasks.") || !strings.Contains(detail, credentials.GoogleSheetsScope) {
+		t.Errorf("RunTest() = (%q, %v), want a pass that names Gmail and Google Tasks, and the scope for Google Sheets", detail, err)
+	}
+	fake.set(func(f *fakeTokenServer) { f.delegated = []string{"https://example.com/none"} })
+	if _, err := run("person@example.com"); err == nil || !strings.Contains(err.Error(), "Domain-wide delegation must allow") {
+		t.Errorf("without any delegation: %v, want what has to be allowed", err)
+	}
+	if _, err := run(""); err == nil {
+		t.Error("an account that acts as itself passed without a token")
+	}
+}
+
 // The Test button mints an uncached token and reads the Sheets API's answer:
-// 404 for a spreadsheet that does not exist is a pass, 403 says the API is
-// not enabled, and a refused sign-in is reported as such.
+// 404 for a spreadsheet that does not exist is a pass, 403 is one that says the
+// API is not enabled, and a refused sign-in is reported as such.
 func TestTheServiceAccountTestMintsATokenAndAsksTheSheetsAPI(t *testing.T) {
 	keyA, _ := serviceAccountKeys(t)
 	fake := newFakeTokenServer(t, &keyA.PublicKey)
@@ -665,8 +703,8 @@ func TestTheServiceAccountTestMintsATokenAndAsksTheSheetsAPI(t *testing.T) {
 		t.Errorf("second test: %v after %d mints; want every test to mint afresh", err, fake.hits.Load())
 	}
 	status = http.StatusForbidden
-	if _, err := run(); err == nil || !strings.Contains(err.Error(), "enable the Google Sheets API") {
-		t.Errorf("403 gave %v, want the hint to enable the API", err)
+	if detail, err := run(); err != nil || !strings.Contains(detail, "enable the Google Sheets API") {
+		t.Errorf("403 gave (%q, %v), want a pass that says what Google Sheets lacks", detail, err)
 	}
 	status = http.StatusUnauthorized
 	if _, err := run(); err == nil || !strings.Contains(err.Error(), "401") {

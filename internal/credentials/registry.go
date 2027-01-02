@@ -377,9 +377,7 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		if name == "" {
 			return fmt.Errorf("credential query parameter name is empty")
 		}
-		query := safehttp.Query(request.URL.RawQuery)
-		query.Set(name, expand(descriptor.Value, fields))
-		request.URL.RawQuery = query.Encode()
+		safehttp.ChangeQuery(request.URL, func(query url.Values) { query.Set(name, expand(descriptor.Value, fields)) })
 	case PlacementCustom:
 		template := expand(descriptor.Value, fields)
 		var decoded map[string]json.RawMessage
@@ -419,11 +417,11 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 			request.Header.Set(name, headers[name])
 		}
 		if len(query) > 0 {
-			values := safehttp.Query(request.URL.RawQuery)
-			for _, name := range sortedKeys(query) {
-				values.Set(name, query[name])
-			}
-			request.URL.RawQuery = values.Encode()
+			safehttp.ChangeQuery(request.URL, func(values url.Values) {
+				for _, name := range sortedKeys(query) {
+					values.Set(name, query[name])
+				}
+			})
 		}
 	default:
 		return fmt.Errorf("credential type %q declares unsupported placement %q", credentialType.ID, descriptor.Placement)

@@ -463,6 +463,9 @@ func run(args []string) error {
 	if err := loadoptions.RegisterGoogleSheets(optionLoader); err != nil {
 		return fmt.Errorf("register the Google Sheets option loaders: %w", err)
 	}
+	if err := loadoptions.RegisterGoogleCalendar(optionLoader); err != nil {
+		return fmt.Errorf("register the Google Calendar option loader: %w", err)
+	}
 	// The Airtable pickers read Airtable's metadata API as the token, under the
 	// same checks.
 	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {
@@ -713,6 +716,7 @@ func run(args []string) error {
 	announceCommands(ctx, cfg, signIn, commands, log)
 
 	executions := repository.NewExecutionStore(db.DB)
+	room := newRoomKeeper(ctx, cfg, signIn.NewDefaults, db.DB, executions, log)
 	// Request idempotency over the same database. The keys are durable rather
 	// than an in-process map, so a retry that lands on another replica still
 	// replays the first outcome.
@@ -933,8 +937,11 @@ func run(args []string) error {
 	// Each workspace may also name a host of its own, read with every request
 	// that may be sent to one and kept a moment; a change this process makes
 	// is seen by its next request.
-	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
-		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
+	var workspaceHosts *endpointaddr.Hosts
+	if cfg.Endpoints.WorkspaceHosts {
+		workspaceHosts = endpointaddr.NewHosts(workflows, hostExempt(cfg), &configurationChanges)
+	}
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).WithHosts(workspaceHosts, cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -1070,7 +1077,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams).WithRoom(room.Full)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1248,13 +1255,10 @@ func run(args []string) error {
 			}
 		}
 		pollService, pollErr := poller.New(poller.Options{
-			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: versionsReadingTexts{workflows, nodeRegistry},
-			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
-			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
-				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
-				return err
-			},
+			Cursors:         repository.NewPollCursorStore(db.DB),
+			Versions:        versionsReadingTexts{workflows, nodeRegistry},
+			Handlers:        nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
+			Queue:           runtime.QueuePolled,
 			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
@@ -1300,6 +1304,7 @@ func run(args []string) error {
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	room.start(ctx, runtime.DiscardBinaries)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
@@ -1328,13 +1333,14 @@ func run(args []string) error {
 		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
-	// Telegram triggers that poll do so from this process, and stopped with the
-	// last one. The server starts without them too.
-	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
-	if err != nil {
-		log.Error("the Telegram triggers that poll could not go on; switch their workflows off and on again", "error", err)
-	}
-	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
+	// Telegram triggers that poll do so from one of the API processes: this one
+	// takes those that no other has, now and when another one is gone. Close,
+	// deferred here, gives them back before the database closes; it begins at the
+	// signal.
+	telegramPollers.Follow(func(ctx context.Context, triggers []repository.WebhookBinding) {
+		triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, triggers)
+	})
+	defer telegramPollers.Close()
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through
 	// a repository. Binaries, sessions and triggers are optional in the Deps
@@ -1413,6 +1419,8 @@ func run(args []string) error {
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
 		EndpointAddress: endpointAddress,
+		HomeTenant:      homeTenant(cfg.Auth),
+		HostExempt:      hostExempt(cfg),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {

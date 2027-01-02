@@ -562,7 +562,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("EndpointHandle(%s) error = %v", id, err)
 	}
 	// The domain they are served at, which goes with the handle.
-	if err := env.workflows.SetEndpointHost(ctx, tenant, strings.ToLower(id)+".example.test"); err != nil {
+	if err := env.workflows.SetEndpointHost(ctx, tenant, repository.EndpointHostClaim{Host: strings.ToLower(id) + ".example.test"}); err != nil {
 		env.t.Fatalf("SetEndpointHost(%s) error = %v", id, err)
 	}
 	// A key the tenant's API callers hold, which goes with the handle.
@@ -681,7 +681,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 
 	// A variable every workflow of the tenant reads as $vars.API_BASE.
-	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example"); err != nil {
+	if _, err := env.variables.CreateVariable(ctx, tenant, "API_BASE", "https://"+id+".example", ""); err != nil {
 		env.t.Fatalf("CreateVariable(%s) error = %v", id, err)
 	}
 

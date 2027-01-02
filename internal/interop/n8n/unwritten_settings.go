@@ -219,6 +219,17 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("tools")
 	case ChainSummarizationType + " options.binaryDataKey":
 		return text("operationMode") != "nodeInputBinary"
+	case SummarizeNodeType + " separator":
+		// Nothing is joined.
+		return !slices.ContainsFunc(groupedRows(exported.Parameters["fieldsToSummarize"]), func(row any) bool {
+			column, _ := row.(map[string]any)
+			return column["aggregation"] == "concatenate"
+		})
+	case SummarizeNodeType + " emptyGroups":
+		return text(field) == nodes.SummarizeEmptyApart
+	case DateTimeToolNodeType + " includeInputFields":
+		// A tool answers with the result alone.
+		return true
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":

@@ -192,7 +192,7 @@ func TestExtractFromFileDelimiter(t *testing.T) {
 		"not text":                    {map[string]any{"operation": "csv", "delimiter": 9.0}, "delimiter must be text"},
 		"on the xlsx operation":       {map[string]any{"operation": "xlsx", "delimiter": ";"}, "delimiter needs the csv or auto operation"},
 		"on the default pdf":          {map[string]any{"delimiter": ";"}, "delimiter needs the csv or auto operation"},
-		"an operation it does not do": {map[string]any{"operation": "xls"}, "operation must be pdf, text, json, csv, xlsx, ods, auto or binaryToProperty"},
+		"an operation it does not do": {map[string]any{"operation": "xls"}, "operation must be pdf, docx, text, json, csv, xlsx, ods, auto or binaryToProperty"},
 	} {
 		err := definition.Validate(workflow.Node{Parameters: test.parameters})
 		if (test.needle == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.needle)) {
@@ -266,7 +266,7 @@ func TestExtractFromFileRefusesAWorkbookPartThatUnpacksPastTheCap(t *testing.T) 
 	}
 	for _, operation := range []string{"xlsx", "auto"} {
 		_, err := runExtract(t, map[string]any{"operation": operation}, spreadsheetFile{name: "bomb.xlsx", contents: archive.Bytes()})
-		if err == nil || !strings.Contains(err.Error(), `the workbook part "xl/worksheets/sheet1.xml" unpacks to more than 128 MiB`) {
+		if err == nil || !strings.Contains(err.Error(), `the part "xl/worksheets/sheet1.xml" of the file unpacks to more than 128 MiB`) {
 			t.Errorf("%s: error = %v, want the part refused past the cap", operation, err)
 		}
 	}

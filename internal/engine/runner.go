@@ -144,6 +144,15 @@ type ExecutionContext struct {
 	// distinct workflows that never repeat are still capped by
 	// MaxWorkflowCallDepth.
 	Stack []string
+	// Staging is what a run on a workflow's staging side may reach in place of
+	// what its workflow names. Nil in production, where a run uses what it
+	// names. Whatever finds a credential, data table, collection or workflow for
+	// a node asks it.
+	Staging *workflow.StagingScope
+	// FromStaging is set on staging and in every run that one starts, at any
+	// depth. A called workflow has credentials and data of its own, and no
+	// Staging, but what the workspace shares by name keeps the caller's side.
+	FromStaging bool
 }
 
 // NodeEvent is a nested occurrence an executor publishes while it runs, such
@@ -238,6 +247,8 @@ type responseCapture struct {
 	// the capture moves them to the item's place in the run, or every item's
 	// calls would read as the first item's.
 	item int
+	// whole is the input that a per-item run takes its items from.
+	whole *wholeInput
 	// retried is how many failed tries at the items before this one have rows.
 	// Every try of a per-item run is an attempt of that one run, so its rows
 	// count on from there: counted afresh for each item, two rows of one run
@@ -550,6 +561,9 @@ type Request struct {
 	// `.last()` read when not told another: n8n's default. A node missing
 	// from it reads its first output. The runner sets it per invocation.
 	NodeBranches map[string]int
+	// previous is the node that leads to the one being executed, for an item that
+	// does not say where it came from.
+	previous *expression.PreviousNode
 	// ParameterLabel names a place in the parameters of the node being
 	// executed the way the editor labels it, so an expression that fails
 	// there names the field (`Fields to Set → x`) rather than its stored path.
@@ -606,6 +620,17 @@ type Request struct {
 	// whole input: zero, unless the runner hands over one item at a time. A
 	// node that names its work by item adds it to the item's own index.
 	ItemOffset int
+	// whole is that input, for expressions: `$itemIndex` and `$input` read the same
+	// whether the node gets its items together or one at a time.
+	whole *wholeInput
+	// ToolItemIndex is the place of the item that an agent is answering among the
+	// agent's items, for a call of one of its tools. The tool is handed that item
+	// alone, and `$itemIndex` and the pairing by position go by its place. Zero for
+	// every other call.
+	ToolItemIndex int
+	// ToolItems are those items of the agent, for a tool that names another one than
+	// its own. Nil where they are not known.
+	ToolItems []workflow.Item
 	// StaticData is the workflow's static data for this execution, shared by
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.
@@ -836,6 +861,9 @@ type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
 	outgoing map[string][]workflow.IREdge
+	// fedBy is the nodes that feed each node's items on the canvas, where incoming does
+	// not say: in a partial run nothing feeds a replayed node, and a preview has no more.
+	fedBy map[string][]string
 	// listed is each edge's position in the compiled graph, which keeps the
 	// order the workflow lists its connections in. Delivery does not follow
 	// it, so a cosmetic reordering of the saved JSON cannot reorder an agent's
@@ -985,7 +1013,16 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
+	var fedBy map[string][]string
+	if len(replayed) > 0 {
+		fedBy = make(map[string][]string, len(nodes))
+		for _, edge := range ir.Edges {
+			if edge.Kind == workflow.ConnectionMain {
+				fedBy[edge.Target.NodeID] = append(fedBy[edge.Target.NodeID], edge.Source.NodeID)
+			}
+		}
+	}
+	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, fedBy: fedBy, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
 	if len(graph.steps) > 0 {
 		graph.attached = make(map[string]map[string]bool, len(graph.steps))
 		for nodeID, steps := range graph.steps {
@@ -1006,7 +1043,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, errNoExecutors
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	prepared, err := prepare(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
@@ -1079,6 +1116,8 @@ type runState struct {
 	// floors is where the stack stood when the batch each loop is on began. What
 	// is below it is not of the batch.
 	floors map[string]int
+	// returned is what came back into each loop for the batch it is on.
+	returned map[string]loopReturn
 	// asked and finishing are the loops that stalled and finishBatch are at.
 	asked, finishing map[string]bool
 	result           *Result
@@ -1433,7 +1472,8 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 		return nodeFailure(node, err)
 	}
 	state.memory.hold(output)
-	if _, loops := graph.scopes[node.ID]; loops {
+	_, loops := graph.scopes[node.ID]
+	if loops {
 		again := state.onBatch(graph, node.ID)
 		if again && graph.joins[node.ID] {
 			state.turnBatch(graph, node.ID)
@@ -1441,6 +1481,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 		if portHasItems(node, output, loopPortName) {
 			state.beginBatch(graph, node.ID, !again)
 		}
+		state.noteReturn(node, len(state.runs[node.ID]), input, output)
 	}
 	state.completed[node.ID] = output
 	state.runs[node.ID] = append(state.runs[node.ID], output)
@@ -1454,6 +1495,9 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	}
 	item := nodeItemFor(node, output, run.RunIndex)
 	item.Executions = state.executions[node.ID]
+	if loops {
+		item.Context, _ = request.NodeState[node.ID][LoopContextKey].(map[string]any)
+	}
 	request.NodeItems[node.Name] = item
 	state.record(run, request)
 	if len(graph.outgoing[node.ID]) == 0 {
@@ -1626,7 +1670,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 			checkpoint.Batches[loop] = maps.Clone(began)
 		}
 	}
-	checkpoint.Floors = maps.Clone(state.floors)
+	checkpoint.Floors, checkpoint.Returned = maps.Clone(state.floors), maps.Clone(state.returned)
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
@@ -1677,6 +1721,7 @@ func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node wo
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
 	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
+	checkpoint.ResumeMethod = suspended.ResumeMethod
 	if err := state.memory.pause(&checkpoint); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
 		return nil, nodeFailure(node, err)
@@ -1708,7 +1753,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
@@ -1775,7 +1820,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 			state.lastRun[id] = len(checkpoint.Runs[id]) - 1
 		}
 	}
-	state.floors = maps.Clone(checkpoint.Floors)
+	state.floors, state.returned = maps.Clone(checkpoint.Floors), maps.Clone(checkpoint.Returned)
 	for loop, began := range checkpoint.Batches {
 		if state.batches == nil {
 			state.batches = make(map[string]map[string]int, len(checkpoint.Batches))
@@ -2296,6 +2341,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Which output of each earlier node `$('X').all()` reads is this
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
+		execution.previous = connectedNode(graph, execution.NodeItems, node.ID)
 		execution.ParameterLabel = graph.plans[node.ID].label
 		if resumed != nil {
 			execution.Resumed = &resumed.call
@@ -2305,7 +2351,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// the sink exactly as it was.
 		if capture != nil {
 			execution.Events = capture.sink(execution.Events)
-			execution.ItemOffset = capture.item
+			execution.ItemOffset, execution.whole = capture.item, capture.whole
 		}
 		// The credentials this attempt resolves are noted so its error can be
 		// scrubbed of their secrets before anything records it; see
@@ -2320,7 +2366,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		stepCtx, step := state.memory.step(nodeCtx)
 		execution.memory = state.memory.expressions(stepCtx)
 		if err = state.memory.input(stepCtx, input); err == nil {
-			output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
+			handed := cloneInput(input)
+			if execution.whole != nil {
+				execution.whole = execution.whole.without(handed)
+			}
+			output, err = executeNode(stepCtx, executor, node, handed, execution, request.Log)
 		}
 		cancel()
 		jsonNumbers(output)
@@ -2455,6 +2505,10 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	errorPort := errorPortIndex(node)
 	sources := lineageSources(graph.incoming[node.ID], input)
 	firstCause, failed, capture := progress.firstCause, progress.failed, progress.capture
+	if len(items) > 1 && !request.Workflow.NullsAsText {
+		// A workflow saved before 0.2.0 goes on reading each item as the only one.
+		capture.whole = &wholeInput{input: input, view: &inputView{}}
+	}
 	defer state.memory.byItem(input, assembled)()
 	for position := progress.next; position < len(items); position++ {
 		item := items[position]
@@ -2604,7 +2658,7 @@ func withoutHops(output workflow.NodeOutput) workflow.NodeOutput {
 				continue
 			}
 			paired := *port[index].Paired
-			paired.From = nil
+			paired.From, paired.Between, paired.Shared = nil, nil, false
 			port[index].Paired = &paired
 		}
 	}
@@ -2701,13 +2755,7 @@ const (
 // portHasItems reports whether one of a node's declared output ports carried
 // items in this run.
 func portHasItems(node workflow.IRNode, output workflow.NodeOutput, port string) bool {
-	for index, declared := range node.Definition.Outputs {
-		if declared.Name != port || index >= len(output) {
-			continue
-		}
-		return len(output[index]) > 0
-	}
-	return false
+	return len(portItems(node, output, port)) > 0
 }
 
 // errorPortName is the extra output a node that continues on a separate error
@@ -3107,6 +3155,7 @@ func deliveredItems(edge workflow.IREdge, run int, items []workflow.Item) []work
 		if cloned[index].Paired == nil {
 			continue
 		}
+		cloned[index].Paired.Between, cloned[index].Paired.Shared = nil, false
 		cloned[index].Paired.From = []workflow.ItemRef{{
 			NodeID: edge.Source.NodeID, Port: edge.Source.Port, Output: edge.SourceOutputIndex,
 			Run: run, Index: index,
@@ -3539,7 +3588,13 @@ func (state *runState) stampProvenance(node workflow.IRNode, edges []workflow.IR
 			if oneToOne {
 				from = &incoming[itemIndex]
 			}
-			output[portIndex][itemIndex].Paired = state.lineageOf(node, sources, itemIndex, from)
+			stamp := state.lineageOf(node, sources, itemIndex, from)
+			if itemIndex == 0 && !oneToOne && len(incoming) == 1 && incoming[0].Paired != nil && stamp.From == nil {
+				// Whatever one item gave was made from it. The first says so for all:
+				// a hop on each of 50,000 rows would be megabytes.
+				stamp.From, stamp.Shared = incoming[0].Paired.From, true
+			}
+			output[portIndex][itemIndex].Paired = stamp
 		}
 	}
 }
@@ -3634,9 +3689,10 @@ func joined(paired *workflow.PairedItem) bool {
 // the executor recorded, so the next node can still point at this item and a
 // walk can still follow each item it was made from.
 func (state *runState) joinedStamp(node workflow.IRNode, index int, paired *workflow.PairedItem) *workflow.PairedItem {
+	from, between := fewHops(state.runs, paired.From)
 	return &workflow.PairedItem{
 		SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true,
-		From: paired.From,
+		From: from, Between: between,
 	}
 }
 
@@ -3926,13 +3982,13 @@ func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, curr
 }
 
 func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
-	item.Paired, item.PairedFiles, item.LineageReason = nil, workflow.ItemFiles{}, ""
+	item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, workflow.ItemFiles{}, false, ""
 	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
 	}
-	item.Paired, item.PairedFiles = item.Items[index], item.FilesAt(index)
+	item.Paired, item.PairedFiles, item.PairedBefore = item.Items[index], item.FilesAt(index), reason == pairedBefore
 	return item
 }
 
@@ -3947,7 +4003,8 @@ func PairedIndex(name string, item expression.NodeItem, current workflow.Item, i
 
 // PairedIndex is the package function of the same name, answered with the
 // run's recorded outputs to walk when the request is the runner's own, so a
-// Code node pairs through IF, Merge or a loop exactly as an expression does.
+// Code node pairs through IF, Merge or a loop exactly as an expression does. A reason
+// beside an index says that the item is of the loop's round before (pairedBefore).
 func (request Request) PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
 	return pairIndex(request.lineage, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
 }
@@ -3966,7 +4023,7 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	if len(item.Items) == 0 {
 		return -1, fmt.Sprintf("node %q produced no items", name)
 	}
-	if len(item.Items) == 1 {
+	if len(item.Items) == 1 && (item.RunIndex == 0 || view == nil) {
 		return 0, ""
 	}
 	if key == "" {
@@ -3997,17 +4054,16 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	switch {
 	case matches == 1:
 		return match, ""
-	case matches > 1, matches == 0 && unknown == 0:
-		// A fan-out gave several of X's items the same origin, or the positions
-		// of the run are the only correspondence left. Position is the answer
-		// n8n uses for a same-order chain; outside the run it is not an answer
-		// at all.
-		if itemIndex >= 0 && itemIndex < len(item.Items) {
-			return itemIndex, ""
-		}
-		if matches > 1 {
-			return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
-		}
+	case matches > 1 && itemIndex >= 0 && itemIndex < len(item.Items):
+		// A fan-out gave several of X's items the same origin. Position is the
+		// answer n8n uses for a same-order chain; outside the run it is not an
+		// answer at all.
+		return itemIndex, ""
+	case matches > 1:
+		return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
+	case unknown == 0:
+		// Every item of X has an origin and none has this one's. The position is
+		// no evidence either: a step between them may have dropped or sorted some.
 		return -1, fmt.Sprintf("no item of node %q descends from the item being processed; use .all(), .first() or .last()", name)
 	default:
 		return -1, fmt.Sprintf("node %q changed the item correspondence, so there is no single item to pair with", name)

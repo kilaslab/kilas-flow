@@ -38,6 +38,8 @@ var leftOutOfExports = map[string][]string{
 	"kilasflow.stopAndError": {"errorObject"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// A transaction's values are in its statements.
 	"kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
+	// Only a column that joins its values has a separator.
+	"kilasflow.summarize": {"separator"},
 	// The original is what goes back.
 	"kilasflow.unsupported": {"originalType"},
 	// This server's own setting for repeated deliveries.
@@ -181,13 +183,17 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 // names by itself when somebody changed one. A new setting that shows up here is
 // n8n's as well, and the export has to write it, or it belongs on this list.
 var leftToTheReport = map[string][]string{
-	"kilasflow.calculatorTool":             {"expression"},
-	"kilasflow.chainLlm":                   {"passthroughBinaryImages"},
-	"kilasflow.dateTime":                   {"locale"},
-	"kilasflow.dateTimeTool":               {"locale"},
-	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":               {"options.maxRetries"},
-	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
+	"kilasflow.calculatorTool": {"expression"},
+	"kilasflow.chainLlm":       {"passthroughBinaryImages"},
+	"kilasflow.dateTime":       {"locale"},
+	"kilasflow.dateTimeTool":   {"locale"},
+	"kilasflow.formTrigger":    {"formMethods", "options.allowedOrigins"},
+	"kilasflow.googleGemini":   {"options.maxRetries"},
+	// n8n's tool has no such settings.
+	"kilasflow.httpTool": {
+		"followRedirects", "fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",
+		"requestTimeoutSeconds", "responseFormat",
+	},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
@@ -324,7 +330,8 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.notion":      {"propertyValues"},
+	"kilasflow.summarize": {"emptyGroups", "separator"},
+	"kilasflow.notion":    {"propertyValues"}, "kilasflow.extractFromFile": {"base64As"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 
@@ -382,7 +389,7 @@ func otherValues(field node.PropertyDefinition) []any {
 func selectorChoices(definition node.Definition) []map[string]any {
 	choices := []map[string]any{{}}
 	for _, parameter := range definition.Parameters {
-		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType"}, parameter.Key) ||
+		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType", "pagination", "pagesDoneWhen"}, parameter.Key) ||
 			len(parameter.Options) == 0 {
 			continue
 		}

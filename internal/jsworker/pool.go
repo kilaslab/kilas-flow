@@ -604,9 +604,12 @@ const (
 )
 
 // maxNodeQuestions bounds the distinct nodes one job may ask about. The
-// runtime asks once per name, and a workflow has far fewer nodes; a worker
-// asking more is not running the runtime.
-const maxNodeQuestions = 4096
+// runtime asks for each once, then for a few of its items and then for all, and
+// a workflow has far fewer nodes; a worker asking more is not running the runtime.
+const (
+	maxNodeQuestions    = 4096
+	maxQuestionsPerNode = 16
+)
 
 // maxStaticQuestions bounds a job's questions about static data: the runtime
 // asks once per kind, and there are two.
@@ -669,8 +672,8 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	// the header holds what it printed, the items that failed and the static
 	// data; a helper call's blob is a file or a request body.
 	headerLimit := 2*job.Limits.MaxOutputBytes + 16*job.Limits.MaxConsoleBytes + 16*jsrun.MaxStaticDataBytes + 1<<20
-	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes)
-	views := map[string]answer{}
+	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes, jsrun.MaxQueryBytes)
+	questions := map[string]int{}
 	var borrowed []func()
 	// The runtime gives each item the whole budget in per-item mode, so the
 	// most a job may make is one budget per item there.
@@ -732,13 +735,31 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: m.ID}, "")
 				})
 				continue
+			case methodQuery:
+				if program == nil {
+					return failed(protocolViolation("a query from a worker that answers its own"))
+				}
+				reply, text, err := pool.query(calls, job, m, blob, deadline)
+				if err != nil {
+					w.healthy = false
+					return jsrun.Result{}, err
+				}
+				if err := pipe.write(reply, text); err != nil {
+					return failed(err)
+				}
+				continue
 			}
 			if len(blob) > 0 {
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
+			if m.Method == methodNode || m.Method == methodItems {
+				if questions[m.Name]++; questions[m.Name] > maxQuestionsPerNode || len(questions) > maxNodeQuestions {
+					return failed(protocolViolation("too many questions about nodes"))
+				}
+			}
 			began := time.Now()
-			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
-				giveBack, err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline)
+			if m.Method == methodItems {
+				giveBack, err := borrowItems(calls, host, m.Name, m.Index, job.Limits.Timeout, deadline)
 				if err != nil {
 					w.healthy = false
 					return jsrun.Result{}, err
@@ -747,7 +768,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				borrowed = append(borrowed, giveBack)
 			}
 			waited := time.Since(began)
-			reply, view, err := pool.answer(host, m, views)
+			reply, view, err := pool.answer(host, m)
 			reply.Waited = waited.Milliseconds()
 			if err == nil {
 				err = pipe.write(reply, view)
@@ -952,17 +973,9 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 	return jsrun.Result{}, jsrun.EngineFaultError("its worker process " + status)
 }
 
-// answer is what the server told a job about one node.
-type answer struct {
-	view  string
-	files []string
-	found bool
-}
-
-// answer asks the engine what the code asked of it. A node's view is built
-// once per job, however often it is asked for. A panic in the engine is the
+// answer asks the engine what the code asked of it. A panic in the engine is the
 // server's fault; the code sees no answer, and the server goes on.
-func (pool *Pool) answer(host jsrun.Host, question message, views map[string]answer) (reply message, blob string, err error) {
+func (pool *Pool) answer(host jsrun.Host, question message) (reply message, blob string, err error) {
 	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -981,26 +994,51 @@ func (pool *Pool) answer(host jsrun.Host, question message, views map[string]ans
 			blob = text
 		}
 	case methodNode:
-		known, asked := views[question.Name]
-		if !asked {
-			if len(views) >= maxNodeQuestions {
-				return reply, "", protocolViolation("questions about more than %d nodes", maxNodeQuestions)
-			}
-			if host.Node != nil {
-				known.view, known.files, known.found = host.Node(question.Name)
-			}
-			views[question.Name] = known
+		if host.Node != nil {
+			blob, reply.Found = host.Node(question.Name)
 		}
-		reply.Found, reply.Files, blob = known.found, known.files, known.view
+	case methodItems:
+		if host.Items != nil {
+			blob, reply.Files, reply.Found = host.Items(question.Name, question.Index)
+		}
 	case methodPair:
 		reply.Index, reply.Reason = -1, "item lineage is not available here"
 		if host.Pair != nil {
 			reply.Index, reply.Reason = host.Pair(question.Name, question.Index)
 		}
+	case methodPrevious:
+		blob = "{}"
+		if host.Previous != nil {
+			blob = host.Previous(question.Index)
+		}
 	default:
 		return reply, "", protocolViolation("a question %q", question.Method)
 	}
 	return reply, blob, nil
+}
+
+// query answers $jmespath for a Node.js worker. The code stands still meanwhile, and
+// its time runs on, so an answer that takes longer than that is worth nothing.
+func (pool *Pool) query(ctx context.Context, job jsrun.Job, question message, data []byte, deadline *deadline) (reply message, answer string, err error) {
+	handBack, err := borrow(ctx, func() int64 { return 2*int64(len(data)) + runmemory.Unpacked(data) }, job.Limits.Timeout, deadline)
+	if err != nil {
+		return message{}, "", err
+	}
+	defer handBack()
+	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pool.logger.Error("answering a JavaScript worker panicked", "method", question.Method, "panic", recovered)
+			reply.Reason, answer = "$jmespath is not available here", ""
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, job.Limits.Timeout)
+	defer cancel()
+	answer, failure := jsrun.Query(string(data), question.Name, ctx.Done())
+	if failure != nil {
+		reply.Reason = failure.Error()
+	}
+	return reply, answer, nil
 }
 
 // helperRequest reads a helper call: a helper the runtime has, carrying no

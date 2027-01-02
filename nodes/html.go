@@ -39,6 +39,12 @@ var HTMLOptionKeys = []string{
 	"capitalize", "customStyling", "caption", "tableAttributes", "headerAttributes", "rowAttributes", "cellAttributes",
 }
 
+// How an extraction reads text.
+const (
+	HTMLTextPlain  = "plain"
+	HTMLTextLayout = "layout"
+)
+
 // htmlMaxInput bounds the document parsed in one call.
 const htmlMaxInput = 32 << 20
 
@@ -115,12 +121,20 @@ func htmlNode() node.Definition {
 				}},
 			},
 			{
+				Key: "textAs", Label: "Text", Kind: node.PropertyOptions, Default: HTMLTextPlain, Initial: HTMLTextLayout, VisibleWhen: whenExtract,
+				Options: []node.PropertyOption{{Label: "With its layout", Value: HTMLTextLayout}, {Label: "Plain", Value: HTMLTextPlain}},
+				Description: "With its layout: paragraphs, list bullets and line breaks stay, headings are in capitals, and a link has its address after it in [ ]. " +
+					"It is the text of the first match, and an element without the value or attribute leaves the field out. " +
+					"Plain: the text of all matches in a row, and null for what is not there.",
+			},
+			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{Key: "trimValues", Label: "Trim values", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
-						Description: "Remove whitespace from the start and end of each value."},
+						Description: "Remove whitespace from the start and end of each value. Without this option it is on for plain text only."},
 					{Key: "cleanUpText", Label: "Clean up text", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
-						Description: "Trim each value and turn every run of whitespace and line breaks into one space."},
+						Description: "Trim each value and turn every run of whitespace and line breaks into one space. " +
+							"Without this option it is on for plain text only. With the layout, the line breaks go and leave no space."},
 					{Key: "capitalize", Label: "Capitalize headers", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
 						Description: "Capitalise the first letter of each column header."},
 					{Key: "customStyling", Label: "Custom styling", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
@@ -175,6 +189,11 @@ func validateHTMLConfiguration(n workflow.Node) error {
 		if !known[key] {
 			return fmt.Errorf("option %q is not supported", key)
 		}
+	}
+	switch text := textOf(n.Parameters["textAs"]); text {
+	case "", HTMLTextPlain, HTMLTextLayout:
+	default:
+		return fmt.Errorf("text %q is not supported", text)
 	}
 	return nil
 }
@@ -284,8 +303,10 @@ func extractHTMLValues(ctx context.Context, ir workflow.IRNode, parameters map[s
 		return nil, fmt.Errorf("an extraction needs at least one value to read")
 	}
 	options := mapValue(parameters["options"])
-	trim := optionBool(options, "trimValues", true)
-	cleanUp := optionBool(options, "cleanUpText", true)
+	layout := textValue(parameters["textAs"], HTMLTextPlain) == HTMLTextLayout
+	reading := htmlReading{
+		layout: layout, trim: optionBool(options, "trimValues", !layout), cleanUp: optionBool(options, "cleanUpText", !layout),
+	}
 
 	source, err := htmlSource(ctx, parameters, item, request)
 	if err != nil {
@@ -301,6 +322,7 @@ func extractHTMLValues(ctx context.Context, ir workflow.IRNode, parameters map[s
 	}
 
 	extracted := make(map[string]any, len(rows))
+	memory := &runmemory.Gatherer{Context: ctx}
 	for index, row := range rows {
 		row.joined = workflow.KeepsOldResults(ir.Settings) || ir.TypeVersion == htmlJoinedVersion
 		if row.key == "" {
@@ -309,9 +331,12 @@ func extractHTMLValues(ctx context.Context, ir workflow.IRNode, parameters map[s
 		if row.selector == "" {
 			return nil, fmt.Errorf("extraction value %q needs a CSS selector", row.key)
 		}
-		value, err := extractRow(document, row, trim, cleanUp)
+		value, err := extractRow(document, row, reading, memory)
 		if err != nil {
 			return nil, fmt.Errorf("extraction value %q: %w", row.key, err)
+		}
+		if value == nil && layout && (row.returnValue == "value" || row.returnValue == "attribute") {
+			continue
 		}
 		extracted[row.key] = value
 	}
@@ -361,7 +386,14 @@ func htmlSource(ctx context.Context, parameters map[string]any, item workflow.It
 	return text, nil
 }
 
-func extractRow(document *html.Node, row extractionRow, trim, cleanUp bool) (any, error) {
+// htmlReading is how the values of an extraction are read and tidied.
+type htmlReading struct{ layout, trim, cleanUp bool }
+
+// htmlLineBreaks takes out line breaks and leaves nothing in their place, as n8n
+// does where it cleans a text that has its layout.
+var htmlLineBreaks = strings.NewReplacer("\r", "", "\n", "")
+
+func extractRow(document *html.Node, row extractionRow, reading htmlReading, memory *runmemory.Gatherer) (any, error) {
 	selector, err := cascadia.ParseGroup(row.selector)
 	if err != nil {
 		return nil, fmt.Errorf("the CSS selector %q is not valid: %w", row.selector, err)
@@ -376,9 +408,11 @@ func extractRow(document *html.Node, row extractionRow, trim, cleanUp bool) (any
 
 	tidy := func(text string) string {
 		switch {
-		case cleanUp:
+		case reading.cleanUp && reading.layout:
+			return strings.Join(strings.Fields(htmlLineBreaks.Replace(strings.TrimSpace(text))), " ")
+		case reading.cleanUp:
 			return strings.Join(strings.Fields(text), " ")
-		case trim:
+		case reading.trim:
 			return strings.TrimSpace(text)
 		default:
 			return text
@@ -396,9 +430,13 @@ func extractRow(document *html.Node, row extractionRow, trim, cleanUp bool) (any
 		}
 		switch row.returnValue {
 		case "text":
+			if reading.layout {
+				text, err := htmlLayoutText(prepared, memory)
+				return tidy(text), err
+			}
 			return tidy(htmlText(prepared)), nil
 		case "html":
-			return tidy(htmlInner(prepared)), nil
+			return tidy(htmlInner(prepared, reading.layout)), nil
 		case "attribute":
 			if row.attribute == "" {
 				return nil, fmt.Errorf("the return value is Attribute, so it needs an attribute name")
@@ -436,7 +474,7 @@ func extractRow(document *html.Node, row extractionRow, trim, cleanUp bool) (any
 		}
 		return nil, nil
 	}
-	if row.returnValue == "text" && row.joined {
+	if row.returnValue == "text" && row.joined && !reading.layout {
 		// All the matches' text joins, as one selection's text does.
 		var joined strings.Builder
 		for _, element := range matches {
@@ -489,10 +527,10 @@ func htmlText(element *html.Node) string {
 }
 
 // htmlInner is the markup inside an element.
-func htmlInner(element *html.Node) string {
+func htmlInner(element *html.Node, asBrowsers bool) string {
 	var rendered bytes.Buffer
 	for child := element.FirstChild; child != nil; child = child.NextSibling {
-		_ = html.Render(&rendered, child)
+		writeHTML(&rendered, child, asBrowsers)
 	}
 	return rendered.String()
 }

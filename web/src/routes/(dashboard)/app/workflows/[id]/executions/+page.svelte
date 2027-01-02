@@ -292,7 +292,7 @@
 										<span class="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
 											{#if Icon}<Icon aria-hidden="true" class="size-3.5 shrink-0 {run.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}" />{/if}
 											<span class="truncate tabular-nums">
-												{run.durationMs !== undefined ? m.workflow_runs_status_in({ status: statusLabel(run.status), duration: formatDuration(run.durationMs) }) : statusLabel(run.status)}{#if run.retryOf}{' · '}{m.workflow_runs_retry_badge()}{/if}
+												{run.durationMs !== undefined ? m.workflow_runs_status_in({ status: statusLabel(run.status), duration: formatDuration(run.durationMs) }) : statusLabel(run.status)}{#if run.retryOf}{' · '}{m.workflow_runs_retry_badge()}{/if}{#if run.environment === 'staging'}{' · '}{m.staging_title()}{/if}
 											</span>
 										</span>
 										{#if run.customData}<span class="mt-1 block"><ExecutionCustomData data={run.customData} limit={2} /></span>{/if}

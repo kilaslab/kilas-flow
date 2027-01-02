@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -60,7 +61,7 @@ func NewNotionExecutor(policy safehttp.Policy) *NotionExecutor {
 func newNotionExecutor(policy safehttp.Policy, root string) *NotionExecutor {
 	return &NotionExecutor{
 		api:   newChatAPI("Notion", strings.TrimRight(root, "/"), policy),
-		sleep: sleepWithContext,
+		sleep: awaiting.Pause,
 		// Notion allows about three requests a second per integration and
 		// says how long to wait; these are for an answer that does not.
 		retryWaits: []time.Duration{1 * time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second},

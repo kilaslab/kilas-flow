@@ -92,8 +92,10 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 			"n8n-nodes-base.respondToWebhook", 1.1, map[string]any{"respondWith": "eventStream", "options": map[string]any{}}, []string{"respondWith"}},
 		"extract, JSON": {"kilasflow.extractFromFile", map[string]any{"operation": "json", "destinationKey": "data"},
 			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "fromJson", "destinationKey": "data"}, nil},
-		"extract, base64": {"kilasflow.extractFromFile", map[string]any{"operation": "binarytoproperty"},
+		"extract, base64": {"kilasflow.extractFromFile", map[string]any{"operation": "binarytoproperty", "base64As": "text"},
 			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "binaryToPropery"}, nil},
+		"extract, base64 in an object": {"kilasflow.extractFromFile", map[string]any{"operation": "binaryToProperty"},
+			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "binaryToPropery"}, []string{"base64As"}},
 		"extract, this node's default": {"kilasflow.extractFromFile", nil, "n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "pdf"}, nil},
 
 		"SQL, values from one expression": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1", "parameters": map[string]any{"mode": "expression", "value": "{{ JSON.stringify([$json.a]) }}"}},

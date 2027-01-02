@@ -216,36 +216,49 @@ below](#the-built-in-catalogue) names each one. These need more than a key.
 ### Google service accounts
 
 A service account signs in as itself, with no person and no Connect. Use *Google Service
-Account* (`googleApi`) for the Google Sheets nodes and for Embeddings Google Vertex. The
-HTTP Request node and the other Google nodes refuse it.
+Account* (`googleApi`) for Embeddings Google Vertex, and for Google Sheets, Drive, Docs, Calendar,
+Gmail and Google Tasks with their triggers and agent tools. YouTube, Google Analytics and the HTTP
+Request node don't take it.
 
 1. Create the account in Google Cloud and download a JSON key.
 2. Add a *Google Service Account* credential and paste the whole file into **Private key**.
    **Service account email** fills itself in. If you paste only the file's `private_key`,
    type the address too: it is `client_email` in the file. An encrypted key is refused.
-3. Give it access, as below. For Google Sheets, open the spreadsheet, press **Share** and
+3. Give it access, as below. To share a file, a folder or a calendar, press **Share** and
    add that address, as you would a person. Without that, Google answers that the caller
-   has no permission.
+   has no permission, or that the file does not exist.
 
 ![A Google Service Account credential: 1, the address to share the spreadsheet with. 2, the key file](../../../assets/guides/credential-service-account-light.webp)
 
-In the Google Sheets node, **Authentication** decides which credential it takes:
+In each of these nodes, **Authentication** decides which credential it takes:
 
 ![A Google Sheets node: 1, Authentication, set to Service account. 2, the credential](../../../assets/guides/sheets-service-account-light.webp)
 
 | For | What to do |
 | --- | --- |
 | Google Sheets | Enable the Google Sheets API and share each spreadsheet with the account's address. |
-| A Workspace user's sheets | Set **Impersonate a user**. A Workspace admin authorizes the client ID for the scopes below. |
+| Google Drive, Google Docs | Enable their APIs and share the files and folders. The account has no storage of its own, and Google refuses an upload to its My Drive. Put new files in a folder of a shared drive that it is a member of. |
+| Google Calendar | Enable the Google Calendar API, share the calendar and give its ID in the node. Google doesn't list a calendar that is only shared, and `primary` would be the account's own. |
+| Gmail, Google Tasks | They work only as a Workspace user, as in the next row. |
+| A Workspace user's files, calendars and mail | Set **Impersonate a user**. A Workspace admin authorizes the client ID for the scopes below. |
 | Vertex AI | Enable the Vertex AI API and grant `roles/aiplatform.user`. **Region** is `us-central1` when empty. |
 
-The nodes ask for `spreadsheets` (the trigger for `spreadsheets.readonly`),
-`drive.metadata.readonly` for the spreadsheet picker and `drive.file` to delete a
-document. Vertex AI asks for `cloud-platform`, and always sees the account itself, not
-the impersonated user.
+An admin authorizes these scopes, with `https://www.googleapis.com/auth/` in front:
+
+| Node | Scopes it asks for |
+| --- | --- |
+| Google Sheets | `spreadsheets` (the trigger `spreadsheets.readonly`), `drive.metadata.readonly` for the spreadsheet picker, `drive.file` to delete a document |
+| Google Drive | `drive` |
+| Google Docs | `documents`, and `drive` to create a document in a folder |
+| Google Calendar | `calendar` |
+| Gmail | `gmail.modify`. Deleting for good asks for `https://mail.google.com/`, written just so |
+| Google Tasks | `tasks` |
+
+Vertex AI asks for `cloud-platform`, and always sees the account itself, not the
+impersonated user.
 
 **Test** checks the key against the Sheets API. A `403` usually means that API is off in
-the project, which does not matter if you use only Vertex AI. If `outbound.allowed_hosts`
+the project, which does not matter if you use the key only for other Google services. If `outbound.allowed_hosts`
 is set, add `oauth2.googleapis.com`.
 
 ### AWS access keys
@@ -564,7 +577,7 @@ that node only, with the predefined type.
 | `gmailOAuth2` | Gmail | [Connect](#google-connect) |
 | `googleAdsOAuth2Api` | HTTP Request | [Connect](#google-connect) and a developer token |
 | `googleAnalyticsOAuth2Api` | Google Analytics | [Connect](#google-connect) |
-| `googleApi` | Google Sheets, Embeddings Google Vertex | A [service account](#google-service-accounts) |
+| `googleApi` | Google Sheets, Drive, Docs, Calendar, Gmail and Tasks, Embeddings Google Vertex | A [service account](#google-service-accounts) |
 | `googleCalendarOAuth2Api` | Google Calendar and its trigger | [Connect](#google-connect) |
 | `googleDocsOAuth2Api` | Google Docs | [Connect](#google-connect) |
 | `googleDriveOAuth2Api` | Google Drive | [Connect](#google-connect) |

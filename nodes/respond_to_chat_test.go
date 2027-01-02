@@ -291,7 +291,7 @@ func TestRespondToChatSendsOneMessageAndPassesItsItemsOn(t *testing.T) {
 		{"an expression", expr(`{{ "Hello " + $json.name + "!" }}`), "Hello Ada!"},
 		{"plain text", "Thanks, one moment.", "Thanks, one moment."},
 		{"not text", float64(42), "42"},
-		{"a date", expr(`{{ DateTime.fromMillis(0, {zone: "utc"}) }}`), "1970-01-01T00:00:00.000+00:00"},
+		{"a date", expr(`{{ DateTime.fromMillis(0, {zone: "utc"}) }}`), "1970-01-01T00:00:00.000Z"},
 	} {
 		events := &chatEvents{}
 		output, err := executor.Execute(context.Background(), respondToChatIR(t, map[string]any{"operation": "send", "message": c.message}),

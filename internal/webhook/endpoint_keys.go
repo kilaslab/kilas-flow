@@ -112,6 +112,13 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 		handler.logger.Error("an endpoint key could not be checked", "tenant", binding.TenantID, "error", err)
 		return http.StatusServiceUnavailable, errors.New("The API key could not be checked. Try again.")
 	}
+	// After the secret was checked, so that this tells a stranger nothing.
+	if key.Staging != binding.Staging {
+		if key.Staging {
+			return http.StatusForbidden, errors.New("This API key is for staging, and this is a production endpoint.")
+		}
+		return http.StatusForbidden, errors.New("This API key is for production, and this is a staging endpoint. Create a key for staging.")
+	}
 	if !key.Allows(binding.Method, binding.Endpoint.Key) {
 		return http.StatusForbidden, errors.New("This API key may not call this endpoint.")
 	}

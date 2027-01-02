@@ -51,6 +51,25 @@ func tenantAdminVerbs() []Verb {
 			Human:     printResponse,
 		},
 		{
+			Path:      "tenant hosts list",
+			Example:   `kilasflow tenant hosts list`,
+			Operation: "list-endpoint-hosts",
+			Summary:   "list the host each workspace's API is served at (operator credential)",
+			Run:       runTenantHostList,
+			Human:     humanResourceList("host", "tenantId"),
+		},
+		{
+			Path:      "tenant hosts remove",
+			Example:   `kilasflow tenant hosts remove api.acme.com --yes`,
+			Operation: "remove-endpoint-host",
+			Summary:   "take an API host from the workspace that has it (operator credential, guarded)",
+			Args:      []Arg{arg("endpoint host")},
+			Guarded:   true,
+			Refusal:   "stops serving a workspace's API at its host",
+			Run:       runTenantHostRemove,
+			Human:     humanDeletion,
+		},
+		{
 			Path:      "tenant usage",
 			Example:   `kilasflow tenant usage acme --granularity month`,
 			Operation: "get-tenant-usage",
@@ -178,6 +197,27 @@ func runTenantCreate(ctx *Context, args []string) error {
 // runTenantUpdate merges a patch into the tenant's settings. The server applies
 // it as a JSON merge patch: a section or a field set to null is removed, and
 // what the patch does not name stays as it is.
+func runTenantHostList(ctx *Context, args []string) error {
+	if err := refusePositional(args, "tenant hosts list"); err != nil {
+		return err
+	}
+	list, err := ctx.listPage(apiPathOf("endpoint-hosts"), nil)
+	if err != nil {
+		return err
+	}
+
+	return listPageResultField(ctx, list, "host")
+}
+
+func runTenantHostRemove(ctx *Context, args []string) error {
+	host, err := requireOneID(args, "endpoint host")
+	if err != nil {
+		return err
+	}
+
+	return ctx.deleteResource(apiPathOf("endpoint-hosts", host), host)
+}
+
 func runTenantUpdate(ctx *Context, args []string) error {
 	id, err := requireOneID(args, "tenant id")
 	if err != nil {

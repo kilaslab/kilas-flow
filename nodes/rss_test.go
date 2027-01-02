@@ -340,9 +340,13 @@ func TestRSSReadReadsTheWholeFeedOrFails(t *testing.T) {
 func TestRSSReadFindsTheTextOfAnAtomEntry(t *testing.T) {
 	t.Parallel()
 	abstract := strings.Repeat("An abstract of some length. ", 10)
-	for name, test := range map[string]struct{ text, mode, content, snippet string }{
+	for name, test := range map[string]struct {
+		text, mode string
+		content    any
+		snippet    string
+	}{
 		"a summary alone":             {"<summary>" + abstract + "</summary>", "article", abstract, strings.TrimSpace(abstract[:120])},
-		"a summary, as the feed":      {"<summary>" + abstract + "</summary>", "feed", "", strings.TrimSpace(abstract)},
+		"a summary, as the feed":      {"<summary>" + abstract + "</summary>", "feed", nil, strings.TrimSpace(abstract)},
 		"markup":                      {`<content type="xhtml"><div><p>Hello <b>you</b></p></div></content>`, "article", "<div><p>Hello <b>you</b></p></div>", "Hello you"},
 		"markup with a summary":       {`<summary>s</summary><content type="xhtml"><p>Hello</p></content>`, "feed", "<p>Hello</p>", "Hello"},
 		"text with a summary as well": {"<summary>s</summary><content>Hello</content>", "article", "Hello", "Hello"},

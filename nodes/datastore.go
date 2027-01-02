@@ -646,6 +646,11 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	if executor.store == nil {
 		return nil, fmt.Errorf("node %q: datastore storage is not available on this server", ir.Name)
 	}
+	if request.Execution.Staging != nil {
+		own := *executor
+		own.store = stagedDatastoreStore(executor.store, request.Execution.Staging)
+		executor = &own
+	}
 	// The backstop for the compile-time refusal, against the unresolved
 	// parameters — the only place the marker is still visible. A document can
 	// reach an executor without passing validation: an import, a direct
@@ -675,7 +680,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 				"node":    ir.Name,
 				"item":    float64(request.ItemOffset + index + 1),
 			},
-		}, Paired: &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}}
+		}, Paired: workflow.MadeFrom(ir.ID, items[index], index)}
 	}
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
@@ -734,7 +739,7 @@ func datastoreContinueOnFail(settings map[string]any) bool {
 func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, zone *time.Location, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
 	resource := textValue(parameters["resource"], datastoreResourceRow)
 	operation := textValue(parameters["operation"], DatastoreOperationInsert)
-	lineage := &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
+	lineage := workflow.MadeFrom(ir.ID, item, index)
 	emit := func(rows []datastore.Row) []workflow.Item {
 		produced := make([]workflow.Item, 0, len(rows))
 		for _, row := range rows {
@@ -1933,11 +1938,12 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	if err := checkDatastoreToolOperation(ir.Parameters); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	id, err := datastoreToolID(ctx, executor.store, tenant, locator)
+	store := stagedDatastoreStore(executor.store, request.Execution.Staging)
+	id, err := datastoreToolID(ctx, store, tenant, locator)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	definition, err := executor.store.GetDatastore(ctx, tenant, id)
+	definition, err := store.GetDatastore(ctx, tenant, id)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -1947,14 +1953,11 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	}
 	// The parameters travel as the workflow tool's do: a write substitutes
 	// the model's $fromAI arguments into them and runs the step executor.
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":          toolKindDatastore,
 		"name":          toolNameFor(ir),
-		"description":   textValue(ir.Parameters["toolDescription"], ""),
+		"description":   toolDescription(ir),
 		"nodeName":      ir.Name,
 		"datastoreId":   definition.ID,
 		"datastoreName": definition.Name,

@@ -429,19 +429,19 @@ export type WaitingNotice =
 	| { kind: 'chat'; question: string; resumeAt?: string }
 	| { kind: 'form'; url: string; resumeAt?: string }
 	| { kind: 'timer'; resumeAt: string }
-	| { kind: 'call'; url?: string };
+	| { kind: 'call'; url?: string; method?: string };
 
 /** internal/engine FormWaitingPrefix: the address of a waiting run's hosted page. */
 const FORM_PAGE = /^(https?:\/\/[^/]+)?\/(.*\/)?form-waiting\/[^/]+$/;
 
-export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string; waitingChatMessage?: string }): WaitingNotice {
+export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeMethod?: string; resumeUrl?: string; waitingQuestion?: string; waitingChatMessage?: string }): WaitingNotice {
 	const limit = execution.resumeAt ? { resumeAt: execution.resumeAt } : {};
 	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
 	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl, ...limit };
 	if (execution.waitingChatMessage !== undefined) return { kind: 'chat', question: execution.waitingChatMessage, ...limit };
 	if (execution.resumeUrl && FORM_PAGE.test(execution.resumeUrl)) return { kind: 'form', url: execution.resumeUrl, ...limit };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
-	return { kind: 'call', ...(execution.resumeUrl ? { url: execution.resumeUrl } : {}) };
+	return { kind: 'call', ...(execution.resumeUrl ? { url: execution.resumeUrl } : {}), ...(execution.resumeMethod ? { method: execution.resumeMethod } : {}) };
 }
 
 

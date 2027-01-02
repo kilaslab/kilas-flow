@@ -120,10 +120,14 @@ func TestTheEmbeddingsProvidersImportExportAndImportAgainUnchanged(t *testing.T)
 				t.Errorf("parameters = %#v, want %#v", embeddings.Parameters, test.want)
 			}
 			// The credential is what is left to do, and it names the type of
-			// the same name to attach. An expression in a setting is read.
-			blocking := blockingFor(result, "Embeddings")
-			if len(blocking) != 1 || blocking[0].Field != "credentials" || !strings.Contains(blocking[0].Reason, test.credential) {
-				t.Errorf("blocking issues = %#v, want the credential alone", blocking)
+			// the same name to attach. A setting an expression decides is carried.
+			for _, issue := range blockingFor(result, "Embeddings") {
+				if issue.Field != "credentials" || !strings.Contains(issue.Reason, test.credential) {
+					t.Errorf("unexpected blocking issue %#v", issue)
+				}
+			}
+			if len(blockingFor(result, "Embeddings")) != 1 {
+				t.Errorf("blocking issues = %#v, want the credential", blockingFor(result, "Embeddings"))
 			}
 
 			back, again := reimportEmbeddings(t, result)

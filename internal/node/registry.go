@@ -401,6 +401,9 @@ type CredentialRequirement struct {
 	// rule, so without this a node whose choice is computed is asked for the
 	// credential of each choice. Its Validate then says what it needs instead.
 	OnlyWhenFixed bool `json:"-"`
+	// StandIn is a credential type that, attached in place of this one, still
+	// lets the node run; see workflow.NodeDefinition.CredentialStandIns.
+	StandIn string `json:"-"`
 }
 
 // CredentialTypeParameter is a parameter naming a credential type the node
@@ -772,6 +775,7 @@ func compileDefinition(definition Definition) workflow.NodeDefinition {
 		RequiredCredentialsFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
 			return visibleRequiredCredentials(definition, parameters, typeVersion.String())
 		},
+		CredentialStandIns:   credentialStandIns(definition),
 		CredentialTypes:      declaredCredentials(definition),
 		AcceptsCredential:    definition.AcceptsCredential,
 		ExecutorID:           definition.ExecutorID,
@@ -818,6 +822,21 @@ func requiredCredentials(definition Definition) []string {
 		return nil
 	}
 	return required
+}
+
+// credentialStandIns is the StandIn of each credential that names one.
+func credentialStandIns(definition Definition) map[string]string {
+	var standIns map[string]string
+	for _, declared := range definition.Credentials {
+		if declared.StandIn == "" {
+			continue
+		}
+		if standIns == nil {
+			standIns = map[string]string{}
+		}
+		standIns[declared.Type] = declared.StandIn
+	}
+	return standIns
 }
 
 // visibleRequiredCredentials lists the required credential types whose

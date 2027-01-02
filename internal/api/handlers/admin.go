@@ -273,11 +273,11 @@ func operatorOnly(ctx context.Context) error {
 	return huma.Error403Forbidden("this endpoint is reserved for the operator")
 }
 
+const operatorNote = "Requires the operator credential: an API key scoped to the " +
+	"operator tenant. Any other principal, a customer's key or any session, is refused."
+
 // Register wires the operator operations.
 func (handler *Admin) Register(api huma.API) {
-	const operatorNote = "Requires the operator credential: an API key scoped to the " +
-		"operator tenant. Any other principal, a customer's key or any session, is refused."
-
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tenants", Method: http.MethodGet, Path: "/tenants",
 		Summary: "List tenants",

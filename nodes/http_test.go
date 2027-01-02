@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -25,10 +26,14 @@ import (
 type stubCredentials struct {
 	credential engine.Credential
 	err        error
-	calls      []string
+
+	mu    sync.Mutex
+	calls []string
 }
 
 func (stub *stubCredentials) ResolveCredential(_ context.Context, credentialID string) (engine.Credential, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
 	stub.calls = append(stub.calls, credentialID)
 	return stub.credential, stub.err
 }
@@ -518,7 +523,7 @@ func TestHTTPRequestKeepsTheQueryOfItsURL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for index, want := range []string{"ids=1;2&sale=50%25&b=3", "b=3&c=4&ids=1%3B2&sale=50%25"} {
+	for index, want := range []string{"ids=1;2&sale=50%25&b=3", "b=3&c=4&sale=50%25&ids=1;2"} {
 		if got := upstream.sent()[index].rawQuery; got != want {
 			t.Errorf("sent ?%s, want ?%s", got, want)
 		}

@@ -211,7 +211,7 @@ func (helpers *endedHelpers) HTTPRequest(context.Context, jsrun.HTTPRequest, []b
 func TestAWorkerThatOverstepsTheHelpersIsRetired(t *testing.T) {
 	pool := newTestPool(t, Options{Limits: jsrun.Limits{MaxHostCalls: 2}})
 	task := jsrun.Task{Source: "return items", Items: items("a"), Roots: jsrun.Roots{Helpers: &serverHelpers{}}}
-	for mode, want := range map[string]string{
+	violations := map[string]string{
 		"calls":        "more than its 2 helper calls",
 		"bigcall":      "past the",
 		"badhelper":    `a helper "readAnyFile"`,
@@ -219,7 +219,11 @@ func TestAWorkerThatOverstepsTheHelpersIsRetired(t *testing.T) {
 		"staticunused": "static data of kind \"global\", which the code was never given",
 		"bigdone":      "results larger than",
 		"callsinline":  "1 files inline after 2 helper calls, more than its code's 2 host calls",
-	} {
+	}
+	if !onNode {
+		violations["query"] = "a query from a worker that answers its own"
+	}
+	for mode, want := range violations {
 		pool.mode.Store(mode)
 		if _, err := pool.Run(context.Background(), task); !errors.Is(err, jsrun.ErrEngineFault) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: Run() error = %v, want it to say %q", mode, err, want)

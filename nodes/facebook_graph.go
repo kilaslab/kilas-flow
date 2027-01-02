@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -333,7 +334,7 @@ func (executor *FacebookGraphAPIExecutor) call(ctx context.Context, ir workflow.
 	}
 	failure := facebookGraphFailure{ir: ir, request: request, method: call.method, path: call.path, tokens: tokens}
 
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return nil, failure.wrap(fmt.Errorf("node %q: the Graph API could not be reached: %w", ir.Name, safehttp.RedactError(err)))
 	}

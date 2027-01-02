@@ -694,15 +694,17 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	if len(items) == 0 {
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
-	out := make([]workflow.Item, 0, len(items))
+	out, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	// The node run's call log, kept as the chains and the agent keep theirs:
 	// it is what the run's row shows and what usage metering counts this
 	// node's tokens from.
 	calls := ai.NewCallRecorder(request.Scrub)
-	tools, err := executor.connectedTools(ctx, ir, input, request, calls)
+	connected, err := executor.connectedTools(ctx, ir, input, request)
 	if err != nil {
 		return nil, err
 	}
+	var sessions *mcpSessions
+	defer func() { sessions.close(ctx) }()
 	for index, item := range items {
 		calls.BeginItem(index)
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
@@ -715,7 +717,7 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 			}
 		}
 		resource, operation := appResourceOperation(parameters)
-		if len(tools) > 0 && (resource != appResourceText || operation != appOperationMessage) {
+		if connected != nil && (resource != appResourceText || operation != appOperationMessage) {
 			// Connected tools that this step would never offer the model are
 			// a wiring mistake to name, not something to drop quietly.
 			return nil, fmt.Errorf("node %q: tools are connected, but %s/%s does not call tools; only Message a model (text/message) does",
@@ -723,7 +725,17 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		}
 		switch resource + "/" + operation {
 		case appResourceText + "/" + appOperationMessage:
-			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, bindToolsToItem(tools, item, index), item)
+			var tools []ai.Tool
+			if connected != nil {
+				var sources map[string]string
+				sessions = connected.sessions()
+				if tools, sources, err = connected.forItem(ctx, item, input, index, sessions); err != nil {
+					return nil, err
+				}
+				nameSources(calls, sources)
+			}
+			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, tools, item)
+			sessions.close(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -756,7 +768,9 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		default:
 			return nil, fmt.Errorf("node %q: resource %q has no operation %q this node runs", ir.Name, resource, operation)
 		}
+		ends = append(ends, len(out))
 	}
+	workflow.PairMade(ir.ID, items, out, ends)
 	return workflow.NodeOutput{out}, nil
 }
 
@@ -806,7 +820,7 @@ func (executor *AppModelExecutor) boundModelFor(ir workflow.IRNode, parameters m
 		return resolvedAppModel{}, fmt.Errorf("node %q: the expression in Model gave nothing for this item", ir.Name)
 	}
 	ir.Parameters = cloneMap(parameters)
-	if err := numericModelSettings(ir.Parameters); err != nil {
+	if err := numericSettings(modelNumbers, ir.Parameters, mapValue(ir.Parameters[modelOptionsKey])); err != nil {
 		return resolvedAppModel{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if err := checkModelOptions(workflow.Node{Parameters: ir.Parameters}); err != nil {
@@ -917,6 +931,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		// flag alone.
 		messages = append(messages, ai.Message{Role: ai.RoleSystem, Content: "Respond with a single JSON object and nothing else."})
 	}
+	said := false
 	for rowIndex, row := range rows {
 		role, known := appMessageRole(row.Role)
 		if !known {
@@ -924,9 +939,15 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 				ir.Name, rowIndex+1, row.Role)
 		}
 		if strings.TrimSpace(row.Content) == "" {
-			return workflow.Item{}, fmt.Errorf("node %q: message %d has empty content", ir.Name, rowIndex+1)
+			// An expression can come out empty, such as the earlier messages
+			// of a new chat. The rest of the conversation still goes out.
+			continue
 		}
+		said = true
 		messages = append(messages, ai.Message{Role: role, Content: row.Content})
+	}
+	if !said {
+		return workflow.Item{}, fmt.Errorf("node %q: every message came out empty, so there is nothing to send", ir.Name)
 	}
 	if len(tools) > 0 {
 		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput)
@@ -976,29 +997,15 @@ func withAnswerAs(parameters map[string]any, item workflow.Item) workflow.Item {
 
 // connectedTools builds the tools wired to the node's tools port, once per
 // node run and in the order the runner delivers them, exactly as the AI Agent
-// builds its own: two tools under one name are refused before any model call,
-// and each tool's call is filed under the node it came from.
-func (executor *AppModelExecutor) connectedTools(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, calls *ai.CallRecorder) ([]ai.Tool, error) {
-	descriptors := descriptorsFrom(input[appToolsPortName])
-	if len(descriptors) == 0 {
+// builds its own. It is nil when there are none.
+func (executor *AppModelExecutor) connectedTools(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (*connectedTools, error) {
+	if len(descriptorsFrom(input[appToolsPortName])) == 0 {
 		return nil, nil
-	}
-	if err := CheckDuplicateToolNames(descriptors); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if executor.tools == nil {
 		return nil, fmt.Errorf("node %q: tools are connected, but this runtime has no tool executor", ir.Name)
 	}
-	tools := make([]ai.Tool, 0, len(descriptors))
-	for _, descriptor := range descriptors {
-		tool, err := executor.tools.toolFrom(ctx, ir, descriptor, request)
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, tool)
-		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
-	}
-	return tools, nil
+	return executor.tools.connectTools(ctx, ir, input[appToolsPortName], request, executor.tools.toolFrom)
 }
 
 // appToolsIterations reads the Max Tool Calls Iterations option: n8n's 15

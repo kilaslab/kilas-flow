@@ -18,8 +18,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -43,10 +46,6 @@ const (
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
-	// gmailDeleteScope is the only scope of Gmail's that deletes mail for good,
-	// past the trash. A credential does not ask for it by itself: it is all that
-	// an account can do with its mail.
-	gmailDeleteScope = "https://mail.google.com/"
 )
 
 // gmailMessageID is the message (or draft) the operation acts on: the
@@ -316,6 +315,7 @@ func (executor *GmailExecutor) downloadAttachments(ctx context.Context, ir workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, part.fileName, err)
 		}
+		awaiting.Got(ctx, -reference.Size)
 		out[prefix+strconv.Itoa(index)] = reference
 	}
 	return out, nil
@@ -886,9 +886,13 @@ func (executor *GmailExecutor) remove(ctx context.Context, ir workflow.IRNode, i
 	}
 	path := gmailAPIRoot + "/users/me/" + collection + "/" + url.PathEscape(id)
 	if _, _, err := executor.google.do(ctx, request, ir, GmailCredentialType, http.MethodDelete, path, nil, nil); err != nil {
-		if (collection == "messages" || collection == "threads") && googleAPIStatus(err, http.StatusForbidden) {
-			return nil, fmt.Errorf("%w. Deleting mail for good needs the scope %s: add it to Scope in the credential and press Connect again, "+
-				"or put the mail in the trash, by adding the label TRASH", err, gmailDeleteScope)
+		// A credential does not ask for this scope by itself: it is all that an
+		// account can do with its mail.
+		var refusal *GoogleAPIError
+		if (collection == "messages" || collection == "threads") && errors.As(err, &refusal) && refusal.Status == http.StatusForbidden &&
+			refusal.Reason != googleerr.APIOff && refusal.Account == nil {
+			refusal.Hint = fmt.Sprintf("Deleting mail for good needs the scope %s: add it to Scope in the credential and press Connect again, "+
+				"or put the mail in the trash, by adding the label TRASH", credentials.GmailDeleteScope)
 		}
 		return nil, err
 	}

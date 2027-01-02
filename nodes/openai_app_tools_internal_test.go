@@ -32,19 +32,19 @@ func TestAnAppExecutorWithoutTheSharedAgentRefusesConnectedTools(t *testing.T) {
 
 	ir := workflow.IRNode{ID: "openai", Name: "OpenAI"}
 	bare := NewAppModelExecutor(openAIAppProvider(), safehttp.Policy{}, 0)
-	if _, err := bare.connectedTools(context.Background(), ir, calculatorOnTheToolsPort(), engine.Request{}, nil); err == nil ||
+	if _, err := bare.connectedTools(context.Background(), ir, calculatorOnTheToolsPort(), engine.Request{}); err == nil ||
 		!strings.Contains(err.Error(), "no tool executor") {
 		t.Fatalf("connectedTools() error = %v, want the tools refused by an executor never given the shared agent", err)
 	}
 	// No tools connected is no refusal: the step is a plain message.
-	if tools, err := bare.connectedTools(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{}, nil); err != nil || tools != nil {
+	if tools, err := bare.connectedTools(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{}); err != nil || tools != nil {
 		t.Fatalf("connectedTools() = %v, %v, want nothing to build and no error", tools, err)
 	}
 
 	shared := NewAppModelExecutor(openAIAppProvider(), safehttp.Policy{}, 0).
 		withTools(NewAgentExecutor(ai.NewLoopRuntime(), safehttp.Policy{}, nil))
-	tools, err := shared.connectedTools(context.Background(), ir, calculatorOnTheToolsPort(), engine.Request{}, nil)
-	if err != nil || len(tools) != 1 || tools[0].Definition().Name != "calculator" {
+	tools, err := shared.connectedTools(context.Background(), ir, calculatorOnTheToolsPort(), engine.Request{})
+	if err != nil || len(tools.ready) != 1 || tools.ready[0].Definition().Name != "calculator" {
 		t.Fatalf("connectedTools() = %v, %v, want the calculator built by the shared agent", tools, err)
 	}
 }

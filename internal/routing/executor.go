@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -190,14 +191,16 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 
-	produced := make([]workflow.Item, 0, len(items))
+	produced, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	for index, item := range items {
 		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
 			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced = append(produced, outputs...)
+		ends = append(ends, len(produced))
 	}
+	workflow.PairMade(ir.ID, items, produced, ends)
 	return workflow.NodeOutput{produced}, nil
 }
 
@@ -255,7 +258,7 @@ func (executor *Executor) runOne(
 			attempt.identify(step + "-" + strconv.Itoa(page))
 		}
 
-		decoded, err := executor.call(ctx, ir, attempt, built.files, request, parameters)
+		decoded, err := executor.call(ctx, ir, attempt, built.files, built.drops, request, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -272,7 +275,7 @@ func (executor *Executor) runOne(
 			// runner's count-based rule would mark every result "lineage lost".
 			// The executor does know better: each of these descends from the
 			// item that made the call, and inherits the origin that item
-			// already carried.
+			// already carried. One whose origin was lost is stamped by Execute.
 			if origin := item.Paired; origin != nil && !origin.Lost {
 				inherited := *origin
 				produced.Paired = &inherited
@@ -341,6 +344,7 @@ func (executor *Executor) call(
 	ir workflow.IRNode,
 	attempt Request,
 	files map[string]workflow.BinaryRef,
+	drops []drop,
 	request engine.Request,
 	parameters map[string]any,
 ) (any, error) {
@@ -353,6 +357,9 @@ func (executor *Executor) call(
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+	}
+	if response.StatusCode == http.StatusBadRequest && withoutRefused(&attempt, drops, contents) {
+		return executor.call(ctx, ir, attempt, files, drops, request, parameters)
 	}
 	if response.StatusCode >= 400 {
 		return nil, refusedCall(ir, attempt, response.StatusCode, parameters, contents)
@@ -865,7 +872,7 @@ func (executor *Executor) download(
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return fmt.Errorf("node %q: download: %w", ir.Name, safehttp.RedactError(err))
 	}
@@ -885,6 +892,7 @@ func (executor *Executor) download(
 	if err != nil {
 		return fmt.Errorf("node %q: store the download: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -reference.Size)
 	item.Binary = workflow.WithFile(item.Binary, property, reference)
 	return nil
 }

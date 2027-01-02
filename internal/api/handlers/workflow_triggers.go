@@ -64,7 +64,7 @@ type workflowTriggerListOutput struct {
 func (handler *Workflows) registerTriggers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflow-triggers", Method: http.MethodGet, Path: "/workflows/{id}/triggers",
-		Summary: "List how a workflow's triggers are doing", Description: "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. " +
+		Summary: "List how a workflow's triggers are doing", Description: "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. " +
 			"Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. " +
 			"The list is empty while the workflow is inactive.", Tags: []string{"Workflow lifecycle"},
 	}, handler.ListTriggers)

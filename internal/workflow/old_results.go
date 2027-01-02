@@ -2,14 +2,16 @@ package workflow
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 )
 
 // OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
-// word null. In the settings of a node it makes the node give the results that it gave up to version
-// 0.1.0, where its node type gives others now.
+// word null, and has a step that goes on after an error read each item as if it came
+// alone, with $itemIndex 0. In the settings of a node it makes the node give the
+// results that it gave up to version 0.1.0, where its node type gives others now.
 //
 // It is never offered: KeepOldResults puts it on the nodes of documents saved
 // before, and the Settings tab shows it there so that it can be switched off.
@@ -30,7 +32,8 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.html":        unless("operation", "", "generateHtmlTemplate", "convertToHtmlTable"),
 	"kilasflow.set": func(parameters map[string]any) bool {
 		return unless("include", "", "all", "none")(parameters) &&
-			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
+			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"])) ||
+			namesAPlace(parameters["assignments"])
 	},
 	"kilasflow.datastore":          always,
 	"kilasflow.datastoreTool":      always,
@@ -52,6 +55,7 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	},
 	"kilasflow.jsCode":      readsAnotherStep,
 	"kilasflow.foreignCode": readsAnotherStep,
+	"kilasflow.loop":        startsAgain,
 }
 
 func always(map[string]any) bool { return true }
@@ -90,15 +94,44 @@ func comparesDatesOrNumbers(parameters map[string]any) bool {
 	return within(parameters)
 }
 
+// placeInName is a field's name that leads into a list, such as items[0].price.
+var placeInName = regexp.MustCompile(`\[|\.\d+(?:\.|$)`)
+
+// namesAPlace finds such a name among the fields that a step writes.
+func namesAPlace(assignments any) bool {
+	switch typed := assignments.(type) {
+	case []any:
+		return slices.ContainsFunc(typed, namesAPlace)
+	case map[string]any:
+		if typed["mode"] == "expression" {
+			// The names come from it.
+			_, computed := typed["value"].(string)
+			return computed
+		}
+		for key, value := range typed {
+			name, fixed := value.(string)
+			if key == "name" && (!fixed || placeInName.MatchString(name)) || placeInName.MatchString(key) || namesAPlace(value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // readsAnotherStep finds a script that may hand on items of an earlier step.
 func readsAnotherStep(parameters map[string]any) bool {
 	source, _ := parameters["jsCode"].(string)
 	return strings.Contains(source, "$(") || strings.Contains(source, "$items") || strings.Contains(source, "$node")
 }
 
+// startsAgain finds a loop with n8n's reset option, which an import kept and no loop read.
+func startsAgain(parameters map[string]any) bool {
+	return parameters["reset"] != nil && parameters["reset"] != false
+}
+
 func mayHaveDot(names any) bool {
 	text, fixed := names.(string)
-	return names != nil && (!fixed || strings.Contains(text, "."))
+	return names != nil && (!fixed || strings.ContainsAny(text, ".["))
 }
 
 // hasMixedTemplate finds a text with a {{ }} and something else in it, at any depth.
@@ -118,6 +151,24 @@ func hasMixedTemplate(value any) bool {
 		}
 	}
 	return false
+}
+
+// scripts are the node types that run JavaScript, with the parameter that holds it.
+// What a Date makes of a text that is none changed.
+var scripts = map[string]string{
+	"kilasflow.jsCode":   "jsCode",
+	"kilasflow.codeTool": "jsCode",
+	"kilasflow.sort":     "code",
+}
+
+var namesDate = regexp.MustCompile(`\bDate\b`)
+
+func changed(node Node) bool {
+	if source, _ := node.Parameters[scripts[node.Type]].(string); source != "" && namesDate.MatchString(source) {
+		return true
+	}
+	about := changedNodes[node.Type]
+	return about != nil && about(node.Parameters)
 }
 
 // KeepOldResults marks the nodes of a document from before their results
@@ -157,8 +208,7 @@ func SayNewResults(document *Document) {
 func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
-		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) && !holdsOneError(node) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changed(node) && !holdsTextSetting(node) && !holdsOneError(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -175,6 +225,33 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 		settings[OldResultsSetting] = value
 		document.Nodes[index].Settings = settings
 	}
+}
+
+// goesOnAfterErrors reports whether a node is run one item at a time.
+func goesOnAfterErrors(node Node) bool {
+	mode, _ := node.Settings["onError"].(string)
+	return mode != "" && mode != "stopWorkflow" || node.Settings["continueOnFail"] == true
+}
+
+// readsPlace finds an expression that may be about the place of an item or about all of
+// them. That includes an item of another node, paired by the place where nothing else
+// says which it is.
+var placeInText = regexp.MustCompile(`\$(?:itemIndex|input|items?|node)\b|\$\(`)
+
+func readsPlace(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		return placeInText.MatchString(typed)
+	case []any:
+		return slices.ContainsFunc(typed, readsPlace)
+	case map[string]any:
+		for _, entry := range typed {
+			if readsPlace(entry) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // oneErrorForAll are the steps that answer a failure of their whole batch with one
@@ -250,15 +327,18 @@ func ReadTexts(document Document, catalog Catalog) Document {
 	return document
 }
 
-// settleTexts sets the mark on the workflow, where it says that a null inside a text
-// is the word null. It is about the text of every node, so it is one setting for all.
-// It also says how the filter of a trigger, which has no such setting, reads a date
-// that is a number, and a number that is an empty text.
+// settleTexts sets the mark on the workflow, where it is about the expressions of
+// every node, so it is one setting for all: see OldResultsSetting. It also says how the
+// filter of a trigger, which has no such setting, reads a date that is a number, and a
+// number that is an empty text.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
 		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
 			return hasMixedTemplate(node.Parameters) || comparesDatesOrNumbers(map[string]any{"": node.Parameters["triggerFilter"]})
-		}) {
+		}) &&
+			// The expression can be that of a memory or a tool of the node.
+			(!slices.ContainsFunc(document.Nodes, goesOnAfterErrors) ||
+				!slices.ContainsFunc(document.Nodes, func(node Node) bool { return readsPlace(node.Parameters) })) {
 		return
 	}
 	settings := maps.Clone(document.Settings)

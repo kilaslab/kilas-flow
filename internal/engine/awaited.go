@@ -123,6 +123,14 @@ func (awaited *awaitedRuns) forget(tenant string) {
 	}
 }
 
+// waitedFor reports whether somebody waits for a run.
+func (awaited *awaitedRuns) waitedFor(tenant, executionID string) bool {
+	awaited.mu.Lock()
+	defer awaited.mu.Unlock()
+	runs := awaited.tenants[tenant]
+	return runs != nil && runs.has(executionID) >= 0
+}
+
 // putBack is for a run that a worker had and that is in the queue again.
 func (awaited *awaitedRuns) putBack(tenant, executionID string) {
 	awaited.mu.Lock()

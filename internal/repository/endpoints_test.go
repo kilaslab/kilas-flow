@@ -3,10 +3,14 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -155,27 +159,27 @@ func TestEndpointHostIsOnePerWorkspaceAndHeldByOne(t *testing.T) {
 				t.Fatalf("EndpointHosts() error = %v", err)
 			}
 			own := map[string]string{}
-			for host, tenant := range all {
-				if strings.HasPrefix(tenant, "drv-eh1-") {
-					own[host] = tenant
+			for _, held := range all {
+				if strings.HasPrefix(held.TenantID, "drv-eh1-") {
+					own[held.Host] = held.TenantID
 				}
 			}
 			return own
 		}
 
-		if err := store.SetEndpointHost(ctx, a, "eh1-a.example.test"); err != nil {
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a.example.test"}); err != nil {
 			t.Fatalf("SetEndpointHost(a) error = %v", err)
 		}
-		if err := store.SetEndpointHost(ctx, a, "eh1-a2.example.test"); err != nil {
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
 			t.Fatalf("SetEndpointHost(a) again error = %v", err)
 		}
-		if err := store.SetEndpointHost(ctx, b, "eh1-b.example.test"); err != nil {
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-b.example.test"}); err != nil {
 			t.Fatalf("SetEndpointHost(b) error = %v", err)
 		}
-		if err := store.SetEndpointHost(ctx, b, "eh1-a2.example.test"); !errors.Is(err, repository.ErrEndpointHostTaken) {
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); !errors.Is(err, repository.ErrEndpointHostTaken) {
 			t.Fatalf("SetEndpointHost(b, a's host) = %v, want ErrEndpointHostTaken", err)
 		}
-		if err := store.SetEndpointHost(ctx, a, "eh1-a2.example.test"); err != nil {
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
 			t.Fatalf("SetEndpointHost(a, its own host) error = %v", err)
 		}
 		want := map[string]string{"eh1-a2.example.test": "drv-eh1-a", "eh1-b.example.test": "drv-eh1-b"}
@@ -188,13 +192,39 @@ func TestEndpointHostIsOnePerWorkspaceAndHeldByOne(t *testing.T) {
 		if err := store.ClearEndpointHost(ctx, a); err != nil {
 			t.Fatalf("ClearEndpointHost(a) with none error = %v", err)
 		}
-		if err := store.SetEndpointHost(ctx, b, "eh1-a2.example.test"); err != nil {
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
 			t.Fatalf("SetEndpointHost(b, a cleared host) error = %v", err)
 		}
 		if got := hostsOf(); !reflect.DeepEqual(got, map[string]string{"eh1-a2.example.test": "drv-eh1-b"}) {
 			t.Errorf("hosts = %v, want only b at the host a cleared", got)
 		}
-		if err := store.SetEndpointHost(ctx, repository.TenantScope{}, "eh1-x.example.test"); err == nil {
+		// A claim that names the holder takes the host from it, and from nobody
+		// else, and says that it was proven.
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test", Proven: true, From: "drv-eh1-c"}); !errors.Is(err, repository.ErrEndpointHostTaken) {
+			t.Fatalf("SetEndpointHost(a, from another) = %v, want ErrEndpointHostTaken", err)
+		}
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test", Proven: true, From: "drv-eh1-b"}); err != nil {
+			t.Fatalf("SetEndpointHost(a, from b) error = %v", err)
+		}
+		if got := hostsOf(); !reflect.DeepEqual(got, map[string]string{"eh1-a2.example.test": "drv-eh1-a"}) {
+			t.Errorf("hosts = %v, want the host with a alone", got)
+		}
+		all, err := store.EndpointHosts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, held := range all {
+			if held.TenantID == "drv-eh1-a" && held.ProvenAt == nil {
+				t.Error("a proven host is not kept as one")
+			}
+		}
+		if err := store.RemoveEndpointHost(ctx, "eh1-a2.example.test"); err != nil {
+			t.Fatalf("RemoveEndpointHost() error = %v", err)
+		}
+		if err := store.RemoveEndpointHost(ctx, "eh1-a2.example.test"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("RemoveEndpointHost() again = %v, want ErrNotFound", err)
+		}
+		if err := store.SetEndpointHost(ctx, repository.TenantScope{}, repository.EndpointHostClaim{Host: "eh1-x.example.test"}); err == nil {
 			t.Error("SetEndpointHost with no tenant = nil error, want refusal")
 		}
 	})
@@ -340,6 +370,71 @@ func TestDeactivatedEndpointsAreNotListed(t *testing.T) {
 		}
 		if listed, err := store.Endpoints(ctx, scope); err != nil || len(listed) != 0 {
 			t.Errorf("Endpoints after deactivation = %#v, %v; want none", listed, err)
+		}
+	})
+}
+
+// Two workspaces that take each other's host at the same moment both get it or
+// are told it is taken. PostgreSQL ended one of them as a deadlock.
+func TestOneWorkspaceSetsItsHostManyTimesAtOnce(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		t.Cleanup(func() { db.Exec(`DELETE FROM endpoint_hosts WHERE tenant_id LIKE 'drv-eh3-%'`) })
+		store := newEndpointStore(db)
+		tenant := repository.TenantScope{ID: "drv-eh3-a"}
+		for round := range 10 {
+			host := fmt.Sprintf("eh3-%d.example.test", round)
+			var group errgroup.Group
+			for range 8 {
+				group.Go(func() error {
+					return store.SetEndpointHost(t.Context(), tenant, repository.EndpointHostClaim{Host: host})
+				})
+			}
+			if err := group.Wait(); err != nil {
+				t.Fatalf("round %d: SetEndpointHost() = %v; nobody else has the host", round, err)
+			}
+		}
+	})
+}
+
+func TestTwoWorkspacesTakeEachOthersHost(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		clean := func() { db.Exec(`DELETE FROM endpoint_hosts WHERE tenant_id LIKE 'drv-eh2-%'`) }
+		t.Cleanup(clean)
+		store := newEndpointStore(db)
+		hosts := [2]string{"eh2-a.example.test", "eh2-b.example.test"}
+		tenants := [2]repository.TenantScope{{ID: "drv-eh2-a"}, {ID: "drv-eh2-b"}}
+		for range 20 {
+			clean()
+			for i := range tenants {
+				if err := store.SetEndpointHost(t.Context(), tenants[i], repository.EndpointHostClaim{Host: hosts[i]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var wait sync.WaitGroup
+			var errs [2]error
+			for i := range tenants {
+				wait.Go(func() {
+					errs[i] = store.SetEndpointHost(t.Context(), tenants[i], repository.EndpointHostClaim{Host: hosts[1-i], Proven: true, From: tenants[1-i].ID})
+				})
+			}
+			wait.Wait()
+			for _, err := range errs {
+				if err != nil && !errors.Is(err, repository.ErrEndpointHostTaken) {
+					t.Fatalf("SetEndpointHost() = %v", err)
+				}
+			}
+		}
+	})
+}
+
+// A database that is away is no workspace without a handle: the router answers
+// 503 to the one and 404 to the other.
+func TestAHandleThatCannotBeReadIsUnavailable(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := newEndpointStore(db).EndpointHandle(ctx, repository.TenantScope{ID: "drv-eh3-a"}); !errors.Is(err, repository.ErrUnavailable) {
+			t.Errorf("EndpointHandle() = %v, want ErrUnavailable", err)
 		}
 	})
 }

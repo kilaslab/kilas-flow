@@ -557,8 +557,10 @@ const (
 	MergeChooseBranch = "chooseBranch"
 	MergeCombineAll   = "combineAll"
 	MergeByFields     = "combineByFields"
-	// MergeFirstMatch is a value of the Merge node's "Multiple matches".
+	// The values of the Merge node's "Multiple matches".
+	MergeAllMatches = "all"
 	MergeFirstMatch = "first"
+	MergeLastMatch  = "last"
 	MergeByPosition = "combineByPosition"
 )
 

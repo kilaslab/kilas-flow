@@ -104,8 +104,9 @@ With `{"orders":[{"id":1},{"id":2},{"id":3}]}` the Gather node outputs one item:
 
 - **Most nodes need no loop.** Every node already runs once per incoming item, so
   a Set node after `One item per order` marks all three orders without any loop.
-  The Loop Over Items node exists for batching and pagination: a body that must
-  see two items at a time, or a call that has to be made in groups.
+  The Loop Over Items node exists for batching: a body that must see two items at
+  a time, or steps that have to run in groups. For a list that comes in pages, set
+  `pagination` on the HTTP Request node.
 - **The loop has two outputs.** `loop` carries the current batch into the body,
   and `done` carries everything the body returned, once, after the last batch.
   Work that should happen once afterwards hangs off `done`, not off the body.

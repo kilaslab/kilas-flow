@@ -266,6 +266,7 @@
 							<dd class="text-foreground">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
 						</div>
 					</dl>
+					{#if execution.data.environment === 'staging'}<StatusBadge status="staged" label={m.staging_title()} />{/if}
 					{#if execution.data.draft}<span>{m.executions_draft_run()}</span>{/if}
 					{#if execution.data.retryOf}
 						<span data-testid="retry-of">
@@ -384,7 +385,7 @@
 						{#if stoppable}{m.executions_waiting_cancel_note()}{/if}
 					</p>
 					{#if waiting.kind === 'call' && waiting.url}
-						<code class="mt-2 block rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs leading-5 break-all select-all" data-testid="waiting-url">{waiting.url}</code>
+						<code class="mt-2 block rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs leading-5 break-all select-all" data-testid="waiting-url">{#if waiting.method && waiting.method !== 'ANY'}<span class="mr-2 text-muted-foreground select-none">{waiting.method}</span>{/if}{waiting.url}</code>
 					{/if}
 					{#if stoppable}
 						<Button class="mt-3" variant="outline" onclick={() => void stop()} disabled={stopping}>
