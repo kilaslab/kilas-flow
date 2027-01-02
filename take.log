@@ -1,15 +1,11 @@
-cd e2e && pnpm docs:pictures -g "agent parts|agent chat|wait for a real"
+cd e2e && pnpm docs:pictures -g "agent chat"
 
 > kilasflow-e2e@0.1.0 docs:pictures /home/runner/work/kilas-flow/kilas-flow/e2e
-> playwright test -c playwright.docs.config.ts -g 'agent parts|agent chat|wait for a real'
+> playwright test -c playwright.docs.config.ts -g 'agent chat'
 
 
-Running 6 tests using 1 worker
+Running 2 tests using 1 worker
 
-[1/6] [light] › docs-pictures/agents.spec.ts:35:1 › agent parts
-[2/6] [light] › docs-pictures/agents.spec.ts:66:1 › agent chat
-[3/6] [light] › docs-pictures/start.spec.ts:98:1 › wait for a real request
-[4/6] [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts
-[5/6] [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat
-[6/6] [dark] › docs-pictures/start.spec.ts:98:1 › wait for a real request
-  6 passed (1.9m)
+[1/2] [light] › docs-pictures/agents.spec.ts:66:1 › agent chat
+[2/2] [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat
+  2 passed (58.8s)
