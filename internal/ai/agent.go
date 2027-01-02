@@ -141,6 +141,12 @@ func loadSessionMemory(ctx context.Context, request AgentRequest) ([]Message, er
 	// and a 400 the user cannot explain.
 	for index, message := range history {
 		if message.OpensATurn() {
+			// An odd number of messages to keep cuts a question off and leaves its
+			// answer, which some models refuse at the start of a conversation.
+			if kept := request.SessionPolicy.MaxMessages; kept > 1 && len(history) >= kept &&
+				message.Role == RoleAssistant && index+1 < len(history) && history[index+1].Role == RoleUser {
+				index++
+			}
 			return history[index:], nil
 		}
 	}

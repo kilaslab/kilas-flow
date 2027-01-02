@@ -30,7 +30,8 @@ A body must begin with one of these.
 | `$env` | the allowlisted environment |
 | `$execution` | `.id`, `.mode`, `.test`, `.resumeUrl`, `.approvalUrl`, `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name`, `.active` |
-| `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
+| `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workspace's variables (on staging, a variable's staging value where it has one) |
+| `$prevNode`, `$item(i)` | `.name`, `.outputIndex` and `.runIndex` of the node that handed this item over, and another item of this input: `$item(0).$json.id` |
 | `$now`, `$today` | the current instant, and the start of today, as dates |
 | `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills; `$fromai` and `$fromAi` are the same function, as n8n accepts them |
 
@@ -51,6 +52,7 @@ editor offers them.
 | `$('Name').item` | the paired item, or a refusal naming the reason |
 | `$('Name').first()` / `.last()` / `.all()` | its first, last, or every item |
 | `$('Name').params` / `.isExecuted` | that node's resolved configuration, and whether it produced output |
+| `$('Name').context` | how far a Loop Over Items is: `currentRunIndex`, `maxRunIndex`, `noItemsLeft`, `done`; empty for any other node |
 
 `$node["Name"].json` is the **corresponding** item — the paired item when the
 runtime established lineage, otherwise the item at the same position — never the
@@ -61,7 +63,8 @@ one item whose provenance is intact, and otherwise fails with the reason rather
 than a plausible wrong item — the node recorded no provenance, an item is marked
 lost so the correspondence changed, the node produced nothing, or it produced
 several and you should use `.all()`, `.first()` or `.last()`
-(docs: concepts/items-and-lineage).
+(docs: concepts/items-and-lineage). In a loop with a batch size of 1 it also reads a
+later step of the loop, and gives its item of the round before.
 
 Naming a node that has not produced output in this run is an **error** for
 `$('Name')` and `$items('Name')`, and the message says which: `no node named
@@ -131,16 +134,23 @@ that change a list, such as `push`.
 The list is closed and served: strings, lists, any-value extractors and coercions
 (`toString`, `toNumber`, `toJsonString`, `isEmpty`, `extractEmail`,
 `extractNumber`), numbers (`toFixed`), the namespaces `JSON`, `Object`, `Array`,
-`Math`, `Number`, `String`, `Date` and `DateTime`, n8n's `$if`, `$ifEmpty`, `$max`
-and `$min`, and the plain globals `parseInt`, `parseFloat`,
+`Math`, `Number`, `String`, `Date`, `DateTime`, `Duration` and `Interval`, n8n's `$if`,
+`$ifEmpty`, `$max`, `$min`, `$average`, `$not` and `$jmespath`, and the plain globals `parseInt`, `parseFloat`,
 `isNaN`, `encodeURIComponent` and the rest.
 
 Where a name is also a JavaScript name it behaves as JavaScript does: `replace`
 replaces the first occurrence and `replaceAll` every one, `includes` on a list
 compares with SameValueZero rather than stringifying, `.length` is a property
 rather than a call and is defined on strings and lists but not on objects, and
-`first()`, `last()` and `all()` accept a plain list, a node or an input source. `$jmespath()` exists as a name and refuses: it
-is not implemented, and a refusal beats a plausible wrong answer.
+`first()`, `last()` and `all()` accept a plain list, a node or an input source.
+
+n8n's own functions are there too, such as `toTitleCase`, `toSnakeCase`, `isEmail`, `pluck`, `smartJoin`, `union`,
+`merge`, `renameKeys`, `compact`, `isBetween`, `isInLast`, `diffTo`, `toRelative` and `setLocale`, and
+`toLocaleString('id-ID', { style: 'currency', currency: 'IDR' })` writes numbers in about 50 languages.
+`$jmespath(data, 'people[?age > `20`].name')` takes the data first. It works the same in a JavaScript Code
+node. `$evaluateExpression()` exists as a name and refuses, because it would run data as code.
+
+`DateTime.fromISO(text).isValid` is `false` for a text that is no date. To write such a date out is an error.
 
 ## Absent values fail softly; wrong shapes fail loudly
 
@@ -165,7 +175,7 @@ mistake only the author can fix.
 A save does not read expressions. `kilasflow workflow validate` does, without
 running them: it reports a body that does not parse, a function that is not
 served, a node name the workflow does not have, and a name that never has a value
-(`{{ $foo.x }}`, `{{ foo }}`, `$jmespath()`). Behind `||`, `&&`, `??`, a side of
+(`{{ $foo.x }}`, `{{ foo }}`, `$evaluateExpression()`). Behind `||`, `&&`, `??`, a side of
 `?:` or inside an arrow function that name is in `warnings`, and `valid` stays
 true: the node fails only for an item that gets there.
 

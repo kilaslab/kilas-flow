@@ -35,6 +35,7 @@ func gmailParameters() []node.PropertyDefinition {
 	message, thread, draft, label := "message", "thread", "draft", "label"
 	written := []string{message, thread, draft}
 	return slices.Concat([]node.PropertyDefinition{
+		googleAuthentication(googleAuthAsUser),
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: message,
 			Options: []node.PropertyOption{
@@ -45,7 +46,9 @@ func gmailParameters() []node.PropertyDefinition {
 			},
 		},
 		{
-			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
+			// A node without the key gets a message; a new one starts on what most
+			// people add it for, and not on a field that asks for a message's id.
+			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get", Initial: "send",
 			Options: offeredBy(gmailOperations, []node.PropertyOption{
 				{Label: "Get", Value: "get"},
 				{Label: "Get many", Value: "getAll"},

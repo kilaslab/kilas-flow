@@ -161,6 +161,8 @@ type Task struct {
 	// outcome in Result.Outcomes. A limit (time, memory, output) still ends
 	// the whole run.
 	ContinueOnItemError bool
+	// LooseDates reads dates as up to 0.1.0, for a step that was saved then.
+	LooseDates bool
 	// Tenant is who the task runs for: the tenant its execution belongs to,
 	// empty in a deployment that has none. A worker pool runs one tenant's
 	// tasks on a worker and never another's, and treats the empty tenant as

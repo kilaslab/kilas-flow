@@ -8,9 +8,11 @@ package staging
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -42,6 +44,11 @@ type DataTables interface {
 	ListDatastores(ctx context.Context, tenantID string) ([]datastore.Datastore, error)
 }
 
+// Variables reads a workspace's variables.
+type Variables interface {
+	ListVariables(ctx context.Context, tenant repository.TenantScope) ([]repository.Variable, error)
+}
+
 // Service stages, promotes and goes back.
 type Service struct {
 	store       Store
@@ -49,13 +56,15 @@ type Service struct {
 	activation  *activation.Manager
 	credentials Credentials
 	tables      DataTables
+	variables   Variables
 	address     endpointaddr.Address
 	guard       Guard
 }
 
-// New composes the service. tables may be nil on a server without data tables.
-func New(store Store, catalog workflow.Catalog, manager *activation.Manager, credentials Credentials, tables DataTables, address endpointaddr.Address) *Service {
-	return &Service{store: store, catalog: catalog, activation: manager, credentials: credentials, tables: tables, address: address}
+// New composes the service. tables may be nil on a server without data tables,
+// and variables on one without variables.
+func New(store Store, catalog workflow.Catalog, manager *activation.Manager, credentials Credentials, tables DataTables, variables Variables, address endpointaddr.Address) *Service {
+	return &Service{store: store, catalog: catalog, activation: manager, credentials: credentials, tables: tables, variables: variables, address: address}
 }
 
 // ErrNotStaged is a promote of a workflow that has nothing on staging.
@@ -315,6 +324,11 @@ func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope
 		}
 	}
 	notices = append(notices, unused(needs, choices)...)
+	same, err := service.sameVariables(ctx, tenant, part)
+	if err != nil {
+		return nil, err
+	}
+	notices = append(notices, same...)
 	// The revision is named, so what was checked is what is staged.
 	if _, err := service.store.StageRevision(ctx, tenant, repository.StageRequest{
 		WorkflowID: workflowID, VersionID: version.ID, Scope: scope, Reason: reason,
@@ -602,6 +616,48 @@ func unused(needs []Need, choices Choices) []webhook.Notice {
 		}
 	}
 	return notices
+}
+
+// readVariable finds `$vars.KEY` and `$vars["KEY"]` in parameters written as JSON.
+var readVariable = regexp.MustCompile(`\$vars\s*(?:\??\.\s*([A-Za-z_][A-Za-z0-9_]*)|(?:\?\.)?\[\s*(?:\\?"|'|` + "`" + `)([A-Za-z_][A-Za-z0-9_]*))`)
+
+// sameVariables names the variables this revision reads that are the same on
+// staging, because one of them may be the address of a production server.
+func (service *Service) sameVariables(ctx context.Context, tenant repository.TenantScope, part workflow.Document) ([]webhook.Notice, error) {
+	if service.variables == nil {
+		return nil, nil
+	}
+	read := map[string]bool{}
+	for _, node := range part.Nodes {
+		if node.Disabled {
+			continue
+		}
+		parameters, err := json.Marshal(node.Parameters)
+		if err != nil {
+			return nil, fmt.Errorf("read the parameters of node %q: %w", node.Name, err)
+		}
+		for _, match := range readVariable.FindAllStringSubmatch(string(parameters), -1) {
+			read[match[1]+match[2]] = true
+		}
+	}
+	if len(read) == 0 {
+		return nil, nil
+	}
+	variables, err := service.variables.ListVariables(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var same []string
+	for _, variable := range variables {
+		if read[variable.Key] && variable.StagingValue == "" {
+			same = append(same, "$vars."+variable.Key)
+		}
+	}
+	if len(same) == 0 {
+		return nil, nil
+	}
+	return []webhook.Notice{{Message: fmt.Sprintf(
+		"staging reads the same value as production for %s. Give a variable a staging value if it should read another.", strings.Join(same, ", "))}}, nil
 }
 
 func lackingColumns(production, stage *datastore.Datastore) []string {

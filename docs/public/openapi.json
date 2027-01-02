@@ -4372,6 +4372,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "resumeMethod": {
+            "description": "The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person",
+            "enum": [
+              "POST",
+              "GET",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "ANY"
+            ],
+            "type": "string"
+          },
           "resumeUrl": {
             "description": "The link a call resumes a waiting run with. Absent for an embed session and a scoped API key",
             "type": "string"
@@ -6898,6 +6910,12 @@
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
+          "between": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "from": {
             "items": {
               "$ref": "#/components/schemas/ItemRef"
@@ -6920,6 +6938,9 @@
           "runIndex": {
             "format": "int64",
             "type": "integer"
+          },
+          "shared": {
+            "type": "boolean"
           },
           "sourceNodeId": {
             "type": "string"
@@ -7689,7 +7710,7 @@
             "type": "string"
           },
           "destinationNodeId": {
-            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph.",
+            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph.",
             "type": "string"
           },
           "input": {
@@ -7809,6 +7830,10 @@
             "type": "string"
           },
           "cron": {
+            "type": "string"
+          },
+          "description": {
+            "description": "When it runs, in plain words, with what it counts (every 2 days). It names no zone.",
             "type": "string"
           },
           "everyDays": {
@@ -8331,6 +8356,32 @@
           "id",
           "revision"
         ],
+        "type": "object"
+      },
+      "StartWebhookListenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StartWebhookListenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "restart": {
+            "description": "Start over: forget a request that came already, and wait for the next one",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long to wait for the request. 300 when it is left out.",
+            "format": "int64",
+            "maximum": 900,
+            "minimum": 10,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "StreamTicketResource": {
@@ -9296,6 +9347,11 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "type": "string"
           },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.",
+            "maxLength": 4096,
+            "type": "string"
+          },
           "value": {
             "description": "Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.",
             "maxLength": 4096,
@@ -9329,6 +9385,10 @@
           },
           "key": {
             "description": "The name a workflow reads, as $vars.KEY.",
+            "type": "string"
+          },
+          "stagingValue": {
+            "description": "What a run on staging reads in its place. Absent when staging reads value.",
             "type": "string"
           },
           "updatedAt": {
@@ -9423,6 +9483,69 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "WebhookListenResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/WebhookListenResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "When the window closes or, once a request came, until when it is kept",
+            "format": "date-time",
+            "type": "string"
+          },
+          "files": {
+            "description": "How many files the request had. They are not kept.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "methods": {
+            "description": "The HTTP methods the trigger takes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "nodeId": {
+            "description": "The trigger node",
+            "type": "string"
+          },
+          "receivedAt": {
+            "description": "When the request came",
+            "format": "date-time",
+            "type": "string"
+          },
+          "request": {
+            "description": "The request as the trigger hands it to the workflow. Secrets in it, such as an Authorization header, read [redacted]. Send it as input to POST /workflows/{id}/run to try the workflow with it."
+          },
+          "state": {
+            "description": "none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request.",
+            "enum": [
+              "none",
+              "waiting",
+              "received"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The trigger's address, the same one that answers once the workflow is active",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "state",
+          "url",
+          "methods"
         ],
         "type": "object"
       },
@@ -10141,6 +10264,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -10165,6 +10289,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -15690,6 +15815,21 @@
               "description": "Opaque cursor from the previous page's X-Next-Cursor header",
               "type": "string"
             }
+          },
+          {
+            "description": "Language of each description",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "default": "en",
+              "description": "Language of each description",
+              "enum": [
+                "en",
+                "id"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17099,7 +17239,7 @@
         ]
       },
       "put": {
-        "description": "Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
+        "description": "Replaces a variable's key and value, and its staging value when one is given. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.",
         "operationId": "update-variable",
         "parameters": [
           {
@@ -18530,7 +18670,7 @@
     },
     "/api/v1/workflows/{id}/triggers": {
       "get": {
-        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
+        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
         "operationId": "list-workflow-triggers",
         "parameters": [
           {
@@ -18894,6 +19034,172 @@
           }
         },
         "summary": "List a workflow's webhook URLs",
+        "tags": [
+          "Workflows"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/webhooks/{nodeId}/listen": {
+      "delete": {
+        "description": "Closes the window and deletes the request it got. Does nothing when there is none.",
+        "operationId": "stop-webhook-listen",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop waiting for a test request",
+        "tags": [
+          "Workflows"
+        ]
+      },
+      "get": {
+        "description": "Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.",
+        "operationId": "get-webhook-listen",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookListenResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the test request a webhook got",
+        "tags": [
+          "Workflows"
+        ]
+      },
+      "post": {
+        "description": "Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say. The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.",
+        "operationId": "listen-for-webhook-request",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trigger node identifier",
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "description": "Trigger node identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartWebhookListenInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookListenResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for one test request",
         "tags": [
           "Workflows"
         ]

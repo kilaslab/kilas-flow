@@ -307,3 +307,24 @@ func TestRoomyIsALookAtWhatIsHeld(t *testing.T) {
 	}
 	runtime.KeepAlive(held)
 }
+
+// Go's part and the process's can't be read at once. What Go takes or gives back in
+// between is its own all the same.
+func TestWhatGoTakesMeanwhileIsNotBesideIt(t *testing.T) {
+	for name, test := range map[string]struct{ before, all, after, want int64 }{
+		"nothing moves":    {before: 100, all: 130, after: 100, want: 30},
+		"Go takes more":    {before: 100, all: 180, after: 150, want: 30},
+		"Go gives back":    {before: 150, all: 130, after: 100, want: 0},
+		"nothing is known": {before: 100, all: 0, after: 100, want: 0},
+	} {
+		inGo := []int64{test.before, test.after}
+		got := besideOf(func() int64 {
+			now := inGo[0]
+			inGo = inGo[1:]
+			return now
+		}, func() int64 { return test.all })
+		if got != test.want {
+			t.Errorf("%s: %d beside Go, want %d", name, got, test.want)
+		}
+	}
+}

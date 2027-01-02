@@ -352,6 +352,9 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 	if paired.Lost {
 		text = append(text, `,"lost":true`...)
 	}
+	if paired.Shared {
+		text = append(text, `,"shared":true`...)
+	}
 	if paired.Parent != nil {
 		text = append(text, `,"parent":`...)
 		text = appendPaired(text, paired.Parent)
@@ -374,6 +377,17 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 			text = strconv.AppendInt(text, int64(from.Index), 10)
 			text = append(text, '}')
 		}
+		text = append(text, ']')
+	}
+	for index, between := range paired.Passed() {
+		if index == 0 {
+			text = append(text, `,"between":[`...)
+		} else {
+			text = append(text, ',')
+		}
+		text = appendString(text, between)
+	}
+	if len(paired.Passed()) > 0 {
 		text = append(text, ']')
 	}
 	return append(text, '}')

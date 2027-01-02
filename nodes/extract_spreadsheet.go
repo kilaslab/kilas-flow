@@ -38,6 +38,7 @@ var (
 	kindODS  = spreadsheetKind{format: "an ODS spreadsheet", reader: "Extract from ODS"}
 	kindJSON = spreadsheetKind{format: "JSON", reader: "Extract from JSON file"}
 	kindPDF  = spreadsheetKind{format: "a PDF", reader: "Extract from PDF"}
+	kindDOCX = spreadsheetKind{format: "a Word document", reader: "Extract from Word document"}
 	kindHTML = spreadsheetKind{format: "an HTML page", reader: "Extract from text file"}
 )
 
@@ -58,6 +59,7 @@ var spreadsheetMediaTypes = map[string]spreadsheetKind{
 	"application/vnd.apple.numbers":                                     unreadableKind("a Numbers spreadsheet"),
 	"application/json":                                                  kindJSON,
 	"application/pdf":                                                   kindPDF,
+	docxMediaType:                                                       kindDOCX,
 	"text/html":                                                         kindHTML,
 	"application/rtf":                                                   unreadableKind("an RTF document"),
 	"text/rtf":                                                          unreadableKind("an RTF document"),
@@ -86,6 +88,7 @@ var spreadsheetExtensions = map[string]spreadsheetKind{
 	".numbers": unreadableKind("a Numbers spreadsheet"),
 	".json":    kindJSON,
 	".pdf":     kindPDF,
+	".docx":    kindDOCX,
 	".html":    kindHTML,
 	".htm":     kindHTML,
 	".rtf":     unreadableKind("an RTF document"),

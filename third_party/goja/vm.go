@@ -373,7 +373,7 @@ type vm struct {
 	result    Value
 
 	maxCallStackSize int
-	proxies          int // how many are asking their targets, see maxProxies
+	natives          int // how many work for each other, see maxNatives
 
 	stashAllocs int
 
@@ -923,6 +923,22 @@ func (vm *vm) stackOverflow() *StackOverflowError {
 	ex.stack = vm.captureStack(nil, 0)
 	return ex
 }
+
+// maxNatives is how many proxies and built-in functions may be at work for each other,
+// with no function of the script in between. They can have themselves as their target,
+// and then there is no end.
+const maxNatives = 10_000
+
+// enterNative counts one more, until leaveNative.
+func (vm *vm) enterNative() *vm {
+	if vm.natives >= maxNatives {
+		panic(vm.stackOverflow())
+	}
+	vm.natives++
+	return vm
+}
+
+func (vm *vm) leaveNative() { vm.natives-- }
 
 func (vm *vm) pushCtx() {
 	if len(vm.callStack) > vm.maxCallStackSize {

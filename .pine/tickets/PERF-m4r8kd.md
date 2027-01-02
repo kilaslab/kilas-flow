@@ -25,6 +25,7 @@ Places that the memory guard of large runs did not see, or saw too late. The wor
 - [x] A step that goes on past failures gets what the server has for the items that say so, and no more, which ended a server of 256 MB with 68,000 rows: `TestAFullRunGoesOnPastFailuresThatTheServerHasRoomFor`
 - [x] Deleting a tenant stops the process of its community nodes: `TestPurgeStopsTheTenantsProcess`
 - [x] A list of many small rows after a long text grows its JSON once: `TestALongTextGrowsOnce`
+- [x] What Go takes while the server reads its memory is not taken for memory of others: `TestWhatGoTakesMeanwhileIsNotBesideIt`
 
 # Notes
 A CSV file of n rows read again for each of its rows, twice, makes n³ rows: at 256 MB 40 went through and 43 ended the server now and then, at 512 MB 55 and 56. Now 40 and 55 go through as before, and 43 and 56 fail with the message. At 1 GB 68 goes through and 72 fails.

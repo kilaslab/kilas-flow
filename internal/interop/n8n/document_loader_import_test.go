@@ -56,6 +56,10 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 		"one file": {1, `{"dataType":"binary","binaryMode":"specificField","binaryDataKey":"=file{{ $itemIndex }}","loader":"pdfLoader","options":{}}`,
 			map[string]any{"source": "files", "binaryMode": "specificField", "binaryDataKey": expressionMarker("file{{ $itemIndex }}"), "loader": "pdfLoader", "options": map[string]any{}},
 			"dataType", n8n.SeverityLossy},
+		"Word files": {1.1, `{"dataType":"binary","loader":"docxLoader","options":{}}`,
+			map[string]any{"source": "files", "fileFormat": "docx", "options": map[string]any{}}, "", ""},
+		"EPUB files": {1.1, `{"dataType":"binary","loader":"epubLoader","options":{}}`,
+			map[string]any{"source": "files", "loader": "epubLoader", "options": map[string]any{}}, "loader", n8n.SeverityBlocking},
 		"part of the text": {1, `{"jsonMode":"expressionData","jsonData":"={{ $json.body }}","options":{"pointers":"/title"}}`,
 			map[string]any{"text": expressionMarker("{{ $json.body }}"), "options": map[string]any{"pointers": "/title"}}, "options.pointers", n8n.SeverityLossy},
 		"no text given": {1, `{"jsonMode":"expressionData","options":{}}`,
@@ -88,6 +92,27 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 				t.Errorf("exported = %#v, want %#v", got, want)
 			}
 		})
+	}
+}
+
+// The format a file is read in here is the one of n8n's loaders that reads it.
+func TestDocumentLoaderExportsItsFileFormat(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ format, before, want any }{
+		{"docx", nil, "docxLoader"}, {"docx", "pdfLoader", "docxLoader"}, {"pdf", nil, "pdfLoader"},
+		{"text", nil, "textLoader"}, {"text", "csvLoader", "csvLoader"}, {"auto", "docxLoader", nil}, {nil, "jsonLoader", "jsonLoader"},
+	} {
+		parameters := map[string]any{"source": "files"}
+		if test.format != nil {
+			parameters["fileFormat"] = test.format
+		}
+		if test.before != nil {
+			parameters["loader"] = test.before
+		}
+		exported, lossy := exportOf(t, registry(t), workflow.Node{ID: "l", Name: "Loader", Type: nodes.DocumentLoaderNodeType, TypeVersion: workflow.V(1), Parameters: parameters})
+		if _, left := exported.Parameters["fileFormat"]; exported.Parameters["loader"] != test.want || left || len(lossy) > 0 {
+			t.Errorf("%v with %v: exported %v with %+v, want the loader %v", test.format, test.before, exported.Parameters, lossy, test.want)
+		}
 	}
 }
 

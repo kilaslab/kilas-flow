@@ -28,9 +28,10 @@ type Staging struct {
 }
 
 // NewStaging builds the handler on the workflow handler's own store, catalogue
-// and lifecycle, so that a promote is held to what a publish is. tables may be nil.
+// and lifecycle, so that a promote is held to what a publish is. tables and
+// variables may be nil.
 // A workflow store that cannot stage answers 503.
-func NewStaging(workflows *Workflows, tables *datastore.Engine) *Staging {
+func NewStaging(workflows *Workflows, tables *datastore.Engine, variables repository.VariableRepository) *Staging {
 	handler := &Staging{workflows: workflows}
 	store, able := workflows.workflows.(staging.Store)
 	if !able || workflows.catalog == nil || workflows.credentials == nil {
@@ -40,7 +41,7 @@ func NewStaging(workflows *Workflows, tables *datastore.Engine) *Staging {
 	if tables != nil {
 		listed = tables
 	}
-	handler.service = staging.New(store, workflows.catalog, workflows.lifecycle(), workflows.credentials, listed, workflows.address)
+	handler.service = staging.New(store, workflows.catalog, workflows.lifecycle(), workflows.credentials, listed, variables, workflows.address)
 	return handler
 }
 

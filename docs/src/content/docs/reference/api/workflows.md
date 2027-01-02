@@ -395,11 +395,106 @@ Can be missing: `nodeName`.
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 
+## Wait for one test request
+
+`POST /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`listen-for-webhook-request`)
+
+Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say.
+
+The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `restart` | boolean | Start over: forget a request that came already, and wait for the next one. |
+| `seconds` | integer | How long to wait for the request. 300 when it is left out. |
+
+**Answers** `200`:
+
+```json
+{
+  "expiresAt": "2026-01-02T15:04:05Z",
+  "files": 0,
+  "methods": [
+    "string"
+  ],
+  "nodeId": "string",
+  "receivedAt": "2026-01-02T15:04:05Z",
+  "request": null,
+  "state": "none",
+  "url": "https://flows.example"
+}
+```
+
+Can be missing: `expiresAt`, `files`, `receivedAt`, `request`.
+
+| Field | Description |
+| --- | --- |
+| `expiresAt` | When the window closes or, once a request came, until when it is kept. |
+| `files` | How many files the request had. They are not kept. |
+| `methods` | The HTTP methods the trigger takes. |
+| `nodeId` | The trigger node. |
+| `receivedAt` | When the request came. |
+| `request` | The request as the trigger hands it to the workflow. Secrets in it, such as an Authorization header, read [redacted]. Send it as input to POST /workflows/{id}/run to try the workflow with it. |
+| `state` | none: nobody waits for a request, or the time is over. waiting: the next request to the address is kept. received: it came, and is in request. One of `none`, `waiting` or `received`. |
+| `url` | The trigger's address, the same one that answers once the workflow is active. |
+
+**Embed sessions** need `workflow:run`, and reach only their own workflow.
+
+## Read the test request a webhook got
+
+`GET /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`get-webhook-listen`)
+
+Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+**Answers** `200` with the same body as [Wait for one test request](#wait-for-one-test-request).
+
+**Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## Stop waiting for a test request
+
+`DELETE /api/v1/workflows/{id}/webhooks/{nodeId}/listen` (`stop-webhook-listen`)
+
+Closes the window and deletes the request it got. Does nothing when there is none.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks/{nodeId}/listen" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `nodeId` | path | string, required | Trigger node identifier. |
+
+**Answers** `204` with no body.
+
+**Embed sessions** need `workflow:run`, and reach only their own workflow.
+
 ## List how a workflow's triggers are doing
 
 `GET /api/v1/workflows/{id}/triggers` (`list-workflow-triggers`)
 
-Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like.
+Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like.
 
 A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
 
@@ -438,8 +533,8 @@ Can be missing: `lastCheckAt`, `nextCheckAt`, `ownProblem`, `problem`, `since`.
 | `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
 | `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. |
 | `nodeId` | The trigger node. |
-| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
-| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
 | `since` | When the problem began or, without one, when the connection was opened. |
 | `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. One of `starting`, `ok`, `waiting` or `failing`. |
 
@@ -628,7 +723,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 | Body field (the body is optional) | Type | Description |
 | --- | --- | --- |
 | `destinationMode` | string | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. One of `inclusive` or `exclusive`. |
-| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. |
+| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph. |
 | `input` | any | The item the run starts with: a JSON object. Omit it, or send null, for an empty item. |
 | `test` | boolean | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
 | `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |

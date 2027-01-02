@@ -88,6 +88,7 @@ this operation is not sent.
 | `property` | The key in the body or the query, the `{name}` in `url`, or the form field of the file. Required. |
 | `propertyInDotNotation` | `true` by default, so `message.text` nests. `false` keeps the dot in the key. |
 | `value` | A template that changes what is sent. The parameter is `$value`: `{{ $value.trim() }}`. |
+| `dropWhenRefused` | Words of an error. When your API answers 400 with them, the request goes out once more without this value. For a `body` or `query` value with a `property` without dots. |
 
 A `path` value fills one segment and is escaped, so a slash in it can't change the
 address.

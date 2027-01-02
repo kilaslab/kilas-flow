@@ -169,6 +169,8 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "chat_memory_messages", model: &chatMemoryMessageModel{}},
 		// What the tenant's API answered its callers, kept for their retries.
 		{table: "endpoint_answers", model: &endpointAnswerModel{}},
+		// The requests kept for somebody who builds a webhook workflow.
+		{table: "webhook_listens", model: &webhookListenModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.

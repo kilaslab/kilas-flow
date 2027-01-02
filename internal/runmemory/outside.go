@@ -312,11 +312,17 @@ func (outside *outside) unseen() int64 {
 }
 
 // besideGo is the private memory of the process that Go does not have, or 0 where that
-// can't be read. Go's is read first: what it gives back meanwhile is not taken for
-// memory of others.
+// can't be read.
 func besideGo() int64 {
-	inGo := footprint()
-	return max(Private("self")-inGo, 0)
+	return besideOf(footprint, func() int64 { return Private("self") })
+}
+
+// besideOf is what the process has beside Go. Go's part is read before and after, and the
+// larger counts: neither what it gives back meanwhile nor what it takes is memory of others.
+func besideOf(inGo, private func() int64) int64 {
+	before := inGo()
+	all := private()
+	return max(all-max(before, inGo()), 0)
 }
 
 // Private is the memory that a process has for itself, without the files it reads, or 0
@@ -412,9 +418,34 @@ func (outside *outside) tell() {
 // Roomy reports whether Go holds so little of what it may have that requests may wait in
 // memory which could do so in the database: three quarters, with what goroutines take.
 func Roomy() bool {
+	held, most := heldOf()
+	return held <= most/4*3
+}
+
+// Requests is the room that there is for requests, which Go holds. Share is the part of
+// what Go may have from which on no more of them fit.
+type Requests struct{ Share float64 }
+
+// Limit is how much Go may have, or 0 if nothing limits it.
+func (Requests) Limit() int64 {
+	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 {
+		return limit
+	}
+	return 0
+}
+
+// Fits reports whether so much fits beside what the last collection found and what
+// goroutines take.
+func (requests Requests) Fits(bytes int64) bool {
+	held, most := heldOf()
+	return float64(held+uint64(bytes)) <= float64(most)*requests.Share
+}
+
+// heldOf is what Go holds without garbage, with what goroutines take, and what it may have.
+func heldOf() (held, most uint64) {
 	samples := []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/heap/stacks:bytes"}, {Name: "/gc/gomemlimit:bytes"}}
 	metrics.Read(samples)
-	return samples[0].Value.Uint64()+samples[1].Value.Uint64() <= samples[2].Value.Uint64()/4*3
+	return samples[0].Value.Uint64() + samples[1].Value.Uint64(), samples[2].Value.Uint64()
 }
 
 // liveHeap is what the last collection could not free.

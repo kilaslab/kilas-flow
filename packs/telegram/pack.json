@@ -134,7 +134,7 @@
         "sendSticker",
         "sendVideo"
       ],
-      "description": "How Telegram reads the markup in the text.",
+      "description": "How Telegram reads the markup in the text. Text that it cannot read this way, such as a single _ in Markdown, goes out as plain text.",
       "default": "",
       "options": [
         {
@@ -630,7 +630,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyToMessageId",
@@ -684,7 +685,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -738,7 +740,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -792,7 +795,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -846,7 +850,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -900,7 +905,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -954,7 +960,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",
@@ -1110,7 +1117,8 @@
             {
               "from": "parseMode",
               "type": "body",
-              "property": "parse_mode"
+              "property": "parse_mode",
+              "dropWhenRefused": "parse entities"
             },
             {
               "from": "replyMarkup",

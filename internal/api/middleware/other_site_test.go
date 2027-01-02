@@ -30,6 +30,14 @@ func TestAnotherSitesPageChangesNothing(t *testing.T) {
 		headers map[string]string
 		want    int
 	}{
+		"no body, over plain HTTP":           {signedIn, true, "POST", map[string]string{"Origin": "http://other.lan", "Body": "none"}, 403},
+		"no body, another port":              {open, false, "POST", map[string]string{"Origin": "http://flows.lan:3000", "Body": "none"}, 403},
+		"no body, the dashboard":             {signedIn, true, "POST", map[string]string{"Origin": "http://flows.lan", "Body": "none"}, 200},
+		"no body, behind a proxy":            {signedIn, true, "POST", map[string]string{"Origin": "http://flows.example", "Body": "none", DashboardHeader: "1"}, 200},
+		"no body, an embedding host":         {open, false, "POST", map[string]string{"Origin": host, "Body": "none"}, 200},
+		"a form's body, over plain HTTP":     {open, false, "POST", map[string]string{"Origin": "http://other.lan", "Content-Type": "multipart/form-data; boundary=x"}, 403},
+		"text, over plain HTTP":              {open, false, "POST", map[string]string{"Origin": "null", "Content-Type": "Text/Plain;charset=UTF-8"}, 403},
+		"a file from the dashboard":          {open, false, "POST", map[string]string{"Origin": "http://flows.lan", "Content-Type": "multipart/form-data; boundary=x"}, 200},
 		"the dashboard":                      {signedIn, true, "POST", map[string]string{"Origin": "https://flows.example", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"}, 200},
 		"the dashboard over plain HTTP":      {signedIn, true, "POST", map[string]string{"Origin": "http://flows.lan", "Content-Type": "application/json"}, 200},
 		"a script with the cookie":           {signedIn, true, "POST", nil, 200},
@@ -49,6 +57,12 @@ func TestAnotherSitesPageChangesNothing(t *testing.T) {
 			handler, _ := gated(test.opts)
 			handler = CORS([]string{host}, "/api/v1")(handler)
 			request := httptest.NewRequest(test.method, "/api/v1/workflows", strings.NewReader(`{}`))
+			request.Host = "flows.lan"
+			if test.headers["Body"] == "none" {
+				request = httptest.NewRequest(test.method, "/api/v1/workflows", nil)
+				request.Host = "flows.lan"
+				delete(test.headers, "Body")
+			}
 			for header, value := range test.headers {
 				request.Header.Set(header, value)
 			}

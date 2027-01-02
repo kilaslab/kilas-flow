@@ -986,6 +986,7 @@ var mcpArgDescriptions = map[string]string{
 	"new node name":               "The node's new name. No other node of the workflow may have it.",
 	"revision id":                 "The revision's identifier, as workflow_versions returns it.",
 	"execution id":                "The execution's identifier, as exec_list or run returns it.",
+	"node id":                     "The webhook trigger's node id in the workflow, as workflow_get and workflow_webhooks return it.",
 	"expression":                  "The expression to evaluate, such as {{ $json.id }}, as a node parameter would hold it.",
 	"node type":                   "A node type name, such as kilasflow.httpRequest, as node_list returns it.",
 	"credential id":               "The credential's identifier, as credential_list returns it.",

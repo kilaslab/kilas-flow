@@ -247,6 +247,10 @@ volumeMounts:
   HTTP each call is a run of its own, and callers with much data can fill all places.
 - **Many callers at once.** 128 MiB is enough for about 1,000 callers who wait at the same moment
   with small requests, or about 600 with 15 to 300 KB each. Give the server 256 MiB for twice as many.
+  While memory is short, requests that start a run wait in the order they came before the server
+  reads them, so their answer takes longer. A sender that gives up before its turn still has its
+  run. Health checks don't wait behind them, but with thousands of connections at 128 MiB they can
+  take a few seconds, so keep `timeoutSeconds: 10`.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
@@ -276,7 +280,21 @@ The server logs to standard output, as JSON in the Docker image and as text else
 ([`log.format`](/operate/configuration-reference/#logformat)). Each finished run is one
 line. `log.execution_level: warn` keeps only the failed ones.
 
-Runs and old workflow versions are kept forever until you set a limit:
+**A new server on SQLite makes room by itself.** When less than 1 GB of its disk is left, or
+less than two fifths of a disk smaller than 2.5 GB, it deletes the oldest finished runs until
+there is that much again. Runs that wait or are at work always stay. If the disk fills up all the
+same, webhooks, forms, chats and API endpoints answer `503` until there is room.
+
+Each workspace keeps its newest 100 runs. When the server has answered `503` for a minute and the
+runs are what fills the disk, newer ones go too, down to the last one. Files on another disk
+(`binary.root`) count the same way: when that disk runs low, the oldest runs go, with or without
+a file. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches all of this off.
+
+A server upgraded from 0.1.0 deletes nothing and warns in its log instead. `true` switches it on
+there. KilasFlow can't see the disk of a PostgreSQL server: set `execution.retention_runs` for
+that.
+
+Otherwise runs and old workflow versions are kept forever until you set a limit:
 
 - [`execution.retention`](/operate/configuration-reference/#executionretention), such as
   `720h`, deletes a run with its files that long after it finished.

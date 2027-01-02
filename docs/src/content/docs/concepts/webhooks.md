@@ -65,6 +65,21 @@ There is no separate test address. To try a workflow without a sender, press
 **Execute** and type a sample request as JSON. The workflow does not have to be
 active.
 
+### Try it with a real request
+
+Before the workflow is active, its trigger can take one request from the real sender,
+so you build with the data it really sends. Ask for it with [`kilasflow workflow
+listen`](/reference/cli/#get-a-real-request-while-you-build), with `POST
+/api/v1/workflows/{id}/webhooks/{nodeId}/listen`, or as an agent with the MCP tool
+`workflow_listen`. Then send the request within 5 minutes, for example with the test
+button of the other service. The sender gets a `200`, nothing runs, and the request is
+yours to run the workflow with.
+
+The request is checked as on an active workflow: the method, the sign-in, the IP
+allow-list and the filter. It is kept for 15 minutes, without its files, and secrets in
+it read `[redacted]`. Once the workflow is active, every request runs it, so there is
+nothing to wait for. Forms, chats, MCP servers and API endpoints do not have this.
+
 ## Shapes: what the trigger emits
 
 The Webhook node puts out one item:
@@ -439,10 +454,18 @@ cloudflared tunnel --url http://localhost:8080   # or: ngrok http 8080
 KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
-**Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Every message starts one
-run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
-trigger again puts it back.
+**Polling** needs no public address, because the server asks Telegram for updates. Every message
+starts one run, also when the server restarts. Activating it removes the bot's webhook, and activating
+a Webhook trigger again puts it back.
+
+The node on the canvas says when Telegram refuses the token, cannot be reached, or gives the bot's
+messages to something else. Each message goes to one receiver only, so give each workflow a bot of
+its own. `GET /api/v1/workflows/{id}/triggers` and `kilasflow workflow triggers` say the same.
+
+With [several servers](/operate/deployment/#roles) on one database, one of them asks. If you stop it,
+another one takes over within about five seconds. If it dies, that takes about half a minute, and
+Telegram keeps the messages until then. A changed credential is used from the next call, within half a
+minute.
 
 ## Triggers that look for something new
 
@@ -464,6 +487,8 @@ refused when you activate the workflow.
 
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
+- **The pace holds**: every minute is 60 looks an hour. One look can come up to 15 seconds
+  early or late.
 - **After a restart**, a look that was missed happens once.
 - **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
   and is tried again after 5 minutes, then 10, 20 and so
@@ -472,6 +497,8 @@ refused when you activate the workflow.
 - **A Gmail Trigger** starts for mail that arrives, and for mail you send to yourself.
   Drafts and other sent mail do not start it. To include them, put `in:sent`,
   `from:me` or `in:drafts` in Search. A workflow that sends mail can then start itself.
+- **A Google Sheets Trigger** takes the rows below the last one it knew as new. When one row is
+  deleted and another added between two looks, the new one is missed.
 
 A run by hand does not look. It starts with the input you give it.
 

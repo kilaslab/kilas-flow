@@ -589,6 +589,9 @@
         "kilasflow workflow activate",
         "kilasflow workflow deactivate",
         "kilasflow workflow get",
+        "kilasflow workflow listen",
+        "kilasflow workflow listen-status",
+        "kilasflow workflow listen-stop",
         "kilasflow workflow publish-events",
         "kilasflow workflow triggers",
         "kilasflow workflow webhooks"
@@ -599,6 +602,7 @@
         "deactivate-workflow",
         "delete-schedule",
         "get-execution",
+        "get-webhook-listen",
         "get-workflow",
         "list-endpoint-requests",
         "list-endpoints",
@@ -608,9 +612,11 @@
         "list-workflow-publish-events",
         "list-workflow-triggers",
         "list-workflow-webhooks",
+        "listen-for-webhook-request",
         "preview-schedule",
         "publish-event",
         "run-workflow",
+        "stop-webhook-listen",
         "update-schedule"
       ],
       "nodes": [
@@ -643,6 +649,7 @@
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
+        "kilasflow variable update",
         "kilasflow workflow activate",
         "kilasflow workflow contract",
         "kilasflow workflow create",
@@ -693,6 +700,7 @@
         "set-workflow-metadata",
         "stage-workflow",
         "unstage-workflow",
+        "update-variable",
         "update-workflow",
         "workflow-diagnostics"
       ],

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -239,7 +240,7 @@ func TestASweepGoesOnWhereAnotherWasFirst(t *testing.T) {
 				}
 			}
 			return nil
-		})
+		}, nil)
 		if !met || swept.Executions != 4 || err != nil {
 			t.Errorf("the sweep removed (%+v, %v) after another (%t), want the other four", swept, err, met)
 		}
@@ -329,7 +330,9 @@ func TestAPurgeLeavesTheDatabaseToOthersInBetween(t *testing.T) {
 		fill()
 		batches, stop = nil, 2
 		removed, err = store.PurgeTenant(ctx, seed.tenant)
-		if !errors.Is(err, context.Canceled) || removed.Executions == 0 || removed.Executions >= runs-1 {
+		// Where database/sql has rolled a cancelled transaction back first, its commit says that.
+		stopped := errors.Is(err, context.Canceled) || errors.Is(err, sql.ErrTxDone)
+		if !stopped || removed.Executions == 0 || removed.Executions >= runs-1 {
 			t.Errorf("a purge that is stopped = (%+v, %v), want what had gone", removed, err)
 		}
 		rest, err := store.PurgeTenant(context.Background(), seed.tenant)

@@ -314,6 +314,41 @@ func TestDateExportType(t *testing.T) {
 	}
 }
 
+// What people have in their data: dates in many forms, and numbers and codes that
+// are none. The times are what Node.js 22 gives in Jakarta, NaN included.
+func TestDateParseLikeNode(t *testing.T) {
+	l := time.Local
+	defer func() { time.Local = l }()
+	var err error
+	if time.Local, err = time.LoadLocation("Asia/Jakarta"); err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]string{
+		"0812-3456-7890": "", "+62 812 3456 7890": "", "3201130279900001": "", "INV-2026-0042": "", "INV/2026/07/128": "",
+		"Rp 63.000": "", "367.292": "", "7/38": "", "produk-45-32": "", "12 pcs": "", "127.0.0.1": "", "": "",
+		"Agustus 7, 1999": "", "17 Agustus 2026": "", "2026-02-32": "", "33/5/2026": "", "13/5/2026": "",
+		"2026-01-02 10:30 WIB": "", "2026-01-02 25:00": "", "2026-13-01": "",
+		"2026-01-02": "2026-01-02T00:00:00Z", "2026-1-2": "2026-01-01T17:00:00Z", "2026-02-31": "2026-03-03T00:00:00Z",
+		"2026-01-02T10:30": "2026-01-02T03:30:00Z", "2026-01-02 10:30:15.5": "2026-01-02T03:30:15.5Z",
+		"2026-01-02T10:30:15.123456+07:00": "2026-01-02T03:30:15.123Z", "2026-01-02 24:00": "2026-01-02T17:00:00Z",
+		"1/2/2026, 3:05:09\u202fPM": "2026-01-02T08:05:09Z", "5-10-07": "2007-05-09T17:00:00Z", "2026/4/5": "2026-04-04T17:00:00Z",
+		"Fri, 2 Jan 2026 10:30:15 +0700": "2026-01-02T03:30:15Z", "2-January-2026 12:00 am": "2026-01-01T17:00:00Z",
+		"2 Jan 2026 10:30 GMT+7 (WIB)": "2026-01-02T03:30:00Z", "Sept 6, 2026": "2026-09-05T17:00:00Z",
+		"July 2026 10.30": "2026-07-09T17:00:00Z",
+		// Node.js reads none of these. The time was right before, so it stays.
+		"2026-01-02 10:30:15,123": "2026-01-02T03:30:15.123Z", "2 Jan 2026 10:30:15 CET": "2026-01-02T09:30:15Z",
+		"2 Jan 2026 10:30GMT": "2026-01-02T10:30:00Z",
+	} {
+		got := ""
+		if at, ok := New().dateParse(text); ok {
+			got = at.UTC().Format(time.RFC3339Nano)
+		}
+		if got != want {
+			t.Errorf("Date.parse(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestDateParseV8(t *testing.T) {
 	// Taken from https://chromium.googlesource.com/v8/v8/+/refs/heads/main/test/mjsunit/date-parse.js
 	const SCRIPT = `
@@ -620,4 +655,16 @@ testCasesNegative.forEach(function (s) {
 });
 `
 	testScriptWithTestLib(SCRIPT, _undefined, t)
+}
+
+func TestLooseDatesAreReadAsBefore(t *testing.T) {
+	vm := New()
+	vm.SetLooseDates(true)
+	got, err := vm.RunString(`[Date.parse("2024-03-05"), new Date("0812-3456-7890").getFullYear(), isNaN(new Date("nothing"))].join()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "1709596800000,7890,true"; got.String() != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
 }

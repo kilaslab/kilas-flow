@@ -2209,6 +2209,11 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 	if record.Trigger != execution.TriggerManual {
 		return workflow.CompileAdmittedUnpinned(document, workflow.CatalogFor(service.catalog, record.TenantID))
 	}
+	if record.DestinationNodeID != "" {
+		return workflow.CompileAdmittedUpTo(document, workflow.CatalogFor(service.catalog, record.TenantID), workflow.StopAt{
+			NodeID: record.DestinationNodeID, Exclusive: record.DestinationMode == execution.DestinationExclusive,
+		})
+	}
 	return workflow.CompileAdmitted(document, workflow.CatalogFor(service.catalog, record.TenantID))
 }
 
@@ -2238,7 +2243,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 // readFor has the request carry what is read of the database before the first step.
 func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
 	read := func() (err error) {
-		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging); err != nil {
 			return err
 		}
 		// A partial run that suspended resumes as the same partial run: the graph

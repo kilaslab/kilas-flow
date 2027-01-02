@@ -118,9 +118,9 @@
 
   // ask sends a question and waits for its answer. Answers to helper calls
   // that arrive meanwhile are kept for the job loop.
-  function ask(question) {
+  function ask(question, ...blobs) {
     const id = ++lastID;
-    writeFrame({ type: 'call', nonce: job.nonce, id, index: 0, ...question });
+    writeFrame({ type: 'call', nonce: job.nonce, id, index: 0, ...question }, ...blobs);
     for (;;) {
       const frame = readFrame();
       if (frame.m.id === id && frame.m.nonce === job.nonce) return frame;
@@ -704,13 +704,29 @@
     url: urlCall,
     node(name) {
       const { m, blob } = ask({ method: 'node', name });
+      return m.found ? blob.toString('utf8') : null;
+    },
+    items(name, index) {
+      const { m, blob } = ask({ method: 'items', name, index });
       for (const id of m.files ?? []) job.files.add(id);
       return m.found ? blob.toString('utf8') : null;
     },
     pair(name, index) {
       const { m } = ask({ method: 'pair', name, index });
-      return m.index < 0 ? m.reason || '' : m.index;
+      if (m.index < 0) return m.reason || '';
+      return m.reason ? -1 - m.index : m.index;
     },
+    previous: (index) => ask({ method: 'previous', index }).blob.toString('utf8'),
+    query: (data, query) => guarded(() => {
+      const bytes = Buffer.from(data, 'utf8');
+      if (bytes.length > sources.maxQueryBytes) {
+        throw new Fault('Error', `$jmespath(): the data is more than ${sizeText(sources.maxQueryBytes)} as JSON; query a part of it`);
+      }
+      // One this long is refused for its length, which its start says as well.
+      const { m, blob } = ask({ method: 'query', name: query.slice(0, 1 << 16) }, bytes);
+      if (m.reason) throw new Fault('Error', m.reason);
+      return blob.toString('utf8');
+    }),
     staticData: (kind) => guarded(() => {
       const { m, blob } = ask({ method: 'static', name: kind });
       if (m.reason) throw new Fault('Error', m.reason);

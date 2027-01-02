@@ -105,6 +105,8 @@ type Handler struct {
 	runner      Runner
 	credentials repository.CredentialRepository
 	events      *events.Broker
+	// full says that the disk has no room for another run. Nil never does.
+	full func() bool
 	// streams holds the connections a Respond to Webhook node answered with
 	// an event stream. Nil answers such a response with a 503.
 	streams     *eventstream.Hub
@@ -273,6 +275,28 @@ func (handler *Handler) count(tenant, outcome string) {
 	}
 }
 
+// WithRoom has new deliveries turned away while full says that the disk is. What is
+// running needs the last of it to end, and a run that could not be stored would be
+// lost after the sender was told that it was taken.
+func (handler *Handler) WithRoom(full func() bool) *Handler {
+	handler.full = full
+	return handler
+}
+
+// refuseFull answers a delivery there is no room for.
+func (handler *Handler) refuseFull(w http.ResponseWriter, binding repository.WebhookBinding) bool {
+	if handler.full == nil || !handler.full() {
+		return false
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	w.Header().Set("Retry-After", strconv.Itoa(fullRetryAfter))
+	problem(w, http.StatusServiceUnavailable, "This server's disk is almost full. Nothing was run. Try again later.")
+	return true
+}
+
+// fullRetryAfter is how many seconds a sender waits before it asks a full server again.
+const fullRetryAfter = 10
+
 // WithLogger replaces the handler's logger. A filtered delivery is the only
 // thing this writes: it is the difference between "the workflow ignored my
 // message" and "the endpoint is broken", and a user has no other way to tell.
@@ -419,6 +443,11 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// endpoint a second, unlisted URL.
 		err = errNoBinding
 	}
+	if errors.Is(err, repository.ErrNotFound) {
+		// Nothing active answers here. Somebody who builds the workflow may
+		// wait for a request all the same.
+		binding, params, err = handler.resolveListen(r.Context(), strings.ToUpper(r.Method), path)
+	}
 	if err != nil {
 		handler.unroutable(w, r, path, err)
 		return
@@ -536,6 +565,9 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	defer func() { BodyOf(r).Done() }()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		return
+	}
+	if handler.refuseFull(w, binding) {
 		return
 	}
 	if !handler.allowCaller(w, r, binding, countedFirst) {
@@ -696,6 +728,13 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
 		handler.count(binding.TenantID, metrics.WebhookFiltered)
 		writeJSON(w, http.StatusOK, map[string]any{"filtered": true, "reason": "the request looks like a bot"})
+		return
+	}
+
+	// The workflow is not active, and somebody waits for one request to build it
+	// with. This is the one: it is kept, and no run starts.
+	if binding.ListenID != 0 {
+		handler.keepListened(w, r, binding, text, len(delivery.Upload.Files()))
 		return
 	}
 
@@ -1455,6 +1494,9 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
+	if errors.Is(err, repository.ErrNotFound) {
+		bindings, err = handler.listening(r.Context(), route)
+	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		routingUnavailable(w, r)
 		return

@@ -26,12 +26,3 @@ updated: "2026-09-11T08:25:42Z"
 Closed by `pine close --evidence` on 2026-09-11.
 
 - Base: `2b7e35a2` (last commit at or before ticket created 2026-09-11)
-- Files changed (base → working tree):
-
-```
- .agents/skills/pine/SKILL.md |  2 +-
- .gitignore                   |  1 +
- AGENTS.md                    |  2 +-
- internal/web/dist/index.html | 38 +++++++++++++++++++++++++++++++++++++-
- 4 files changed, 40 insertions(+), 3 deletions(-)
-```

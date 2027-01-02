@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+	assignmentName,
+	assignmentNameFromTyping,
 	defaultForType,
 	newAssignmentID,
 	readAssignments,
@@ -78,5 +80,22 @@ describe('newAssignmentID', () => {
 	it('does not collide with a row already in the list', () => {
 		const rows = [{ id: 'row-0', name: 'a', type: 'string' as const, value: '' }];
 		expect(newAssignmentID(rows)).not.toBe('row-0');
+	});
+});
+
+describe('a name that is an expression', () => {
+	const marker = { mode: 'expression' as const, value: '{{ $json.key }}' };
+
+	it('opens as its template and is kept as it is', () => {
+		const rows = readAssignments({ assignments: [{ id: 'a', name: marker, type: 'string', value: 'x' }] });
+		expect(assignmentName(rows[0])).toBe('{{ $json.key }}');
+		expect(writeAssignments(rows).assignments[0].name).toEqual(marker);
+	});
+
+	it('is one while it has braces', () => {
+		expect(assignmentNameFromTyping('of ', 'of {{').name).toMatchObject({ mode: 'expression' });
+		expect(assignmentNameFromTyping(marker, '{{ $json.keys }}').name).toEqual({ mode: 'expression', value: '{{ $json.keys }}' });
+		expect(assignmentNameFromTyping(marker, 'city').name).toBe('city');
+		expect(assignmentNameFromTyping('cit', 'city').name).toBe('city');
 	});
 });

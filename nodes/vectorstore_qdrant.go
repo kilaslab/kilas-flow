@@ -254,7 +254,7 @@ func qdrantCollectionName(raw any) string {
 }
 
 func (executor *VectorStoreQdrantExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }

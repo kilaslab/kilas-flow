@@ -57,15 +57,11 @@ func TestDateTimeRoundingAndComparisonUnitsRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	var blocking []string
 	for _, issue := range result.Unsupported {
 		// The nodes stand alone, which the topology check reports on each.
-		if issue.Severity == n8n.SeverityBlocking && issue.Field != "topology" && !strings.Contains(issue.Reason, "incoming") {
-			blocking = append(blocking, issue.NodeName+"/"+issue.Field)
+		if issue.Field != "topology" && issue.Field != "connections" && !strings.Contains(issue.Reason, "incoming") {
+			t.Errorf("%s: %s: %s, want nothing to say", issue.NodeName, issue.Field, issue.Reason)
 		}
-	}
-	if len(blocking) != 0 {
-		t.Errorf("blocking issues = %v, want none", blocking)
 	}
 
 	exported, err := n8n.Export(result.Document, registry(t))

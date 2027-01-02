@@ -72,14 +72,14 @@ func jsCodeNode() node.Definition {
 				Key: "jsCode", Label: "JavaScript", Kind: node.PropertyString, Required: true,
 				Default:     defaultJSCode,
 				TypeOptions: &node.TypeOptions{Rows: 16, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
-				Description: "The body of an async function: `await` works, and what it returns becomes the node's items. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
+				Description: "The body of an async function: `await` works, and what it returns becomes the node's items; `return null` gives none. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
 			},
 			{
 				Key: "scriptTimeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber, Default: 10,
 				Description: "Bounds the code's own running time. It can lower the server's limit, never raise it.",
 			},
 		},
-		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing."),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing. " + looseDates),
 		ExecutorID:     JSCodeExecutorID,
 		Validate:       validateJSCodeConfiguration,
 		// The body sees its whole batch, so the runner must never split it
@@ -181,6 +181,7 @@ func (executor *JSCodeExecutor) Execute(ctx context.Context, ir workflow.IRNode,
 		// A node that continues on failure goes on past a failed item in
 		// per-item mode, as n8n does; the runner routes the failed ones.
 		ContinueOnItemError: request.TolerateItemFailures && mode == jsrun.ModeEachItem,
+		LooseDates:          workflow.KeepsOldResults(ir.Settings),
 		// A worker pool keeps each tenant's code on workers of its own.
 		Tenant: request.Execution.TenantID,
 	})

@@ -73,7 +73,10 @@ type Workflows struct {
 	// triggerStatus knows how polling and consuming triggers are doing, and
 	// consumersPerTenant is how many of the latter a workspace may have.
 	// Optional: without it no trigger is listed.
-	triggerStatus      repository.TriggerStatusReader
+	triggerStatus repository.TriggerStatusReader
+	// listens are the windows in which a webhook trigger takes one test request.
+	listens            repository.WebhookListenRepository
+	canListen          func(nodeType string) bool
 	consumersPerTenant int
 }
 
@@ -338,7 +341,7 @@ type runWorkflowInput struct {
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
 		// DestinationNodeID makes the run partial: the editor's "Execute
 		// step". Only the named node and the nodes it needs run.
-		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph."`
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. A step after it may still be incomplete: only what the run gets to is checked. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		// Test marks the run as a trial (FEAT-mh4e8g).
@@ -560,9 +563,11 @@ type ExecutionResource struct {
 	// when a timer wait continues on its own. All are present only while the
 	// execution waits; any other status omits them, and so does an answer to
 	// an embed session or a scoped key, which may answer no such wait.
-	ResumeURL   string     `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
-	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
-	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
+	ResumeURL string `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
+	// ResumeMethod goes with ResumeURL, where that is no page.
+	ResumeMethod string     `json:"resumeMethod,omitempty" enum:"POST,GET,PUT,PATCH,DELETE,ANY" doc:"The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person"`
+	ApprovalURL  string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
+	ResumeAt     *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
 	// WaitingChatMessage is the question a Respond to Chat node asked, while
 	// the run waits for the chat's reply (POST /executions/{id}/chat-reply
 	// answers it from the editor). A pointer, so an empty question is still
@@ -613,6 +618,7 @@ func (handler *Workflows) Register(api huma.API) {
 		Tags:        []string{"Workflows"},
 	}, handler.ListWebhooks)
 	handler.registerTriggers(api)
+	handler.registerListens(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-version", Method: http.MethodGet, Path: "/workflows/{id}/versions/{versionId}",
 		Summary: "Get one workflow revision", Description: "Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.", Tags: []string{"Workflows"},

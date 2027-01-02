@@ -123,28 +123,18 @@ func New(options Options) (*Service, error) {
 // 02:30 is then a time no clock shows, and a daily job whose night was left out
 // would be one its owner never hears about.
 func Next(expression string, after time.Time) (time.Time, error) {
-	schedule, err := parser.Parse(expression)
+	if _, err := parser.Parse(expression); err != nil {
+		return time.Time{}, fmt.Errorf("invalid cron expression: %w", err)
+	}
+	fields, err := parser.Parse(stripZonePrefix(expression))
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid cron expression: %w", err)
 	}
-	candidate := schedule.Next(after)
+	next := nextThroughTheHours
 	if pinnedToAnHour(expression) {
-		// The comparison has to happen in the schedule's own zone. Both
-		// instants are UTC by the time they reach here, and in UTC the
-		// repeated hour is two perfectly ordinary times an hour apart — the
-		// collision only exists on a clock in the zone the schedule was
-		// written for.
-		zone := zoneOf(expression)
-		// At most a handful: the repeat is one DST shift wide, so one skip
-		// always suffices. The bound is there so a pathological expression
-		// cannot spin.
-		for attempt := 0; attempt < 4 && sameWallClock(after, candidate, zone); attempt++ {
-			candidate = schedule.Next(candidate)
-		}
-		if skipped, found := skippedByTheClock(expression, after, zone); found && (candidate.IsZero() || skipped.Before(candidate)) {
-			candidate = skipped
-		}
+		next = nextOnTheClock
 	}
+	candidate := next(fields, after, zoneOf(expression))
 	// robfig/cron searches five years ahead before giving up, and answers
 	// with the zero time rather than an error. Treating that zero as a real
 	// due time is what made an impossible cron — a calendar date that never
@@ -156,43 +146,71 @@ func Next(expression string, after time.Time) (time.Time, error) {
 	return candidate.UTC(), nil
 }
 
-// sameWallClock reports two instants that read identically on a clock in the
-// schedule's own zone. That is exactly the repeated hour and nothing else.
-func sameWallClock(left, right time.Time, zone *time.Location) bool {
-	if left.IsZero() || right.IsZero() {
-		return false
+// The times are looked for as the clock in the schedule's zone reads them, written as
+// if they were UTC, where every time of day exists once. The library looks for them in
+// the zone, and there it loses one now and then: a weekly run in Beirut on the Sunday
+// the clocks change at midnight, or any run the day after a change of half an hour.
+
+// nextThroughTheHours is the first time after `after` that a clock in zone shows one
+// of the times fields names.
+func nextThroughTheHours(fields cron.Schedule, after time.Time, zone *time.Location) time.Time {
+	for {
+		_, change := after.In(zone).ZoneBounds()
+		wanted := fields.Next(inZone(after.In(zone), time.UTC))
+		if wanted.IsZero() {
+			return wanted
+		}
+		// Until the clocks change it is as far away as on a clock that never does.
+		at := after.Add(wanted.Sub(inZone(after.In(zone), time.UTC)))
+		if change.IsZero() || at.Before(change) {
+			return at
+		}
+		if from := inZone(change, time.UTC); fields.Next(from.Add(-time.Second)).Equal(from) {
+			return change
+		}
+		after = change
 	}
-	const wallClock = "2006-01-02 15:04:05"
-	return left.In(zone).Format(wallClock) == right.In(zone).Format(wallClock)
 }
 
-// skippedByTheClock is when to run an occurrence the clocks jump over: the
-// moment they go forward. It reports false when the first occurrence after
-// `after` is a time the zone's clock does show, which is every night but one.
-func skippedByTheClock(expression string, after time.Time, zone *time.Location) (time.Time, bool) {
-	fields, err := parser.Parse(stripZonePrefix(expression))
-	if err != nil {
-		return time.Time{}, false
+// nextOnTheClock is the same, but a time the clock shows twice counts at its first
+// showing only, and one it jumps over at the moment of the jump.
+func nextOnTheClock(fields cron.Schedule, after time.Time, zone *time.Location) time.Time {
+	wanted := inZone(after.In(zone), time.UTC)
+	for {
+		if wanted = fields.Next(wanted); wanted.IsZero() {
+			return time.Time{}
+		}
+		// Not after it only in an hour the clock shows twice.
+		if at := firstShowing(wanted, zone); at.After(after) {
+			return at
+		}
 	}
-	// Both are what a clock reads, written as if they were UTC, where every
-	// time of day exists.
-	from := after.In(zone)
-	wanted := fields.Next(time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), from.Minute(), from.Second(), from.Nanosecond(), time.UTC))
-	if wanted.IsZero() {
-		return time.Time{}, false
+}
+
+// firstShowing is when a clock in zone first shows wanted, or passes over it.
+func firstShowing(wanted time.Time, zone *time.Location) time.Time {
+	at := inZone(wanted, zone)
+	start, end := at.ZoneBounds()
+	switch shown := inZone(at, time.UTC); {
+	case shown.After(wanted):
+		// time.Date read the missing time with the offset from before the jump,
+		// which lands after it, or the other way round.
+		return start
+	case shown.Before(wanted):
+		return end
+	case start.IsZero():
+		return at
 	}
-	nearest := time.Date(wanted.Year(), wanted.Month(), wanted.Day(), wanted.Hour(), wanted.Minute(), wanted.Second(), 0, zone)
-	shown := time.Date(nearest.Year(), nearest.Month(), nearest.Day(), nearest.Hour(), nearest.Minute(), nearest.Second(), 0, time.UTC)
-	if shown.Equal(wanted) {
-		return time.Time{}, false
+	_, offset := start.Add(-time.Second).Zone()
+	if earlier := wanted.Add(-time.Duration(offset) * time.Second).In(zone); earlier.Before(start) {
+		return earlier
 	}
-	// time.Date read the missing time with the offset from before the jump,
-	// which lands after it, or the other way round.
-	jump, end := nearest.ZoneBounds()
-	if shown.Before(wanted) {
-		jump = end
-	}
-	return jump, jump.After(after)
+	return at
+}
+
+// inZone is the moment a clock in zone shows what at's own clock does.
+func inZone(at time.Time, zone *time.Location) time.Time {
+	return time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), zone)
 }
 
 // zoneOf reads the zone a spec's TZ= prefix names, defaulting to UTC.

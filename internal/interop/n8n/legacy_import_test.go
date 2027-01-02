@@ -543,27 +543,33 @@ func TestMergeVersionOneModesThatChooseAnInput(t *testing.T) {
 	}
 }
 
-// The value of the last input stays when two inputs share a field name, as in
-// n8n by default. Only another choice is worth a word, and that word has to say
-// what the choice was about.
-func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
+// What becomes of a field that two inputs have is a setting of this server's
+// Merge as well, and only a choice it does not have is worth a word.
+func TestMergeClashOptionsComeAcross(t *testing.T) {
 	t.Parallel()
-	for options, want := range map[string]string{
-		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:   "",
-		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:       "",
-		`{"multipleMatches":"all"}`:                                    "",
-		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
-		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
-		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
-		`{"multipleMatches":"first"}`:                                  "",
+	for options, want := range map[string]map[string]any{
+		`{}`: {},
+		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:                              {"clash": "last"},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput2","mergeMode":"shallowMerge"}}}`: {"clash": "last", "mergeNested": false},
+		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:                                  {},
+		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:                               {"clash": "suffix"},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`:                            {"clash": "first"},
+		`{"clashHandling":{"values":{"overrideEmpty":true,"mergeMode":"shallowMerge"}}}`:          {"skipEmpty": true, "mergeNested": false},
+		`{"multipleMatches":"all","fuzzyCompare":false}`:                                          {},
+		`{"multipleMatches":"first","fuzzyCompare":true}`:                                         {"multipleMatches": "first", "fuzzyCompare": true},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput7","mergeMode":"shallowMerge"}}}`: nil,
 	} {
-		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
-		said := ""
-		for _, issue := range own.Unsupported {
-			said += issue.Reason
+		imported, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
+		delete(imported.Parameters, "mode")
+		delete(imported.Parameters, "fieldsToMatch")
+		if want == nil {
+			if len(own.Unsupported) != 1 || !strings.Contains(own.Unsupported[0].Reason, "preferInput7") {
+				t.Errorf("%s: issues = %+v, want the choice named", options, own.Unsupported)
+			}
+			continue
 		}
-		if (want == "") != (said == "") || !strings.Contains(said, want) {
-			t.Errorf("%s: said %q, want %q", options, said, want)
+		if !reflect.DeepEqual(imported.Parameters, want) || len(own.Unsupported) > 0 {
+			t.Errorf("%s: parameters = %v with %+v, want %v", options, imported.Parameters, own.Unsupported, want)
 		}
 	}
 }
@@ -604,17 +610,18 @@ func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
 		parameters string
 		want       string
 	}{
-		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, "httpMethod"},
+		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"HEAD"}`, "httpMethod"},
 		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"none","responseMode":"onReceived","responseCode":200}`, ""},
 		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"basicAuth","responseMode":"lastNode","responseCode":201}`, "incomingAuthentication responseMode responseCode"},
 		{"n8n-nodes-base.wait", `{"resume":"timeInterval","httpMethod":"GET","incomingAuthentication":"basicAuth"}`, ""},
 		{"n8n-nodes-base.wait", `{"resume":"form","incomingAuthentication":"basicAuth","formFields":{"values":[{"fieldLabel":"A"}]}}`, "incomingAuthentication"},
 		{"n8n-nodes-base.form", `{"limitWaitTime":true,"formFields":{"values":[{"fieldLabel":"A"}]}}`, "limitWaitTime"},
 		{"n8n-nodes-base.form", `{"limitWaitTime":false,"formFields":{"values":[{"fieldLabel":"A"}]}}`, ""},
-		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":true}}`, "options.includeBinaries"},
-		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":false}}`, ""},
-		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","options":{"includeBinary":true}}`, "options.includeBinary"},
-		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","include":"allOtherFields","options":{"includeBinary":true}}`, "options.includeBinary"},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":true}}`, ""},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":true,"keepOnlyUnique":true}}`, "options.keepOnlyUnique"},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","options":{"includeBinary":true}}`, ""},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","include":"allOtherFields","options":{"includeBinary":true}}`, ""},
 		{"n8n-nodes-base.removeDuplicates", `{"compare":"selectedFields","fieldsToCompare":"a","options":{"removeOtherFields":true}}`, "options.removeOtherFields"},
 		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":true}}`, "options.rawBody"},
 		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":false}}`, ""},
@@ -631,13 +638,36 @@ func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
 	}
 }
 
-// The address of a wait takes a POST here, and n8n's own default is a GET.
-func TestAWaitForACallIsExportedToTakeAPost(t *testing.T) {
+// The address of a wait takes a POST here without the setting, and n8n's own default is a
+// GET, so both an import and an export write the method out.
+func TestAWaitForACallKeepsItsMethod(t *testing.T) {
 	t.Parallel()
-	exported, _ := exportOf(t, registry(t), workflow.Node{
-		ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"resume": "webhook"},
-	})
-	if exported.Parameters["httpMethod"] != "POST" {
-		t.Errorf("parameters = %v, want the method POST", exported.Parameters)
+	for parameters, want := range map[string]any{
+		`{"resume":"webhook"}`:                                    "GET",
+		`{"resume":"webhook","httpMethod":"GET"}`:                 "GET",
+		`{"resume":"webhook","httpMethod":"PUT"}`:                 "PUT",
+		`{"resume":"webhook","httpMethod":"={{ $json.m }}"}`:      expressionMarker("{{ $json.m }}"),
+		`{"resume":"webhook","httpMethod":"HEAD"}`:                "GET",
+		`{"resume":"timeInterval","httpMethod":"GET","amount":1}`: nil,
+	} {
+		imported, _ := importOne(t, "n8n-nodes-base.wait", 1.1, parameters)
+		if !reflect.DeepEqual(imported.Parameters["httpMethod"], want) {
+			t.Errorf("%s: imported %v, want the method %v", parameters, imported.Parameters, want)
+		}
+	}
+	for _, test := range []struct{ here, want, lossy any }{
+		{nil, "POST", nil}, {"GET", "GET", nil}, {"DELETE", "DELETE", nil},
+		{expressionMarker("{{ $json.m }}"), "={{ $json.m }}", nil}, {"ANY", "POST", "httpMethod"},
+	} {
+		parameters := map[string]any{"resume": "webhook"}
+		if test.here != nil {
+			parameters["httpMethod"] = test.here
+		}
+		exported, lossy := exportOf(t, registry(t), workflow.Node{
+			ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		})
+		if exported.Parameters["httpMethod"] != test.want || (test.lossy != nil) != (len(lossy) == 1 && lossy[0].Field == test.lossy) {
+			t.Errorf("%v: exported %v with %+v, want the method %v", test.here, exported.Parameters, lossy, test.want)
+		}
 	}
 }

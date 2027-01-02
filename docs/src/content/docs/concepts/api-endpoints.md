@@ -618,8 +618,11 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
 - **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
   Executions, and `{{ $execution.test }}` is `true` in it.
 - **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
-- A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
-  same on both sides.
+- **A [variable](/reference/expression-grammar/#variables) can have a staging value**, such as the
+  address of a test server. Set it in **Settings → Variables**. Without one staging reads the
+  production value, and putting the workflow on staging says so.
+- A URL written in full in an HTTP Request node is the same on both sides. Put its host in a
+  variable, `{{ $vars.API_BASE }}/orders`, to send staging elsewhere.
 - **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
 - **An agent's key** with `workflow:activate` can stage, promote, roll back and stop the workflows
   it made. Letting staging share something the workflow uses in production stays with you, and so does *allow*.

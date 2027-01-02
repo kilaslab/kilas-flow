@@ -1,8 +1,11 @@
 package n8n
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -10,10 +13,9 @@ import (
 //
 // n8n's Rename Keys and this server's share one parameter shape — a fixed
 // collection `keys` whose `key` rows hold `currentKey` and `newKey` — so the
-// translators copy rows rather than reshape them. The one thing n8n's node
-// does that this one does not is its regular-expression replacement list, and
-// an import that dropped it would run a workflow the author never wrote, so it
-// is named as blocking.
+// translators copy rows rather than reshape them. The renames by regular
+// expression are one of n8n's additional options, and `patterns` here. A pattern
+// this server can't run would leave names as they are, so it is named as blocking.
 
 // isBlankText reports whether a parameter is an empty or whitespace-only
 // string. A value that is not a string — an expression marker — is not blank:
@@ -45,14 +47,45 @@ func renameKeysToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if options, ok := node.Parameters["additionalOptions"].(map[string]any); ok && len(options) > 0 {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "additionalOptions",
-			Reason: "this Rename Keys node also renames keys by regular expression, which KilasFlow's Rename Keys does not do: " +
-				"the exact renames were imported and the expression replacements were not, so the keys they matched keep their names",
-		})
+	converted := map[string]any{"keys": map[string]any{"key": rows}}
+	options, _ := node.Parameters["additionalOptions"].(map[string]any)
+	wrapper, _ := options["regexReplacement"].(map[string]any)
+	entries, _ := wrapper["replacements"].([]any)
+	patterns := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		row, isRow := entry.(map[string]any)
+		if !isRow || (row["searchRegex"] == nil || row["searchRegex"] == "") && (row["replaceRegex"] == nil || row["replaceRegex"] == "") {
+			continue
+		}
+		settings, _ := row["options"].(map[string]any)
+		pattern := map[string]any{
+			"pattern":     fromN8NValue(row["searchRegex"]),
+			"replacement": fromN8NValue(row["replaceRegex"]),
+		}
+		if source, written := pattern["pattern"].(string); written {
+			if source == "" {
+				// An empty pattern matches before the first character.
+				pattern["pattern"] = "^"
+			}
+			if _, err := expression.NewReplacer(context.Background(), source, "", settings["caseInsensitive"] == true); err != nil {
+				issues = append(issues, Unsupported{
+					Severity: SeverityBlocking, Field: "additionalOptions",
+					Reason: fmt.Sprintf("this Rename Keys node renames by a regular expression that KilasFlow can't run: %v; write the pattern another way, or the step stops", err),
+				})
+			}
+		}
+		if ignoreCase, set := settings["caseInsensitive"]; set {
+			pattern["ignoreCase"] = fromN8NValue(ignoreCase)
+		}
+		if depth, set := settings["depth"]; set {
+			pattern["depth"] = fromN8NValue(depth)
+		}
+		patterns = append(patterns, pattern)
 	}
-	return map[string]any{"keys": map[string]any{"key": rows}}, issues
+	if len(patterns) > 0 {
+		converted["patterns"] = map[string]any{"pattern": patterns}
+	}
+	return converted, issues
 }
 
 func renameKeysToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -70,7 +103,34 @@ func renameKeysToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			})
 		}
 	}
-	return map[string]any{"keys": map[string]any{"key": rows}}, nil
+	converted := map[string]any{"keys": map[string]any{"key": rows}}
+	wrapper, _ := node.Parameters["patterns"].(map[string]any)
+	entries, _ := wrapper["pattern"].([]any)
+	replacements := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		row, isRow := entry.(map[string]any)
+		if !isRow {
+			continue
+		}
+		settings := map[string]any{}
+		if ignoreCase, set := row["ignoreCase"]; set {
+			settings["caseInsensitive"] = toN8NValue(ignoreCase)
+		}
+		if depth, set := row["depth"]; set {
+			settings["depth"] = toN8NValue(depth)
+		}
+		replacement := toN8NValue(row["replacement"])
+		if replacement == nil {
+			replacement = ""
+		}
+		replacements = append(replacements, map[string]any{
+			"searchRegex": toN8NValue(row["pattern"]), "replaceRegex": replacement, "options": settings,
+		})
+	}
+	if len(replacements) > 0 {
+		converted["additionalOptions"] = map[string]any{"regexReplacement": map[string]any{"replacements": replacements}}
+	}
+	return converted, nil
 }
 
 // --- Compare Datasets ----------------------------------------------------------
