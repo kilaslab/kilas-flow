@@ -12,14 +12,15 @@ import (
 
 // What n8n's editor saves for its two Microsoft nodes beside the plain shapes.
 
-// Each version that n8n offers comes in and goes back out as itself.
+// Each version that n8n offers comes in and goes back out as itself. A new Outlook node is
+// at 2.2, which differs from 2.1 in all-day events alone.
 func TestMicrosoftNodesKeepTheirN8NVersion(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		n8nType, kilasType, parameters string
 		versions                       []float64
 	}{
-		{outlookN8NType, nodes.MicrosoftOutlookNodeType, `{"toRecipients":"budi@toko.test","subject":"Nota"}`, []float64{2, 2.1}},
+		{outlookN8NType, nodes.MicrosoftOutlookNodeType, `{"toRecipients":"budi@toko.test","subject":"Nota"}`, []float64{2, 2.1, 2.2}},
 		{excelN8NType, nodes.MicrosoftExcelNodeType, `{"limit":5}`, []float64{2, 2.1, 2.2, 2.3}},
 	} {
 		for _, version := range test.versions {

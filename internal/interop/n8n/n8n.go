@@ -1130,7 +1130,7 @@ var mappings = []mapping{
 	// options are refused by name. See microsoft_outlook.go.
 	{
 		n8nType: "n8n-nodes-base.microsoftOutlook", kilasType: MicrosoftOutlookNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1},
+		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1, 2.2},
 		toKilas: microsoftOutlookToKilas, toN8N: microsoftOutlookToN8N, refuseKilas: refuseUnsupportedOutlook,
 	},
 	// Microsoft Excel workbooks in the signed-in account's OneDrive, under
