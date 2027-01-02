@@ -45,7 +45,7 @@ func TestTheOpenAiAppNodeImportsItsV1Family(t *testing.T) {
 	       "modelId":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},
 	       "messages":{"values":[{"role":"user","content":"hello"},{"role":"assistant","content":"hi"}]},
 	       "jsonOutput":false,
-	       "options":{"temperature":0.4,"frequency_penalty":0.2,"maxTokens":512,"n":1}}}
+	       "options":{"temperature":0.4,"frequency_penalty":0.2,"maxTokens":512,"n":2}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"OpenAI","type":"main","index":0}]]}}
 	}`)
@@ -99,12 +99,8 @@ func TestTheOpenAiAppNodeRefusesTheOperationsItCannotRun(t *testing.T) {
 		wantShutdown bool
 	}{
 		{
-			name: "v2 message a model is the responses protocol", typeVersion: 2.3,
-			parameters: `{"resource":"text","operation":"response"}`, wantNeedle: "text/response",
-		},
-		{
-			name: "v2 with no operation defaults to the responses protocol", typeVersion: 2,
-			parameters: `{}`, wantNeedle: "text/response",
+			name: "v2 message with a tool that OpenAI runs", typeVersion: 2.3,
+			parameters: `{"resource":"text","operation":"response","builtInTools":{"webSearch":{"searchContextSize":"medium"}}}`, wantNeedle: "webSearch",
 		},
 		{
 			name: "a file with no operation is an upload", typeVersion: 1.5,

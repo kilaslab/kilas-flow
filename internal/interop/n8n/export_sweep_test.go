@@ -188,7 +188,7 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.dateTime":       {"locale"},
 	"kilasflow.dateTimeTool":   {"locale"},
 	"kilasflow.formTrigger":    {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":   {"options.maxRetries"},
+	"kilasflow.googleGemini":   {"options.maxRetries", "options.timeout"},
 	// n8n's tool has no such settings.
 	"kilasflow.httpTool": {
 		"followRedirects", "fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",

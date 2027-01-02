@@ -1206,10 +1206,19 @@ func (executor *EmbeddingsExecutor) embedBatch(ctx context.Context, baseURL, api
 }
 
 // sendEmbeddings sends one request and returns its answer. On an error, a wait
-// above zero says that the provider was too busy and when to ask it again.
-func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL, apiKey string, body []byte, timeout time.Duration, attempt int) ([]byte, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+// above zero says that the provider was too busy or could not be reached, and
+// when to ask it again.
+func (executor *EmbeddingsExecutor) sendEmbeddings(run context.Context, baseURL, apiKey string, body []byte, timeout time.Duration, attempt int) ([]byte, time.Duration, error) {
+	ctx, cancel := context.WithTimeout(run, timeout)
 	defer cancel()
+	// A connection that broke is worth another one, unless the run has ended or
+	// the address is one that this server does not call.
+	later := func(err error) time.Duration {
+		if run.Err() != nil || errors.Is(err, safehttp.ErrBlocked) {
+			return 0
+		}
+		return embeddingsRetryDelay(attempt, "")
+	}
 	call, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/embeddings", bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, fmt.Errorf("the embeddings request could not be built: %w", err)
@@ -1220,12 +1229,12 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 	}
 	response, err := awaiting.Do(executor.client, call)
 	if err != nil {
-		return nil, 0, safehttp.RedactError(err)
+		return nil, later(err), safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
 	payload, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, embeddingsAnswerMaxBytes+1)))
 	if err != nil {
-		return nil, 0, fmt.Errorf("the embeddings response could not be read: %w", err)
+		return nil, later(err), fmt.Errorf("the embeddings response could not be read: %w", err)
 	}
 	if response.StatusCode != http.StatusOK {
 		var wait time.Duration

@@ -398,6 +398,7 @@ func (loop *agentLoop) settings() ModelRequest {
 		MaxTokens: request.MaxTokens, MaxRetries: request.MaxRetries,
 		ReasoningEffort: request.ReasoningEffort,
 		ResponseFormat:  request.ResponseFormat,
+		ResponseSchema:  request.ResponseSchema,
 		Timeout:         request.RequestTimeout,
 	}
 }
@@ -547,7 +548,7 @@ func (loop *agentLoop) summarize(ctx context.Context, iteration int) {
 	}
 	settings := loop.settings()
 	request := settings
-	request.ResponseFormat = ""
+	request.ResponseFormat, request.ResponseSchema = "", nil
 	request.Messages = []Message{
 		{Role: RoleSystem, Content: summaryInstructions},
 		{Role: RoleUser, Content: "The conversation to summarize:\n\n" + summaryTranscript(replaced, limit*bytesPerToken)},
