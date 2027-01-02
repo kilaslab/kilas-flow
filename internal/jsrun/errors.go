@@ -122,6 +122,9 @@ func TimeLimitError(limit time.Duration) error { return timedOut(limit) }
 // MemoryLimitError: see TimeLimitError.
 func MemoryLimitError(ceiling uint64) error { return outOfMemory(ceiling) }
 
+// OutputLimitError is code whose results are larger than limits allow.
+func OutputLimitError(limits Limits) error { return outputTooLarge(limits) }
+
 // CrowdedError is a script that was stopped because it was the largest when the
 // server's container was about to run out of memory.
 func CrowdedError() error {

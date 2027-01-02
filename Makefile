@@ -192,6 +192,14 @@ goja-test: ## Test the JavaScript engine in third_party/goja, with the ECMAScrip
 	cd third_party/goja && $(GO) vet . && $(GO) test ./...
 	cd third_party/goja && FAST=eager $(GO) test -count=1 .
 
+# So is the Python interpreter. The audit reads all of its generated code for how far
+# past its memory an access can reach.
+.PHONY: python-test
+python-test: ## Test the Python interpreter in third_party/go-python, and audit its memory accesses
+	cd third_party/go-python && $(GO) vet . ./internal ./audit && $(GO) test ./... && $(GO) run ./audit
+	CGO_ENABLED=0 $(GO) test -count=1 ./internal/pyrun ./internal/pysource
+	CGO_ENABLED=0 $(GO) test -count=1 -run 'Python|ConfinedWorker' ./internal/jsworker
+
 .PHONY: web-test
 web-test: ## Run the frontend test suite
 	cd $(WEB_DIR) && pnpm test
