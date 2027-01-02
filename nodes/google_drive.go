@@ -863,6 +863,19 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		}
 		return nil
 	}
+	options := mapValue(ir.Parameters["options"])
+	// Drive takes these on an update alone.
+	settings := map[string]any{}
+	if color := strings.TrimSpace(textValue(options["colorRgb"], "")); color != "" {
+		settings["colorRgb"] = color
+	}
+	if restrictions := mapValue(options["restrictions"]); len(restrictions) > 0 {
+		settings["restrictions"] = restrictions
+	}
+	asAdmin := url.Values{}
+	if boolValue(options["useDomainAdminAccess"]) {
+		asAdmin.Set("useDomainAdminAccess", "true")
+	}
 	var payload map[string]any
 	switch operation {
 	case "create":
@@ -877,27 +890,30 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPost, driveAPIRoot+"/drives", query, map[string]any{"name": name}, &payload); err != nil {
 			return nil, err
 		}
+		if created := textValue(payload["id"], ""); created != "" && len(settings) > 0 {
+			path := driveAPIRoot + "/drives/" + url.PathEscape(created)
+			if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, path, nil, settings, &payload); err != nil {
+				// Taken back, or every retry made another.
+				_, _, _ = executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodDelete, path, nil, nil)
+				return nil, err
+			}
+		}
 	case "get":
 		if err := needsID(); err != nil {
 			return nil, err
 		}
-		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, nil, &payload); err != nil {
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/drives/"+url.PathEscape(driveID), asAdmin, nil, &payload); err != nil {
 			return nil, err
 		}
 	case "update":
 		if err := needsID(); err != nil {
 			return nil, err
 		}
-		body := map[string]any{}
-		if name := strings.TrimSpace(textValue(ir.Parameters["name"], "")); name != "" {
-			body["name"] = name
+		// An imported step keeps the name among its options.
+		if name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(options["name"], ""))); name != "" {
+			settings["name"] = name
 		}
-		if options, _ := ir.Parameters["options"].(map[string]any); options != nil {
-			if color := strings.TrimSpace(textValue(options["colorRgb"], "")); color != "" {
-				body["colorRgb"] = color
-			}
-		}
-		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, body, &payload); err != nil {
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveAPIRoot+"/drives/"+url.PathEscape(driveID), nil, settings, &payload); err != nil {
 			return nil, err
 		}
 	case "deletedrive", "delete":
@@ -909,11 +925,9 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 		}
 		payload = map[string]any{"success": true}
 	case "list":
-		params := url.Values{}
-		if options, _ := ir.Parameters["options"].(map[string]any); options != nil {
-			if q := strings.TrimSpace(textValue(options["q"], "")); q != "" {
-				params.Set("q", q)
-			}
+		params := asAdmin
+		if q := strings.TrimSpace(textValue(options["q"], "")); q != "" {
+			params.Set("q", q)
 		}
 		limit, err := driveLimit(ir)
 		if err != nil {
